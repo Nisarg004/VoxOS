@@ -1,0 +1,43 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## VoxOS — rules for every session
+- Source of truth: docs/PRD.md. Read the relevant phase before coding.
+- Priorities: safety > accuracy > recoverability > speed > polish.
+- Never mark a phase done until its gate in docs/PRD.md passes and results are written to docs/phase-reports/PHASE_N.md.
+- Never fabricate test results, metrics, API behaviour or model names. If unsure, check current docs (see PRD §13) and record what you found in docs/DEPENDENCIES.md. Unverified model IDs stay `""` in config.
+- Record every deviation from the PRD as an ADR in docs/adr/ (and add it to docs/adr/README.md).
+- Shared schemas live in shared/schemas/. Change them there first, then run `make schemas` (regenerates Swift and Python types; never hand-edit `Generated/` or `schemas/generated/`).
+- Secrets live in the macOS Keychain only. Never in files, logs or git.
+- Run `make check` (lint + typecheck + unit tests) before every commit. Small, focused commits.
+
+## Session workflow (how the user wants work delivered)
+Work proceeds in numbered **sessions** (see the table in docs/PLAN.md). At the start of a session, read **docs/sessions/SESSION_LOG.md**: it holds the current state, what's next, and the open issues carried forward. At the end of a session: run the gate or exit checks, write the phase report if a phase closed, append the session entry to SESSION_LOG.md, then report to the user and stop. Don't start the next session without being asked.
+
+## Commands
+```
+make bootstrap      # uv sync the brain venv + resolve Swift packages
+make schemas        # regenerate types from shared/schemas (needs npx for quicktype)
+make check          # lint + typecheck + all unit tests (before every commit)
+make test-py T='tests/test_codec.py::test_encode_decode'   # one Python test
+make test-swift T='VoxCoreTests.JSONValueTests'             # one Swift test (swift test --filter)
+make app            # build + sign build/VoxOS.app (VOXOS_SIGN_IDENTITY=<identity> for stable TCC grants)
+make run            # build and open the menu bar app
+make ping           # launch a brain and measure IPC RTT (gate: p95 < 10 ms)
+make selftest       # same measurement from the Swift side (VoxOS --selftest-ipc)
+```
+Brain directly: `cd brain && uv run python -m voxos_brain {serve|ping|config}`. Set `VOXOS_HOME=<dir>` to isolate the support directory; tests always do this.
+
+## Architecture (big picture)
+Two processes on one Mac (PRD §2). **The brain decides; the app senses and executes.** The brain never touches the screen, and the app never makes planning decisions.
+- **App (Swift, `apps/mac/`)**: one SwiftPM package (ADR-0001). Library targets live at `apps/mac/Packages/<Target>/Sources/<Target>`: VoxCore (IPC client, BrainSupervisor, JSONValue, generated types, Keychain, logging), VoxGuard (permissions, later kill switch and takeover), VoxFace (UI), VoxEar, VoxEyes, VoxHands. The executable target is `apps/mac/VoxOS/` (menu bar app, `LSUIElement`). `scripts/build_app.sh` makes the `.app` bundle.
+- **Brain (Python 3.12, `brain/voxos_brain/`, uv)**: `ipc/` (server, codec, client), `config/` (config.toml, support dir), `telemetry/` (JSON logs, OTel), `trust/redaction.py` (PII redaction applied to every log record). The loops, brain, providers, skills, memory and learning packages are filled in by later phases.
+- **IPC (docs/IPC.md, ADR-0003)**: the app spawns `brain/.venv/bin/python -m voxos_brain serve` and writes a fresh 256-bit token on stdin line 1. The brain binds `127.0.0.1:0`, writes `ipc.json` (0600) and prints `VOXOS_BRAIN_READY {...}` on stdout. stdout is reserved for that line; logs go to stderr. stdin EOF ⇒ the brain exits. Every frame is an `Envelope` whose `payload` is validated against the schema registered for its `type` in `shared/ipc_types.json`.
+- **Contract flow**: `shared/schemas/*.json` + `shared/ipc_types.json` → `scripts/gen_schemas.py` → Pydantic (`brain/voxos_brain/schemas/generated/`) and Swift (`VoxCore/Generated/`). `shared/fixtures/` holds one envelope per message type, and **both** test suites round-trip every fixture. Adding a message type means a schema, a registry entry, a fixture, then `make schemas`.
+- **Config (ADR-0004)**: `~/Library/Application Support/VoxOS/config.toml` is owned and validated by the brain (unknown keys are rejected). The safety defaults (thresholds §5.4, speculative execution and wake word off) are asserted in tests.
+
+## Gotchas
+- No stable code-signing identity yet: ad-hoc builds reset macOS permission grants on every rebuild. Use `VOXOS_SIGN_IDENTITY`.
+- Laya needs `USE_TF=0` (import hang if TensorFlow is installed) — PRD §3.2.
+- Ollama: always set `num_ctx` and `keep_alive` explicitly, and validate structured output with Pydantic anyway.

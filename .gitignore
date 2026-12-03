@@ -1,0 +1,32 @@
+# Python
+brain/.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Swift / Xcode
+apps/mac/.build/
+apps/mac/.swiftpm/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+
+# Build outputs
+build/
+evals/reports/
+
+# Node
+node_modules/
+.next/
+
+# Local / secrets (secrets belong in the Keychain only)
+.env
+.env.*
+*.p12
+ipc.json
+.DS_Store
+
+# Claude Code local
+.claude/settings.local.json

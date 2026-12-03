@@ -1,0 +1,46 @@
+# VoxOS — Build plan
+
+Source of truth: [PRD.md](PRD.md). This file is my reading of it, the session-by-session breakdown, risks, and open questions. Progress per session is logged in [sessions/SESSION_LOG.md](sessions/SESSION_LOG.md).
+
+## Reading of the PRD
+- **Product:** a macOS voice operator (Hindi / English / Hinglish) that plans a spoken command, executes it in apps and websites, **proves every step** with a postcondition read from fresh screen state, asks before anything risky, and compiles taught tasks into self-healing skills.
+- **Architecture:** two processes. A native Swift app (ear, eyes, hands, face, guard) **senses and executes**. A Python brain (loops, router/planner/gates/verifier, providers, skills, trust, memory, learning) **decides**. They talk over a token-authenticated localhost WebSocket with JSON-Schema-defined messages (generated types on both sides). The protocol is in [IPC.md](IPC.md).
+- **Non-negotiables:** safety > accuracy > recoverability > speed > polish. Deterministic paths before models; vision is the last resort. Conservative thresholds. Speculative execution and wake word ship off. Secrets only in the Keychain. Nothing leaves the Mac in Local-only mode. No invented metrics, ever.
+- **Process:** one phase at a time, each closed by a gate with real results in `docs/phase-reports/PHASE_N.md`; deviations as ADRs; `make check` before every commit.
+
+## Sessions
+A "session" is one unit of work reported to the user. Large phases are split so each session ends at a verifiable checkpoint.
+
+| Session | Scope | Gate / exit criteria |
+|---|---|---|
+| **S1** | Phase 0: monorepo, schemas + codegen, IPC, supervisor, config, Keychain, logging/OTel, menu bar shell, permissions panel, CI, PLAN/DEPENDENCIES | Phase 0 gate |
+| S2 | Phase 1a: eval harness skeleton, bench-native app, bench-web (Vite mock Returns Portal), suite format + runner + report generator, decision-log table | harness runs a trivial suite end to end |
+| S3 | Phase 1b: AX reader (Electron/Chromium unlock, own-window exclusion), pruning, fingerprints, state hash, AXObserver settle | perception unit tests on bench-native |
+| S4 | Phase 1c: T0 + T2 actions, safe paste, secure-field guard, preview-before-act, kill switch, takeover detection, rate limit; verifier with all deterministic postconditions; `core_actions` (≥60) with scripted plans | **Phase 1 gate** |
+| S5 | Phase 2a: provider protocols; Anthropic planner, Ollama planner, Laya selector, Ollama selector, embeddings (all verified against current docs first) | provider contract tests |
+| S6 | Phase 2b: normalizer, router, planner validation, risk/done gates, L1/L2 loops, task state + checkpoints, budgets, modes + degradation; `multi_step` + `safety` suites | **Phase 2 gate** |
+| S7–S8 | Phase 3: push-to-talk, VAD, Sarvam STT, WhisperKit, TTS, earcons, control phrases, barge-in, read-back; audio fixtures + WER | **Phase 3 gate** |
+| S9–S10 | Phase 4: Pulse, target preview, voice bar, Mission Control, trust cards, Console, Onboarding, a11y | **Phase 4 gate** |
+| S11–S12 | Phase 5: Chrome profile + CDP (T3), ScreenCaptureKit + OCR + VLM (T4), escalation policy | **Phase 5 gate** |
+| S13–S14 | Phase 6: recorder, compiler, replay, self-healing, bandits, batch mode | **Phase 6 gate** |
+| S15 | Phase 7: trust + audit hardening | **Phase 7 gate** |
+| S16 | Phase 8: memory, hindsight labels, calibration, fine-tune/shadow/promote | **Phase 8 gate** |
+| S17 | Phase 9: website | **Phase 9 gate** |
+| S18 | Phase 10: packaging, signing, notarization, Sparkle, full verification report | **Phase 10 gate** + `VERIFICATION_REPORT.md` |
+
+## Risks (and mitigation)
+1. **No stable code-signing identity on this Mac.** TCC (Accessibility, Screen Recording) resets on every ad-hoc-signed rebuild, which blocks Phase 1 testing. *Mitigation:* `VOXOS_SIGN_IDENTITY` support now; create a self-signed "VoxOS Dev" code-signing certificate (or use an Apple Development cert) before S3.
+2. **Tests that need TCC permissions can't run in CI** (GitHub macOS runners can't grant Accessibility). *Mitigation:* CI runs unit and IPC tests only; AX/eval suites run locally and their results go in the phase reports.
+3. **Laya** (package, checkpoints, API) is unverified, and its over-confidence before calibration is documented. *Mitigation:* verify in S5; conservative thresholds plus a second LLM opinion until Phase 8.
+4. **Sarvam realtime STT API and Hinglish WER** are unknown until measured. *Mitigation:* WhisperKit local path in parallel; default chosen by measured WER.
+5. **Local-only quality on 24 GB RAM** (this dev machine: M4 Pro, 24 GB) may miss targets. *Mitigation:* report the numbers honestly (the PRD allows that); pick model tags by eval, not by reputation.
+6. **Audio fixtures need ≥3 human speakers** (≥150 utterances). I can't record these. *Mitigation:* build the recording tool and the WER pipeline; the user supplies the recordings.
+7. **Scope.** 10 phases and 60 features. *Mitigation:* strict gates, small sessions, no speculative features.
+
+## Open questions (PRD §15 "ask" items) — defaults in use until answered
+| # | Question | Default used |
+|---|---|---|
+| Q1 | Do you have an Apple Developer account (Developer ID signing + notarization)? | Ad-hoc / self-signed dev builds; notarization deferred to Phase 10 |
+| Q2 | Confirm API access to Sarvam and Anthropic (and Jev, if wanted). | Keys entered later via Keychain; Jev off |
+| Q3 | Website: waitlist or public download at launch? | Waitlist |
+| Q4 | Keep the name "VoxOS" (other products use "Voxos")? | Keep, pending your answer |

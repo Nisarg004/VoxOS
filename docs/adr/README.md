@@ -1,0 +1,10 @@
+# Architecture Decision Records
+
+Every deviation from docs/PRD.md is recorded here (CLAUDE.md rule). Format: context → decision → consequences.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-swiftpm-single-package.md) | One SwiftPM package + script-built app bundle instead of an Xcode project | Accepted (S1) |
+| [0002](0002-schema-codegen.md) | Schema codegen: datamodel-codegen + quicktype, with a hand-written `JSONValue` | Accepted (S1) |
+| [0003](0003-ipc-handshake.md) | Brain is the WebSocket server; token passed on stdin | Accepted (S1) |
+| [0004](0004-config-owned-by-brain.md) | config.toml is owned by the brain | Accepted (S1) |
