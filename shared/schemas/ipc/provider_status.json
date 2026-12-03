@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/provider_status.json",
+  "title": "ProviderStatus",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "$ref": "../common.json#/$defs/BrainMode"
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "title": "ProviderComponentStatus",
+        "type": "object",
+        "properties": {
+          "component": {
+            "type": "string",
+            "enum": [
+              "stt",
+              "tts",
+              "planner",
+              "selector",
+              "vlm",
+              "embeddings"
+            ],
+            "title": "ProviderComponent"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string",
+            "enum": [
+              "cloud",
+              "local"
+            ],
+            "title": "ProviderLocation"
+          },
+          "healthy": {
+            "type": "boolean"
+          },
+          "fallback_active": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "component",
+          "provider",
+          "location",
+          "healthy"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "mode",
+    "components"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/audio_frame.json",
+  "title": "AudioFrame",
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "sample_rate": {
+      "type": "integer",
+      "const": 16000
+    },
+    "pcm16_b64": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "seq",
+    "sample_rate",
+    "pcm16_b64"
+  ],
+  "additionalProperties": false,
+  "description": "PCM16 16 kHz mono. Sent only while push-to-talk is held or wake word is active."
+}

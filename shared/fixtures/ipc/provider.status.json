@@ -1,0 +1,23 @@
+{
+  "id": "00000000-0000-4000-8000-000000000003",
+  "type": "provider.status",
+  "ts": 1764745200003,
+  "payload": {
+    "mode": "hybrid",
+    "components": [
+      {
+        "component": "stt",
+        "provider": "sarvam",
+        "location": "cloud",
+        "healthy": true
+      },
+      {
+        "component": "selector",
+        "provider": "laya",
+        "location": "local",
+        "healthy": true,
+        "fallback_active": false
+      }
+    ]
+  }
+}

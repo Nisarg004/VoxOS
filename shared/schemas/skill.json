@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "skill.json",
+  "title": "Skill",
+  "description": "A taught, replayable skill (PRD 7.1).",
+  "type": "object",
+  "properties": {
+    "skill": {
+      "type": "string",
+      "description": "Skill name (slug)."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "app": {
+      "title": "SkillApp",
+      "type": "object",
+      "properties": {
+        "bundle_id": {
+          "type": "string"
+        },
+        "url_pattern": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "bundle_id"
+      ],
+      "additionalProperties": false
+    },
+    "params": {
+      "type": "array",
+      "items": {
+        "title": "SkillParam",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "string",
+              "number",
+              "date",
+              "month",
+              "gstin",
+              "pan",
+              "phone",
+              "email",
+              "contact",
+              "client"
+            ],
+            "title": "SkillParamType"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "step.json"
+      }
+    },
+    "fingerprints": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "common.json#/$defs/Fingerprint"
+      }
+    },
+    "stats": {
+      "title": "SkillStats",
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "integer",
+          "default": 0
+        },
+        "successes": {
+          "type": "integer",
+          "default": 0
+        },
+        "consecutive_failures": {
+          "type": "integer",
+          "default": 0
+        },
+        "success_rate": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "last_healed": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "permissions": {
+      "title": "SkillPermissions",
+      "type": "object",
+      "properties": {
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "max_risk": {
+          "$ref": "common.json#/$defs/Risk"
+        }
+      },
+      "required": [
+        "apps",
+        "max_risk"
+      ],
+      "additionalProperties": false
+    },
+    "provenance": {
+      "title": "SkillProvenance",
+      "type": "object",
+      "properties": {
+        "taught_by": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "healed_from": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "taught_by",
+        "created_at"
+      ],
+      "additionalProperties": false
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "validating",
+        "active",
+        "suspended",
+        "retired"
+      ],
+      "title": "SkillStatus"
+    }
+  },
+  "required": [
+    "skill",
+    "version",
+    "app",
+    "params",
+    "steps",
+    "permissions",
+    "provenance"
+  ],
+  "additionalProperties": false
+}

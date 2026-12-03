@@ -1,0 +1,21 @@
+{
+  "id": "00000000-0000-4000-8000-000000000012",
+  "type": "act.preview",
+  "ts": 1764745200012,
+  "payload": {
+    "action_id": "a1",
+    "label": "Step 4/6 · Click 'Returns dashboard'",
+    "target_frame": {
+      "x": 100,
+      "y": 220.5,
+      "w": 160,
+      "h": 32
+    },
+    "step_index": 4,
+    "step_count": 6,
+    "preview_ms": 250,
+    "risk": "low"
+  },
+  "task_id": "t1",
+  "step_id": "s4"
+}

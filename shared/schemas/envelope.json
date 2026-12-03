@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "envelope.json",
+  "title": "Envelope",
+  "description": "Every IPC message. `payload` is validated against the schema registered for `type` in shared/ipc_types.json.",
+  "type": "object",
+  "properties": {
+    "id": {"type": "string", "description": "UUID of this message."},
+    "type": {"type": "string", "description": "Message type, e.g. health.ping."},
+    "ts": {"type": "integer", "description": "Unix epoch milliseconds when sent."},
+    "task_id": {"type": "string"},
+    "step_id": {"type": "string"},
+    "reply_to": {"type": "string", "description": "id of the message this answers, if any."},
+    "payload": {"type": "object"}
+  },
+  "required": ["id", "type", "ts", "payload"],
+  "additionalProperties": false
+}

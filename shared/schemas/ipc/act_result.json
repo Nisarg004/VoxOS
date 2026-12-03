@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/act_result.json",
+  "title": "ActResult",
+  "type": "object",
+  "properties": {
+    "action_id": {
+      "type": "string"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "error": {
+      "title": "ActError",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "stale_state",
+            "not_found",
+            "handoff_required_secure_field",
+            "cancelled",
+            "timeout",
+            "failed",
+            "rate_limited",
+            "permission_missing",
+            "no_preview"
+          ],
+          "title": "ActErrorCode"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "post_state_hash": {
+      "type": "string"
+    },
+    "value": {
+      "type": "string"
+    },
+    "duration_ms": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "action_id",
+    "ok"
+  ],
+  "additionalProperties": false
+}

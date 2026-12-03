@@ -1,0 +1,103 @@
+{
+  "task_id": "t1",
+  "trace_id": "tr-1",
+  "goal": "Check GST return status",
+  "plan": [
+    {
+      "id": "s4",
+      "goal": "Open the Returns dashboard",
+      "precondition": {
+        "type": "element_exists",
+        "query": {
+          "role": "AXButton",
+          "title_contains": "Returns"
+        }
+      },
+      "action": {
+        "type": "click",
+        "target": {
+          "candidate_id": "c7",
+          "fingerprint": {
+            "role": "AXButton",
+            "title": "Returns dashboard",
+            "near_text": [
+              "Services"
+            ],
+            "path": "AXWindow/AXGroup[2]/AXButton[0]"
+          }
+        }
+      },
+      "postcondition": {
+        "type": "window_title_contains",
+        "value": "Returns"
+      },
+      "risk": "low",
+      "reversible": true,
+      "timeout_ms": 4000,
+      "max_retries": 2,
+      "on_fail": "escalate_tier",
+      "rollback": {
+        "type": "key_combo",
+        "keys": [
+          "cmd",
+          "["
+        ]
+      }
+    }
+  ],
+  "current_step": 0,
+  "screen_state_ref": {
+    "hash": "sha256:9f2c",
+    "ts": 1764745200123
+  },
+  "memory_refs": [
+    "client:acme"
+  ],
+  "history": [
+    {
+      "step_id": "s3",
+      "action": {
+        "type": "open",
+        "url": "https://returns-portal.example/"
+      },
+      "ok": true,
+      "tier": "T0"
+    }
+  ],
+  "budget": {
+    "max_steps": 60,
+    "steps_used": 3,
+    "max_retries_per_tier": 2,
+    "retries_used": 0,
+    "wall_time_s": 600,
+    "elapsed_s": 12.4,
+    "cost_limit_usd": 0.5,
+    "cost_used_usd": 0.01
+  },
+  "checkpoint": {
+    "step": 3,
+    "data": {
+      "row": 2
+    },
+    "ts": 1764745200100
+  },
+  "mode": "hybrid",
+  "provider_status": {
+    "mode": "hybrid",
+    "components": [
+      {
+        "component": "stt",
+        "provider": "sarvam",
+        "location": "cloud",
+        "healthy": true
+      },
+      {
+        "component": "selector",
+        "provider": "laya",
+        "location": "local",
+        "healthy": true,
+        "fallback_active": false
+      }
+    ]
+  }
+}

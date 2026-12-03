@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "step.json",
+  "title": "Step",
+  "description": "Step contract (PRD 5.2). Every step MUST carry a postcondition.",
+  "type": "object",
+  "properties": {
+    "id": {"type": "string"},
+    "goal": {"type": "string"},
+    "precondition": {"$ref": "common.json#/$defs/Condition"},
+    "action": {"$ref": "common.json#/$defs/Action"},
+    "postcondition": {"$ref": "common.json#/$defs/Condition"},
+    "extra_postconditions": {"type": "array", "items": {"$ref": "common.json#/$defs/Condition"},
+      "description": "Additional independent checks (required when acting at 0.75 <= p < 0.90)."},
+    "risk": {"$ref": "common.json#/$defs/Risk"},
+    "reversible": {"type": "boolean"},
+    "timeout_ms": {"type": "integer", "minimum": 0, "default": 4000},
+    "max_retries": {"type": "integer", "minimum": 0, "default": 2},
+    "on_fail": {"title": "OnFail", "type": "string", "enum": ["escalate_tier", "replan", "ask_user", "abort"]},
+    "rollback": {"$ref": "common.json#/$defs/Action"}
+  },
+  "required": ["id", "goal", "action", "postcondition", "risk", "reversible", "on_fail"],
+  "additionalProperties": false
+}

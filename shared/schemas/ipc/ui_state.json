@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/ui_state.json",
+  "title": "UIState",
+  "type": "object",
+  "properties": {
+    "pulse": {
+      "$ref": "../common.json#/$defs/PulseState"
+    },
+    "caption": {
+      "type": "string"
+    },
+    "caption_partial": {
+      "type": "string"
+    },
+    "intent_chips": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "mode": {
+      "$ref": "../common.json#/$defs/BrainMode"
+    },
+    "local_fallback": {
+      "type": "boolean"
+    },
+    "hint": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "pulse"
+  ],
+  "additionalProperties": false
+}

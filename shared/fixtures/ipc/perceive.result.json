@@ -1,0 +1,62 @@
+{
+  "id": "00000000-0000-4000-8000-000000000011",
+  "type": "perceive.result",
+  "ts": 1764745200011,
+  "payload": {
+    "app": {
+      "bundle_id": "com.apple.Notes",
+      "name": "Notes",
+      "pid": 4242
+    },
+    "window": {
+      "title": "Notes",
+      "frame": {
+        "x": 100,
+        "y": 220.5,
+        "w": 160,
+        "h": 32
+      }
+    },
+    "focused_candidate_id": "c1",
+    "timestamp": 1764745200123,
+    "state_hash": "sha256:9f2c",
+    "secure_fields_present": false,
+    "tree_empty": false,
+    "candidates": [
+      {
+        "id": "c1",
+        "role": "AXTextArea",
+        "title": "",
+        "value": "hello",
+        "value_redacted": false,
+        "enabled": true,
+        "focused": true,
+        "frame": {
+          "x": 100,
+          "y": 220.5,
+          "w": 160,
+          "h": 32
+        },
+        "path_fingerprint": "AXWindow/AXTextArea[0]",
+        "nearby_text": [
+          "New Note"
+        ],
+        "source": "ax"
+      },
+      {
+        "id": "c2",
+        "role": "AXButton",
+        "label": "New Note",
+        "enabled": true,
+        "focused": false,
+        "frame": {
+          "x": 100,
+          "y": 220.5,
+          "w": 160,
+          "h": 32
+        },
+        "source": "ax"
+      }
+    ]
+  }
+}

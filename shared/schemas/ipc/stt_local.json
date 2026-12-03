@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/stt_local.json",
+  "title": "SttLocal",
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string"
+    },
+    "language": {
+      "$ref": "../common.json#/$defs/Language"
+    },
+    "confidence": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "additionalProperties": false
+}

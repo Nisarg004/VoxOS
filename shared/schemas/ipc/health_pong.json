@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/health_pong.json",
+  "title": "HealthPong",
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "version": {
+      "type": "string"
+    },
+    "uptime_s": {
+      "type": "number"
+    },
+    "mode": {
+      "$ref": "../common.json#/$defs/BrainMode"
+    }
+  },
+  "required": [
+    "seq",
+    "version",
+    "uptime_s"
+  ],
+  "additionalProperties": false
+}

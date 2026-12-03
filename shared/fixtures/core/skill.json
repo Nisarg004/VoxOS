@@ -1,0 +1,96 @@
+{
+  "skill": "gst_return_status",
+  "version": 8,
+  "app": {
+    "bundle_id": "com.google.Chrome",
+    "url_pattern": "https://returns-portal.example/*"
+  },
+  "params": [
+    {
+      "name": "client_gstin",
+      "type": "gstin"
+    },
+    {
+      "name": "period",
+      "type": "month"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s4",
+      "goal": "Open the Returns dashboard",
+      "precondition": {
+        "type": "element_exists",
+        "query": {
+          "role": "AXButton",
+          "title_contains": "Returns"
+        }
+      },
+      "action": {
+        "type": "click",
+        "target": {
+          "candidate_id": "c7",
+          "fingerprint": {
+            "role": "AXButton",
+            "title": "Returns dashboard",
+            "near_text": [
+              "Services"
+            ],
+            "path": "AXWindow/AXGroup[2]/AXButton[0]"
+          }
+        }
+      },
+      "postcondition": {
+        "type": "window_title_contains",
+        "value": "Returns"
+      },
+      "risk": "low",
+      "reversible": true,
+      "timeout_ms": 4000,
+      "max_retries": 2,
+      "on_fail": "escalate_tier",
+      "rollback": {
+        "type": "key_combo",
+        "keys": [
+          "cmd",
+          "["
+        ]
+      }
+    }
+  ],
+  "fingerprints": {
+    "returns_button": {
+      "role": "AXButton",
+      "title": "Returns dashboard",
+      "near_text": [
+        "Services"
+      ],
+      "path": "AXWindow/AXGroup[2]/AXButton[0]",
+      "dom": {
+        "css": "#returns",
+        "text": "Returns dashboard"
+      }
+    }
+  },
+  "stats": {
+    "runs": 12,
+    "successes": 11,
+    "consecutive_failures": 0,
+    "success_rate": 0.9167
+  },
+  "permissions": {
+    "apps": [
+      "com.google.Chrome"
+    ],
+    "domains": [
+      "returns-portal.example"
+    ],
+    "max_risk": "low"
+  },
+  "provenance": {
+    "taught_by": "user",
+    "created_at": 1764745200000,
+    "healed_from": 7
+  },
+  "status": "active"
+}

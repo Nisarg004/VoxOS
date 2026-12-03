@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/confirm_request.json",
+  "title": "ConfirmRequest",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "risk": {
+      "$ref": "../common.json#/$defs/Risk"
+    },
+    "readback": {
+      "type": "array",
+      "items": {
+        "title": "ReadbackField",
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "spoken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "timeout_ms": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "request_id",
+    "title",
+    "readback"
+  ],
+  "additionalProperties": false,
+  "description": "Timeout always means cancel, never yes."
+}

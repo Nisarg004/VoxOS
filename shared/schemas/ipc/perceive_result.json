@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/perceive_result.json",
+  "title": "PerceiveResult",
+  "type": "object",
+  "properties": {
+    "app": {
+      "title": "AppInfo",
+      "type": "object",
+      "properties": {
+        "bundle_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bundle_id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "window": {
+      "title": "WindowInfo",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "frame": {
+          "$ref": "../common.json#/$defs/Rect"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "focused_candidate_id": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string"
+    },
+    "timestamp": {
+      "type": "integer"
+    },
+    "state_hash": {
+      "type": "string"
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "title": "Candidate",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "subrole": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "value_redacted": {
+            "type": "boolean"
+          },
+          "placeholder": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "focused": {
+            "type": "boolean"
+          },
+          "frame": {
+            "$ref": "../common.json#/$defs/Rect"
+          },
+          "path_fingerprint": {
+            "type": "string"
+          },
+          "nearby_text": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ax",
+              "dom",
+              "ocr",
+              "vlm"
+            ],
+            "title": "CandidateSource"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "enabled",
+          "focused",
+          "frame",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 15
+    },
+    "secure_fields_present": {
+      "type": "boolean"
+    },
+    "tree_empty": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "app",
+    "timestamp",
+    "state_hash",
+    "candidates",
+    "secure_fields_present"
+  ],
+  "additionalProperties": false
+}

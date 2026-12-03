@@ -1,0 +1,33 @@
+{
+  "id": "00000000-0000-4000-8000-000000000018",
+  "type": "task.update",
+  "ts": 1764745200018,
+  "payload": {
+    "title": "GST return status",
+    "status": "running",
+    "trace_id": "tr-1",
+    "current_step_id": "s4",
+    "steps": [
+      {
+        "id": "s3",
+        "goal": "Open portal",
+        "status": "verified",
+        "tier": "T0",
+        "confidence": 0.97,
+        "latency_ms": 210
+      },
+      {
+        "id": "s4",
+        "goal": "Open the Returns dashboard",
+        "status": "running",
+        "tier": "T2"
+      }
+    ],
+    "batch": {
+      "done": 3,
+      "total": 10,
+      "parked": 1,
+      "failed": 0
+    }
+  }
+}

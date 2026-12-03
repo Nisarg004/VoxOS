@@ -1,0 +1,11 @@
+{
+  "id": "00000000-0000-4000-8000-000000000016",
+  "type": "handoff.request",
+  "ts": 1764745200016,
+  "payload": {
+    "request_id": "r3",
+    "reason": "otp",
+    "message": "Enter the OTP, then say 'ho gaya'.",
+    "checkpoint_id": "cp-9"
+  }
+}

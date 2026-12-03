@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/handoff_request.json",
+  "title": "HandoffRequest",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "otp",
+        "captcha",
+        "secure_field",
+        "login",
+        "other"
+      ],
+      "title": "HandoffReason"
+    },
+    "message": {
+      "type": "string"
+    },
+    "checkpoint_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_id",
+    "reason",
+    "message"
+  ],
+  "additionalProperties": false
+}

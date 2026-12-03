@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/act_execute.json",
+  "title": "ActExecute",
+  "type": "object",
+  "properties": {
+    "action_id": {
+      "type": "string"
+    },
+    "action": {
+      "$ref": "../common.json#/$defs/Action"
+    },
+    "state_hash": {
+      "type": "string"
+    },
+    "tier": {
+      "$ref": "../common.json#/$defs/Tier"
+    },
+    "risk": {
+      "$ref": "../common.json#/$defs/Risk"
+    }
+  },
+  "required": [
+    "action_id",
+    "action"
+  ],
+  "additionalProperties": false
+}

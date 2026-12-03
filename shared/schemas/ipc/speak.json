@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/speak.json",
+  "title": "Speak",
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string"
+    },
+    "language": {
+      "$ref": "../common.json#/$defs/Language"
+    },
+    "priority": {
+      "type": "string",
+      "enum": [
+        "low",
+        "normal",
+        "high"
+      ],
+      "title": "SpeakPriority"
+    },
+    "interruptible": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "additionalProperties": false
+}

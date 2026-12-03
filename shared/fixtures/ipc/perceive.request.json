@@ -1,0 +1,11 @@
+{
+  "id": "00000000-0000-4000-8000-000000000010",
+  "type": "perceive.request",
+  "ts": 1764745200010,
+  "payload": {
+    "scope": "window",
+    "goal": "Open the Returns dashboard",
+    "include_text_bearing": false,
+    "max_candidates": 15
+  }
+}

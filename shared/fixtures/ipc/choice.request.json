@@ -1,0 +1,20 @@
+{
+  "id": "00000000-0000-4000-8000-000000000017",
+  "type": "choice.request",
+  "ts": 1764745200017,
+  "payload": {
+    "request_id": "r4",
+    "question": "Two contacts named Rahul. Which one?",
+    "options": [
+      {
+        "id": "o1",
+        "label": "Rahul Sharma",
+        "detail": "Accounts"
+      },
+      {
+        "id": "o2",
+        "label": "Rahul Verma"
+      }
+    ]
+  }
+}

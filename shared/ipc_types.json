@@ -1,0 +1,110 @@
+{
+  "description": "IPC message type registry: type -> payload schema. Source of truth for both languages.",
+  "types": {
+    "health.ping": {
+      "schema": "health_ping.json",
+      "title": "HealthPing",
+      "direction": "both"
+    },
+    "health.pong": {
+      "schema": "health_pong.json",
+      "title": "HealthPong",
+      "direction": "both"
+    },
+    "provider.status": {
+      "schema": "provider_status.json",
+      "title": "ProviderStatus",
+      "direction": "both"
+    },
+    "audio.frame": {
+      "schema": "audio_frame.json",
+      "title": "AudioFrame",
+      "direction": "app->brain"
+    },
+    "stt.local.partial": {
+      "schema": "stt_local.json",
+      "title": "SttLocal",
+      "direction": "app->brain"
+    },
+    "stt.local.final": {
+      "schema": "stt_local.json",
+      "title": "SttLocal",
+      "direction": "app->brain"
+    },
+    "user.interrupt": {
+      "schema": "user_interrupt.json",
+      "title": "UserInterrupt",
+      "direction": "app->brain"
+    },
+    "user.response": {
+      "schema": "user_response.json",
+      "title": "UserResponse",
+      "direction": "app->brain"
+    },
+    "ui.state": {
+      "schema": "ui_state.json",
+      "title": "UIState",
+      "direction": "brain->app"
+    },
+    "perceive.request": {
+      "schema": "perceive_request.json",
+      "title": "PerceiveRequest",
+      "direction": "brain->app"
+    },
+    "perceive.result": {
+      "schema": "perceive_result.json",
+      "title": "PerceiveResult",
+      "direction": "app->brain"
+    },
+    "act.preview": {
+      "schema": "act_preview.json",
+      "title": "ActPreview",
+      "direction": "brain->app"
+    },
+    "act.execute": {
+      "schema": "act_execute.json",
+      "title": "ActExecute",
+      "direction": "brain->app"
+    },
+    "act.result": {
+      "schema": "act_result.json",
+      "title": "ActResult",
+      "direction": "app->brain"
+    },
+    "confirm.request": {
+      "schema": "confirm_request.json",
+      "title": "ConfirmRequest",
+      "direction": "brain->app"
+    },
+    "handoff.request": {
+      "schema": "handoff_request.json",
+      "title": "HandoffRequest",
+      "direction": "brain->app"
+    },
+    "choice.request": {
+      "schema": "choice_request.json",
+      "title": "ChoiceRequest",
+      "direction": "brain->app"
+    },
+    "task.update": {
+      "schema": "task_update.json",
+      "title": "TaskUpdate",
+      "direction": "brain->app"
+    },
+    "speak": {
+      "schema": "speak.json",
+      "title": "Speak",
+      "direction": "brain->app"
+    },
+    "secrets.provide": {
+      "schema": "secrets_provide.json",
+      "title": "SecretsProvide",
+      "direction": "app->brain"
+    },
+    "error": {
+      "schema": "error.json",
+      "title": "ErrorMessage",
+      "direction": "both"
+    }
+  }
+}

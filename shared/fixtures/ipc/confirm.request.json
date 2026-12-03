@@ -1,0 +1,18 @@
+{
+  "id": "00000000-0000-4000-8000-000000000015",
+  "type": "confirm.request",
+  "ts": 1764745200015,
+  "payload": {
+    "request_id": "r2",
+    "title": "Send payment reminder to Rahul Sharma?",
+    "risk": "high",
+    "timeout_ms": 30000,
+    "readback": [
+      {
+        "label": "Amount",
+        "value": "₹12,500",
+        "spoken": "one two five zero zero rupees"
+      }
+    ]
+  }
+}

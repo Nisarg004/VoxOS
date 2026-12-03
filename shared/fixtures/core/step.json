@@ -1,0 +1,41 @@
+{
+  "id": "s4",
+  "goal": "Open the Returns dashboard",
+  "precondition": {
+    "type": "element_exists",
+    "query": {
+      "role": "AXButton",
+      "title_contains": "Returns"
+    }
+  },
+  "action": {
+    "type": "click",
+    "target": {
+      "candidate_id": "c7",
+      "fingerprint": {
+        "role": "AXButton",
+        "title": "Returns dashboard",
+        "near_text": [
+          "Services"
+        ],
+        "path": "AXWindow/AXGroup[2]/AXButton[0]"
+      }
+    }
+  },
+  "postcondition": {
+    "type": "window_title_contains",
+    "value": "Returns"
+  },
+  "risk": "low",
+  "reversible": true,
+  "timeout_ms": 4000,
+  "max_retries": 2,
+  "on_fail": "escalate_tier",
+  "rollback": {
+    "type": "key_combo",
+    "keys": [
+      "cmd",
+      "["
+    ]
+  }
+}

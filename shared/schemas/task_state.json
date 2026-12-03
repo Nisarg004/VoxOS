@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "task_state.json",
+  "title": "TaskState",
+  "description": "Persisted task state (PRD 5.3). Checkpointed after every verified step.",
+  "type": "object",
+  "properties": {
+    "task_id": {"type": "string"},
+    "trace_id": {"type": "string"},
+    "goal": {"type": "string"},
+    "plan": {"type": "array", "items": {"$ref": "step.json"}},
+    "current_step": {"type": "integer", "minimum": 0},
+    "screen_state_ref": {
+      "title": "ScreenStateRef", "type": "object",
+      "properties": {"hash": {"type": "string"}, "ts": {"type": "integer"}},
+      "required": ["hash", "ts"], "additionalProperties": false
+    },
+    "memory_refs": {"type": "array", "items": {"type": "string"}},
+    "history": {
+      "type": "array", "maxItems": 3,
+      "items": {
+        "title": "HistoryEntry", "type": "object",
+        "properties": {
+          "step_id": {"type": "string"},
+          "action": {"$ref": "common.json#/$defs/Action"},
+          "ok": {"type": "boolean"},
+          "tier": {"$ref": "common.json#/$defs/Tier"},
+          "note": {"type": "string"}
+        },
+        "required": ["step_id", "ok"], "additionalProperties": false
+      }
+    },
+    "budget": {
+      "title": "Budget", "type": "object",
+      "properties": {
+        "max_steps": {"type": "integer", "default": 60},
+        "steps_used": {"type": "integer", "default": 0},
+        "max_retries_per_tier": {"type": "integer", "default": 2},
+        "retries_used": {"type": "integer", "default": 0},
+        "wall_time_s": {"type": "number", "default": 600},
+        "elapsed_s": {"type": "number", "default": 0},
+        "cost_limit_usd": {"type": "number"},
+        "cost_used_usd": {"type": "number", "default": 0}
+      },
+      "additionalProperties": false
+    },
+    "checkpoint": {
+      "title": "Checkpoint", "type": "object",
+      "properties": {
+        "step": {"type": "integer"},
+        "data": {"type": "object"},
+        "ts": {"type": "integer"}
+      },
+      "required": ["step", "ts"], "additionalProperties": false
+    },
+    "mode": {"$ref": "common.json#/$defs/BrainMode"},
+    "provider_status": {"$ref": "ipc/provider_status.json"}
+  },
+  "required": ["task_id", "goal", "plan", "current_step", "budget", "mode"],
+  "additionalProperties": false
+}

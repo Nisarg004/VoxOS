@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/user_interrupt.json",
+  "title": "UserInterrupt",
+  "type": "object",
+  "properties": {
+    "reason": {
+      "type": "string",
+      "enum": [
+        "esc",
+        "voice",
+        "stop_button",
+        "takeover",
+        "screen_locked",
+        "rate_limit"
+      ],
+      "title": "InterruptReason"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "additionalProperties": false
+}

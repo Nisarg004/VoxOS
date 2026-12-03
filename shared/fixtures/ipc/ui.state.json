@@ -1,0 +1,15 @@
+{
+  "id": "00000000-0000-4000-8000-000000000009",
+  "type": "ui.state",
+  "ts": 1764745200009,
+  "payload": {
+    "pulse": "listening",
+    "caption": "Notes kholo",
+    "caption_partial": "aur lik",
+    "intent_chips": [
+      "open_app"
+    ],
+    "mode": "hybrid",
+    "local_fallback": false
+  }
+}

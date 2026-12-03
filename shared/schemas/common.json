@@ -1,0 +1,300 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "common.json",
+  "title": "Common",
+  "description": "Shared definitions referenced by other VoxOS schemas.",
+  "$defs": {
+    "Rect": {
+      "title": "Rect",
+      "description": "Rectangle in global top-left screen points.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number"
+        },
+        "h": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "additionalProperties": false
+    },
+    "Risk": {
+      "title": "Risk",
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "Tier": {
+      "title": "Tier",
+      "type": "string",
+      "enum": [
+        "T0",
+        "T1",
+        "T2",
+        "T3",
+        "T4"
+      ]
+    },
+    "BrainMode": {
+      "title": "BrainMode",
+      "type": "string",
+      "enum": [
+        "hybrid",
+        "cloud",
+        "local"
+      ]
+    },
+    "Language": {
+      "title": "Language",
+      "type": "string",
+      "enum": [
+        "hi-IN",
+        "en-IN",
+        "mixed"
+      ]
+    },
+    "PulseState": {
+      "title": "PulseState",
+      "type": "string",
+      "enum": [
+        "idle",
+        "listening",
+        "planning",
+        "acting",
+        "needs_you",
+        "done",
+        "stopped"
+      ]
+    },
+    "Fingerprint": {
+      "title": "Fingerprint",
+      "description": "Stable description of a UI element used to re-locate it (AX and/or DOM).",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string"
+        },
+        "subrole": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "near_text": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "path": {
+          "type": "string"
+        },
+        "dom": {
+          "title": "DomFingerprint",
+          "type": "object",
+          "properties": {
+            "css": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "ActionTarget": {
+      "title": "ActionTarget",
+      "type": "object",
+      "properties": {
+        "candidate_id": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "$ref": "#/$defs/Fingerprint"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ActionType": {
+      "title": "ActionType",
+      "type": "string",
+      "enum": [
+        "click",
+        "double_click",
+        "right_click",
+        "focus",
+        "set_value",
+        "type_text",
+        "key_combo",
+        "select_option",
+        "scroll",
+        "open",
+        "applescript",
+        "wait_for",
+        "read"
+      ]
+    },
+    "Action": {
+      "title": "Action",
+      "description": "One executable action (PRD 4.4). Fields used depend on `type`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/ActionType"
+        },
+        "target": {
+          "$ref": "#/$defs/ActionTarget"
+        },
+        "value": {
+          "type": "string",
+          "description": "Text for set_value/type_text, option for select_option."
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "For key_combo, e.g. [\"cmd\",\"[\"]."
+        },
+        "url": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "bundle_id": {
+          "type": "string"
+        },
+        "script": {
+          "type": "string"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "up",
+            "down",
+            "left",
+            "right"
+          ],
+          "title": "ScrollDirection"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "condition": {
+          "$ref": "#/$defs/Condition",
+          "description": "For wait_for."
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "ElementQuery": {
+      "title": "ElementQuery",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string"
+        },
+        "subrole": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "title_contains": {
+          "type": "string"
+        },
+        "label_contains": {
+          "type": "string"
+        },
+        "candidate_id": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "$ref": "#/$defs/Fingerprint"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ConditionType": {
+      "title": "ConditionType",
+      "type": "string",
+      "enum": [
+        "element_exists",
+        "element_absent",
+        "element_value_equals",
+        "element_value_matches",
+        "focused_element_is",
+        "window_title_contains",
+        "url_matches",
+        "app_frontmost",
+        "file_exists",
+        "file_contains",
+        "clipboard_equals",
+        "ocr_text_contains",
+        "vlm_judgement"
+      ]
+    },
+    "Condition": {
+      "title": "Condition",
+      "description": "A pre- or postcondition (PRD 5.2). Deterministic types first; vlm_judgement is last resort.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/ConditionType"
+        },
+        "query": {
+          "$ref": "#/$defs/ElementQuery"
+        },
+        "value": {
+          "type": "string"
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "bundle_id": {
+          "type": "string"
+        },
+        "question": {
+          "type": "string",
+          "description": "For vlm_judgement."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
