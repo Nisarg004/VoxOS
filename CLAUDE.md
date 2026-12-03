@@ -29,7 +29,8 @@ make eval-selftest  # start both bench apps, run evals/suites/harness_selftest.y
 make e2e-web        # Playwright through the mock portal (variants A/B/C)
 cd evals/runner && uv run voxos-eval run ../suites/<suite>.yaml --executor oracle --case <id>   # one eval case
 make selftest       # same measurement from the Swift side (VoxOS --selftest-ipc)
-make test-perception   # live AX tests on bench-native (Swift + brain↔app IPC e2e); opens the bench window
+make test-live      # live AX tests on bench-native: perception, hands, secure fields, kill-switch/takeover latency (moves the pointer)
+make eval-core      # Phase 1 gate: core_actions (96 cases) with scripted plans through the real app; hands off the Mac
 make perceive ARGS='--bundle-id com.voxos.bench --goal "Save" --settle'   # one perceive.result via the built app
 ```
 Brain directly: `cd brain && uv run python -m voxos_brain {serve|ping|config}`. Set `VOXOS_HOME=<dir>` to isolate the support directory; tests always do this.
@@ -47,7 +48,12 @@ Two processes on one Mac (PRD §2). **The brain decides; the app senses and exec
 ## Gotchas
 - Signing: the self-signed "VoxOS Dev" cert shows as `CSSMERR_TP_NOT_TRUSTED` (so `security find-identity -v` lists 0), but codesign uses it fine and the designated requirement is stable, so TCC grants survive rebuilds. `build_app.sh` picks it up automatically.
 - Live AX tests are opt-in (`VOXOS_LIVE_AX=1`); `make check` and CI skip them. Processes started from the VS Code terminal inherit VS Code's Accessibility grant; `open build/VoxOS.app` needs its own grant.
-- Perception (VoxEyes): `Perceiver` → `AXReader` walk → `Flattener` (paths, visibility clip) → `Compressor` → `NearbyText` → `Pruner` → `StateHash`. Brain side: `voxos_brain.brain.perception.perceive`. Decisions in ADR-0005.
+- Perception (VoxEyes): `Perceiver` → `AXReader` walk → `Flattener` (paths, visibility clip) → `Compressor` → `NearbyText` → `Locator`/`Pruner` → `StateHash`. Brain side: `voxos_brain.brain.perception.perceive`. Decisions in ADR-0005.
+- Acting: brain `loops/action.py` (`ActionLoop`, `PlanRunner`) + `brain/verifier.py`; app `VoxHands` (`ActionExecutor`, wired by `AppRuntime`) and `VoxGuard` (`GuardState`, `InputGuard`). All safety checks are in the app (ADR-0006). Never send untargeted keys or fingerprint-only targets without `bundle_id` (the app refuses; they would otherwise hit the user's frontmost app).
+- `core_actions.yaml` is generated: edit `evals/suites/gen_core_actions.py` and re-run it.
+- Only one VoxOS Test Bench may run during evals/live tests: perception picks the bench by bundle id.
+- Takeover detection is live in evals and live tests: real mouse/keyboard input pauses runs (re-runs are reported). NSEvent global monitors don't work inside the XCTest host, so guard latency is tested on the real app (`brain/tests/test_guard_live.py`). Injected events need the posting process to live ~50 ms afterwards, and injected mouse moves need delta fields.
+- Inject Esc only into the bench, never via HID: it would hit the user's frontmost app (tests use F19 via `VOXOS_KILL_KEYCODE`).
 - swift-format ≥ 6.4 (Xcode 27) requires `orderedImports.shouldGroupImports` in `.swift-format`.
 - Stock SwiftUI text fields ignore AX value writes. Expect `set_value` to need the safe-paste fallback there.
 - Laya needs `USE_TF=0` (import hang if TensorFlow is installed) — PRD §3.2.

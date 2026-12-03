@@ -9,3 +9,4 @@ Every deviation from docs/PRD.md is recorded here (CLAUDE.md rule). Format: cont
 | [0003](0003-ipc-handshake.md) | Brain is the WebSocket server; token passed on stdin | Accepted (S1) |
 | [0004](0004-config-owned-by-brain.md) | config.toml is owned by the brain | Accepted (S1) |
 | [0005](0005-perception-v1.md) | Perception v1: lexical + spatial scoring until embeddings, rank order, schema additions, `--attach-brain` | Accepted (S3) |
+| [0006](0006-hands-and-guard-v1.md) | Hands and guard v1: locate + path-derived ids, app-enforced guards, no implicit frontmost app, text/press ladders, live-input eval harness | Accepted (S4) |

@@ -3,11 +3,10 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S3 (Phase 1b, perception). Progress: [../phase-reports/PHASE_1.md](../phase-reports/PHASE_1.md)
-- **Next:** S4 = Phase 1c: T0 + T2 actions (use `PerceptionResponder.last` handles + per-candidate subtree hashes for the freshness check), safe paste, secure-field guard, preview-before-act, kill switch, takeover detection, rate limit; verifier with all deterministic postconditions; `scripted` executor; `core_actions` (≥60) → **Phase 1 gate**.
-- **Signing:** done. Self-signed "VoxOS Dev" identity, picked up automatically by `make app`.
-- **CI:** last green run 47077014480 (S2). S3 not pushed yet; the `.swift-format` key added for swift-format 6.4 still has to be confirmed on CI's Xcode 26.4.1.
-- **Open user questions:** PLAN.md Q1, Q3, Q4. OK to run the unlock live against an Electron app / Chrome?
+- **Last completed:** S4 — **Phase 1 closed, gate PASS** ([../phase-reports/PHASE_1.md](../phase-reports/PHASE_1.md)).
+- **Next:** S5 = Phase 2a: provider protocols; planner via OpenRouter (Sonnet 5.5, ADR needed: PRD assumed direct Anthropic), Ollama planner, Laya selector, Ollama selector, embeddings — each verified against current docs first (PRD §13); keys stored by VoxOS in the Keychain.
+- **CI:** green for S3 (run 47135455841). S4 not pushed yet.
+- **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app (Chrome or Notion)?
 
 ---
 
@@ -74,3 +73,27 @@ Read this first in every session (CLAUDE.md → Session workflow). Newest entry 
 - Electron/Chromium unlock not yet exercised on a live app (needs the user's OK: it puts that app into accessibility mode).
 - Embedding similarity in pruning → S5 (ADR-0005).
 - CI confirmation of the `.swift-format` change on Xcode 26.4.1.
+
+## S4 — 2026-12-03 — Phase 1c: hands, guard, verifier, Phase 1 gate
+**Done**
+- Schemas (additive): `perceive.request.locate`, `perceive.result.located`; `act.result.method`; act error codes `paused`, `unsupported`.
+- VoxEyes: `Locator` (ElementQuery matching incl. static-text values), pinned matches in the pruner, path-derived candidate ids, element hash for freshness, `SnapshotStore`, sheets walked via their parent window.
+- VoxGuard: `GuardState` (armed/paused, stop observers), `InputGuard` (Esc/configurable kill key, takeover on untagged input, screen lock), `RateLimiter`.
+- VoxHands: `ActionExecutor` (all 13 action types; preview-before-act, rate limit, freshness, secure-field guard incl. focused element; text ladder AXValue → AXSelectedText → safe paste with activation; press ladder with activation and live-frame pointer click; cancellation), `EventSynth` (tagged events, keys posted to the target pid), `KeyMap`, clipboard snapshot, `PreviewOverlay`, `HandsResponder`, `AppRuntime` (one wiring for the menu-bar app and `--attach-brain`, which now runs a background NSApplication).
+- Brain: `brain/verifier.py` (all deterministic postconditions), `loops/action.py` (`ActionLoop`, `PlanRunner`: locate → preview → act → settle → verify; retries; check-before-retry; handoff; interrupt; task.update).
+- Evals: `scripted` executor (one attached app per run, HID-idle wait, takeover re-runs), `core_actions@scripted` gate (≥ 98%, 0 wrong), `gen_core_actions.py` → `core_actions.yaml` (96 cases), `scripts/eval_core.sh`, `make eval-core`, `make test-live`, `scripts/inject_input.swift`. Bench: moving screen shows its state.
+- Docs: ADR-0006, IPC.md (acting + error codes + guard messages), EVALS.md (scripted executor), PHASE_1.md gate report (+ copied eval report), CLAUDE.md.
+
+**Results:** Phase 1 gate PASS — `core_actions` 96/96 (0 wrong, 0 unsafe); kill switch max 5.5 ms (< 100); takeover max 3.4 ms (< 200); secure fields never typed (all paths refused, no secure event). `make check` exit 0 (brain 98 + 2 live skipped, runner 30, app 94 run + 16 live skipped, bench-native 16, bench-web 25). `make test-live` all passed.
+
+**Incident (fixed):** in the first suite run an untargeted `type_text "hunter2"` (a test string, not a real secret) resolved to the frontmost app — the user's editor — and its keystrokes were posted there. Fixed in two layers (brain fills the task's app; app refuses untargeted keys and fingerprint-only targets without `bundle_id`) and covered by tests. User told to check the editor for stray text.
+
+**Lessons / gotchas**
+- ⌘V (a menu key equivalent) does nothing when posted to a background app; `AXSelectedText` insertion works there.
+- Alert `AXPress` can fail in a background app; activation + re-press, and check-before-retry, made it reliable.
+- NSEvent global monitors aren't fed inside XCTest; test the guard on the real app.
+- An injecting process that exits immediately can lose its events; synthetic absolute mouse moves have zero deltas.
+- The user's real input during evals trips takeover (correctly). Wait for HID idleness; report re-runs.
+- A second bench instance makes bundle-id targeting ambiguous (the active one wins).
+
+**Carried forward:** Electron/Chromium live check (needs OK); `post_state_hash`; web cases in `core_actions` at Phase 5; embeddings in pruning (S5).

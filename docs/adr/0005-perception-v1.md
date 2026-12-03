@@ -11,7 +11,7 @@ although the app normally launches the brain.
    spatial hints: absolute ("top right") and one relative hint ("below Period", "right of Name"), whose anchor is
    the best-matching visible text and is itself never a candidate. Nearby text counts 0.6×, AXIdentifier 0.3×.
    Embedding similarity is added in S5 behind the same `Pruner` interface.
-2. **Candidates are returned best first** (ids `c1…cN` in rank order). "Stable ordering" is met by deterministic
+2. **Candidates are returned best first** (ids `c1…cN` in rank order — *superseded in S4 by ADR-0006 §1: ids are derived from the path; the order is still best first*). "Stable ordering" is met by deterministic
    ties (document order). The focused element is always kept, replacing the last slot if needed.
 3. **Secure fields always report `value_redacted: true` and no value**, whatever the app exposes (NSSecureTextField
    exposes nothing; others expose bullets). The state hash still distinguishes "empty" from "set".

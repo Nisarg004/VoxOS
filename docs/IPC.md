@@ -58,8 +58,41 @@ Brain helper: `voxos_brain.brain.perception.perceive(server, goal=…, bundle_id
 | `perceive.no_window` | the target app has no window or menu to read |
 | `perceive.failed` | anything else (bad payload etc.) |
 
+## Acting (`act.preview` → `act.execute` → `act.result`, PRD §4.3–4.5, ADR-0006)
+Brain loop: `voxos_brain.loops.action` (`ActionLoop.run_step`, `PlanRunner.run`).
+1. `perceive.request` with `locate: [ElementQuery]` (settled) → `located[i].candidate_id`.
+2. `act.preview {action_id, label, target_frame, preview_ms, risk}` (broadcast), then wait `preview_ms`.
+3. `act.execute {action_id, action: {…, target: {candidate_id, fingerprint}}, state_hash, tier, risk}` → `act.result`
+   (`reply_to` = the execute id; `method` says how: `ax_press`, `ax_select`, `ax_set_value`, `ax_insert_text`,
+   `safe_paste`, `key_events`, `cgevent_click`, `workspace_open`, …).
+4. Verify the postcondition(s) on fresh, settled state (`voxos_brain.brain.verifier`).
+
+`act.result.error.code`:
+
+| Code | Meaning | Brain does |
+|---|---|---|
+| `no_preview` | no matching preview, shown too briefly, or `preview_ms` 0 on a risky step | bug: fail the step |
+| `paused` | the guard stopped the run; waiting for `task.update` running | stop (cancelled) |
+| `cancelled` | stopped while running (message: `stopped: <reason> (<ms> ms after the input)`) | stop (cancelled) |
+| `rate_limited` | > 8 actions/s | retry later |
+| `stale_state` | unknown `state_hash`, or the target changed since perception | re-perceive, retry |
+| `not_found` | no such candidate; untargeted keys or fingerprint target without `bundle_id` | retry / fail |
+| `handoff_required_secure_field` | text entry into a secure field (target or focused) | `handoff.request`, stop |
+| `failed` | the AX call failed | check the postcondition, then retry |
+| `unsupported` | e.g. `wait_for` (the brain evaluates it) | — |
+| `permission_missing`, `timeout` | as named | fail |
+
+Action notes: `read` returns the element's value in `act.result.value` (never a secure value); `read` with
+`value: "clipboard"` and no target returns the clipboard text. Untargeted `type_text`/`key_combo` and
+fingerprint-only targets need `action.bundle_id`.
+
+**Guard messages.** `task.update` with status `running`/`planning` arms takeover detection and clears a pause;
+`done`/`failed`/`cancelled`/`paused`/`waiting_user` disarm it. On a stop (Esc or `VOXOS_KILL_KEYCODE`, Stop button,
+takeover, screen lock) the app sends `user.interrupt {reason}`.
+
 ## Dev/test: attach mode
-`VoxOS --attach-brain` (no UI, no supervisor) connects to the brain described by `$VOXOS_HOME/ipc.json`, answers its
+`VoxOS --attach-brain` (no window, no supervisor; a background NSApplication so the guard's event monitors and the
+preview overlay work; `--no-preview-overlay` hides the outline) connects to the brain described by `$VOXOS_HOME/ipc.json`, answers its
 requests and exits when the brain goes away. `python -m voxos_brain perceive [--bundle-id X --goal … --settle]`
 starts an in-process brain in a temporary `VOXOS_HOME`, attaches `build/VoxOS.app`, prints one `perceive.result`,
 and stops both (ADR-0005).
