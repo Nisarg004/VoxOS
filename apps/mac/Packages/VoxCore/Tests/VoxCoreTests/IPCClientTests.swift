@@ -14,6 +14,8 @@ final class FakeBrainServer: @unchecked Sendable {
     let received: AsyncStream<Envelope>
     private let receivedContinuation: AsyncStream<Envelope>.Continuation
     let accepted = OSAllocatedUnfairLock(initialState: 0)
+    /// Sent to every new connection right after it is accepted (a brain that talks first).
+    let greeting = OSAllocatedUnfairLock<String?>(initialState: nil)
 
     init() throws {
         let parameters = NWParameters.tcp
@@ -63,6 +65,7 @@ final class FakeBrainServer: @unchecked Sendable {
         connections.withLock { $0.append(connection) }
         connection.start(queue: queue)
         receive(on: connection)
+        if let text = greeting.withLock({ $0 }) { sendText(text, on: connection) }
     }
 
     private func receive(on connection: NWConnection) {
@@ -175,6 +178,28 @@ final class IPCClientTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? IPCClientError, .notConnected)
         }
+    }
+
+    /// Regression (S3): a brain that sends a request the moment the socket opens must not stall the handshake.
+    /// URLSession delivers the handshake ping's pong only after earlier frames have been received.
+    func testBrainThatTalksFirstDoesNotStallTheHandshake() async throws {
+        let server = try FakeBrainServer()
+        let request = try Envelope.make(
+            .perceiveRequest,
+            payload: PerceiveRequest(
+                bundleID: nil, goal: "x", includeTextBearing: nil, maxCandidates: nil, region: nil, scope: .window,
+                settle: nil), id: "first")
+        server.greeting.withLock { $0 = try? request.jsonString() }
+        let port = try await server.start()
+        defer { server.stop() }
+        let client = IPCClient(log: testLog, reconnectBackoff: [0.05])
+        var incoming = client.messages().makeAsyncIterator()
+        try await client.connect(
+            to: IPCEndpoint(port: port, token: String(repeating: "a", count: 64)), timeout: .seconds(3))
+        let first = await incoming.next()
+        XCTAssertEqual(first?.id, "first")
+        _ = try await client.ping()
+        await client.disconnect()
     }
 
     func testConnectToClosedPortFails() async throws {

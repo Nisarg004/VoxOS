@@ -131,6 +131,9 @@ public actor IPCClient {
         task.maximumMessageSize = 16 * 1024 * 1024
         socket = task
         task.resume()
+        // Receive from the start: the brain may send right after the upgrade, and URLSession delivers the pong
+        // of the handshake ping below only after earlier frames have been received.
+        startReceiving(task, generation: myGeneration)
 
         // A WebSocket ping completes only once the upgrade has succeeded.
         let timedOut = OSAllocatedUnfairLock(initialState: false)
@@ -147,7 +150,11 @@ public actor IPCClient {
                 }
             }
         } catch {
-            if socket === task { socket = nil }
+            if socket === task {
+                socket = nil
+                receiveTask?.cancel()
+                receiveTask = nil
+            }
             if (task.response as? HTTPURLResponse)?.statusCode == 401 {
                 log.warning("ipc.unauthorized", ["port": String(endpoint.port)])
                 throw IPCClientError.unauthorized
@@ -159,7 +166,6 @@ public actor IPCClient {
         guard myGeneration == generation else { throw IPCClientError.disconnected }
         state = .connected
         log.info("ipc.connected", ["port": String(endpoint.port)])
-        startReceiving(task, generation: myGeneration)
     }
 
     private func closeSocket(reason: IPCClientError) {
@@ -187,7 +193,8 @@ public actor IPCClient {
     }
 
     private func socketDropped(generation myGeneration: Int, error: any Error) {
-        guard myGeneration == generation, endpoint != nil else { return }
+        // While connecting, `open` reports the failure itself.
+        guard myGeneration == generation, endpoint != nil, state == .connected else { return }
         log.warning("ipc.socket_dropped", ["error": error.localizedDescription])
         closeSocket(reason: .disconnected)
         scheduleReconnect()
@@ -228,7 +235,8 @@ public actor IPCClient {
     // MARK: Sending
 
     public func send(_ envelope: Envelope) async throws {
-        guard let socket, state == .connected else { throw IPCClientError.notConnected }
+        // `.connecting` too: a reply to a frame that arrived during the handshake (URLSession queues it).
+        guard let socket, state == .connected || state == .connecting else { throw IPCClientError.notConnected }
         try await socket.send(.string(try envelope.jsonString()))
     }
 
