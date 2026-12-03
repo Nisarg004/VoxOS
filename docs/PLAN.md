@@ -41,6 +41,6 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 | # | Question | Default used |
 |---|---|---|
 | Q1 | Do you have an Apple Developer account (Developer ID signing + notarization)? | Ad-hoc / self-signed dev builds; notarization deferred to Phase 10 |
-| Q2 | Confirm API access to Sarvam and Anthropic (and Jev, if wanted). | Keys entered later via Keychain; Jev off |
+| Q2 | Confirm API access to Sarvam and Anthropic (and Jev, if wanted). | **Answered 2026-12-03:** Sonnet 5.5 + Jev via **OpenRouter** (one key); **Sarvam direct** (own key). Keys stored by VoxOS itself in the Keychain (S5 for OpenRouter, S7 for Sarvam). Needs an ADR in S5 (PRD assumed direct Anthropic). |
 | Q3 | Website: waitlist or public download at launch? | Waitlist |
 | Q4 | Keep the name "VoxOS" (other products use "Voxos")? | Keep, pending your answer |

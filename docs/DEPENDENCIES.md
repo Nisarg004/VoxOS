@@ -38,6 +38,10 @@ Rule (PRD §0.4.2, §13): versions and model names are pinned here only after ch
 | WhisperKit model | `""` | Unverified. S7. |
 | Jev | — | Optional, off. |
 
+## Provider access (user decision, 2026-12-03)
+- **OpenRouter** (one key) for the planner/VLM and Jev. The public model list checked on 2026-12-03 (468 models) includes `anthropic/claude-sonnet-5.5` (text+image+file in, structured outputs supported) and `typesafe/jev-router` (structured outputs supported). **No Sarvam models are listed.** In S5, confirm `typesafe/jev-router` is the Jev the PRD means, and confirm structured-output behaviour through OpenRouter.
+- **Sarvam direct API** (own key) for STT (saaras) + TTS (Bulbul). Verify in S7.
+
 ## Pending checks by phase
 - **S5 (Phase 2):** Anthropic model IDs + structured output; Ollama `/api/chat` `format`, `num_ctx`, `keep_alive`, embeddings; Laya `predict` API and trainer.
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS; WhisperKit package + models; AVSpeech Hindi voices.
