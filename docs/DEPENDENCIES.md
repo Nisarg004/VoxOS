@@ -11,7 +11,7 @@ Rule (PRD §0.4.2, §13): versions and model names are pinned here only after ch
 | uv | 0.9.24 | `uv --version` |
 | Python (brain) | 3.12 (uv-managed 3.12.12) | `.python-version` |
 | Node | 26.8.1 / npm 11.19.0 | used only for quicktype |
-| Ollama | CLI installed, server not running | `ollama --version` |
+| Ollama | CLI 0.32.14 / app server 0.20.5 installed; **not used** (ADR-0007) | `ollama --version`, `/api/version` |
 
 ## Python (brain) — PyPI latest checked 2026-12-03
 | Package | Pinned | Use | Notes |
@@ -22,28 +22,50 @@ Rule (PRD §0.4.2, §13): versions and model names are pinned here only after ch
 | opentelemetry-api / -sdk | >=1.45,<2 | spans | no exporter by default (nothing leaves the Mac) |
 | datamodel-code-generator (dev) | >=0.107 | JSON Schema → Pydantic | flags in `scripts/gen_schemas.py` |
 | pytest 9.2 / pytest-asyncio 1.5 / mypy 2.4 / ruff 0.17 (dev) | | | |
+| httpx | >=0.29,<0.30 (0.29.0) | OpenRouter client | PyPI checked 2026-12-04 |
+| laya (extra `laya`) | >=0.5.12,<0.6 (0.5.12) | local decision model | Apache-2.0. Pulls torch 2.15.0, transformers 5.25.1, vegaml 0.20.8, huggingface-hub 2.5.0. Installed by `make bootstrap`; CI runs `BRAIN_EXTRAS=` without it |
 
 ## Swift / Node
 | Package | Pinned | Use |
 |---|---|---|
 | quicktype | 26.0.0 (npm, run via `npx`) | JSON Schema → Swift Codable. Its `JSONAny` class is replaced by our Sendable `JSONValue` (ADR-0002) |
 
-## Model and provider IDs — status
+## Model and provider IDs — status (S5, 2026-12-04; ADR-0007)
 | Item | Value | Status |
 |---|---|---|
-| Anthropic planner / VLM | `claude-sonnet-5-5` | From the current Claude model list available to this environment (Sonnet 5.5). **Re-verify against the Anthropic models API in S5** before the first call. |
-| Ollama planner / VLM / embeddings | `""` | Unverified. Chosen by eval in S5 (RAM tier: 24 GB ⇒ ~8–14B planner). |
-| Laya checkpoint | `""` | Unverified (package, checkpoints, API, license). S5. |
-| Sarvam STT / TTS | `""` | Unverified. Check via Sarvam docs / MCP (`https://docs.sarvam.ai/_mcp/server`) in S7. |
-| WhisperKit model | `""` | Unverified. S7. |
-| Jev | — | Optional, off. |
+| Planner / VLM | `anthropic/claude-sonnet-5.5` (OpenRouter) | **Verified** in the live model list (468 models, 2026-12-04): context 1,000,000; $2 / $10 per M tokens in/out; `supported_parameters` include `response_format`, `structured_outputs`, `max_tokens`, `reasoning`, **not `temperature`**. Live call OK (S5 results below). |
+| Second opinion | `typesafe/jev-router` (OpenRouter) | **Verified** listed; description: "Jev Router picks the best model and reasoning effort for each request… runs on Jev, TypeSafe's first System One model". Pricing `-1` (variable; billed at the routed model's price). Supports `structured_outputs`, `temperature`, `logprobs`. It is not Jev's typed `systemone` API. |
+| Jev typed API | `https://api.typesafe.ai/v1/systemone`, model `jev-latest` | Documented at docs.typesafe.ai (state + questions → `choice`, `probabilities`, `confidence`; ≤255 options). **Not used**: needs a TypeSafe key the user does not have. |
+| Laya checkpoint | `convaiinnovations/laya-multilingual` | **Verified**: mmBERT-base 307M + head (322M), Apache-2.0, 100+ languages incl. Hindi, 1,024-token default context (256 for options), ships uncalibrated (over-confident). ~650 MB download from the Hugging Face Hub, cached on first load. `vega` (Qwen3.5-0.8B reader + 14.3M engine, Apache-2.0) is selectable. |
+| Ollama models / embeddings | — | **Not used** (user decision, ADR-0007). Embeddings deferred. |
+| Sarvam STT / TTS | `""` | Verify in S7 (key is in `.env`). |
+| WhisperKit model | `""` | S7 (only if the user wants a local STT fallback). |
 
-## Provider access (user decision, 2026-12-03)
-- **OpenRouter** (one key) for the planner/VLM and Jev. The public model list checked on 2026-12-03 (468 models) includes `anthropic/claude-sonnet-5.5` (text+image+file in, structured outputs supported) and `typesafe/jev-router` (structured outputs supported). **No Sarvam models are listed.** In S5, confirm `typesafe/jev-router` is the Jev the PRD means, and confirm structured-output behaviour through OpenRouter.
-- **Sarvam direct API** (own key) for STT (saaras) + TTS (Bulbul). Verify in S7.
+### OpenRouter API facts used (docs checked 2026-12-04)
+- Base `https://openrouter.ai/api/v1`; `POST /chat/completions`; `Authorization: Bearer <key>` (keys `sk-or-v1-…`).
+- `response_format: {"type": "json_schema", "json_schema": {"name", "strict": true, "schema"}}`. Without `provider.require_parameters: true`, response_format is only a preference and may be ignored.
+- `provider.data_collection` (`allow`/`deny`), `provider.zdr` (bool), `allow_fallbacks`.
+- Reply: `choices[0].message.content`, `finish_reason`; `usage.prompt_tokens`, `completion_tokens`, `cost` (USD).
+- Errors `{"error": {"code", "message", "metadata"}}`: 401 auth, 402 credits, 403 guardrail/budget (`metadata.limit_source`), 408, 429 (honour `Retry-After`), 502/503/524/529 provider/edge failures.
+- `GET /key` → `data.limit_remaining`, `usage`, … (used for health; spends nothing). `GET /models` (public) → `supported_parameters`.
+
+### Laya facts used (PyPI README 0.5.12, HF model cards, measured on this Mac)
+- `laya.load("<repo>")` (classic) or `laya.load()` (vega). `agent.predict(state, {qid: {"type": "choice"|"score"|"noul", "instructions", "criteria"}})` → `answers[qid]` with `choice`, `probabilities` (keyed by option label), `answer_confidence`; score → `probabilities` keyed `"0".."n"` (its `score` is an expected value); noul → `noul`. vega adds `prediction_set`, `abstain`, `unbound`, `route`.
+- Keep ≤ ~20 options (shared 256-token option budget). Device auto: CUDA → MPS → CPU. `USE_TF=0`.
+- **Measured (M4 Pro, MPS):** multilingual load 3.6–4.1 s when cached (35 s with first download); warm decision 12–23 ms (first call ~1.4 s / 0.33 s: kernel compile); vega load 74.5 s first time, ~48 ms per decision.
+- **Option labels matter:** with ids as option names ("c1"…"c4") multilingual chose the text field "Name" for "Save the document" at p 0.64; with readable labels both engines got 5/6 on a 6-case probe. Multilingual's miss: Hindi "export" → "Edit" at p 0.39. vega's miss abstained (`route=review`, set of 3). Too small to choose an engine: S6 decides by eval.
+
+### S5 live results (`python -m voxos_brain providers --live`, 2026-12-04)
+| Provider | Result | Latency | Cost |
+|---|---|---|---|
+| OpenRouter health (`GET /key`) | ok | 372–397 ms | 0 |
+| Sonnet 5.5 planner, strict JSON | valid on attempt 1 (364 in / 78 out tokens) | 3,378 ms | $0.001508 |
+| Jev Router second opinion | chose the right option | 1,823 ms | $0.0000377 |
+| Laya multilingual | right option, p 0.97, margin 0.95 | 332 ms (cold MPS) | local |
+`make test-providers`: 5/5 passed (Sonnet 5.5 + Jev Router structured output, second-opinion decision, bad key → `auth`, Laya).
 
 ## Pending checks by phase
-- **S5 (Phase 2):** Anthropic model IDs + structured output; Ollama `/api/chat` `format`, `num_ctx`, `keep_alive`, embeddings; Laya `predict` API and trainer.
+- **S5 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS; WhisperKit package + models; AVSpeech Hindi voices.
 - **S11 (Phase 5):** Playwright CDP, ScreenCaptureKit exclusion filters, Vision OCR Hindi support.
 - **S17 (Phase 9):** Next.js, R3F, drei, Motion, GSAP, Lenis (licenses).

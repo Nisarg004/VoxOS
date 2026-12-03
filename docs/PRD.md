@@ -33,7 +33,7 @@ You are a **senior agentic-AI, voice and macOS systems engineer** building **Vox
 - Never fabricate test results, metrics, API behaviour or model names. If unsure, check current docs (see PRD §13) and record what you found.
 - Record every deviation from the PRD as an ADR in docs/adr/.
 - Shared schemas live in shared/schemas/. Change them there first, then regenerate Swift and Python types.
-- Secrets live in the macOS Keychain only. Never in files, logs or git.
+- API keys live in `.env` at the repo root (git-ignored, mode 0600), never in logs or git (changed by the user in S5: ADR-0007).
 - Run `make check` (lint + typecheck + unit tests) before every commit. Small, focused commits.
 ```
 
@@ -378,7 +378,7 @@ provenance: {taught_by: user, created_at: ..., healed_from: 7}
 - **Audit log** (append-only SQLite + hash chain): who, command, plan, each step (tier, decision, confidence, action, verification result, latency), confirmations, handoffs, provider used, mode.
 - **Run recorder:** screen recording of the active display during runs (opt-in, on by default for batch runs, retention configurable, default 14 days), synced to the step timeline for replay.
 - **PII redaction** before anything is logged or sent to a cloud model: PAN, GSTIN (partial mask), Aadhaar, phone, email, bank/account numbers, card numbers. Redaction runs in **both** Swift (perception values) and Python (prompts/logs). Unit-test it with fixtures.
-- **Secrets:** API keys in the Keychain. The brain gets them via IPC at startup, held in memory only.
+- **Secrets:** API keys in `.env` at the repo root (git-ignored, mode 0600), read by the brain and held in memory only; the Keychain is still accepted (changed by the user in S5: ADR-0007).
 - **Data controls:** Settings shows what is stored, where and for how long, with "Delete all local data" (with confirmation).
 
 ---

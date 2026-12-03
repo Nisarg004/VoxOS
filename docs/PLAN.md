@@ -17,7 +17,7 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 | S2 | Phase 1a: eval harness skeleton, bench-native app, bench-web (Vite mock Returns Portal), suite format + runner + report generator, decision-log table | harness runs a trivial suite end to end |
 | S3 | Phase 1b: AX reader (Electron/Chromium unlock, own-window exclusion), pruning, fingerprints, state hash, AXObserver settle | perception unit tests on bench-native |
 | S4 | Phase 1c: T0 + T2 actions, safe paste, secure-field guard, preview-before-act, kill switch, takeover detection, rate limit; verifier with all deterministic postconditions; `core_actions` (≥60) with scripted plans | **Phase 1 gate** |
-| S5 | Phase 2a: provider protocols; Anthropic planner, Ollama planner, Laya selector, Ollama selector, embeddings (all verified against current docs first) | provider contract tests |
+| S5 | Phase 2a: provider protocols; OpenRouter planner/VLM (Sonnet 5.5), Laya selector, Jev Router second opinion (ADR-0007: no Ollama, no Local-only, embeddings deferred, keys in `.env`) | provider contract tests ✔ |
 | S6 | Phase 2b: normalizer, router, planner validation, risk/done gates, L1/L2 loops, task state + checkpoints, budgets, modes + degradation; `multi_step` + `safety` suites | **Phase 2 gate** |
 | S7–S8 | Phase 3: push-to-talk, VAD, Sarvam STT, WhisperKit, TTS, earcons, control phrases, barge-in, read-back; audio fixtures + WER | **Phase 3 gate** |
 | S9–S10 | Phase 4: Pulse, target preview, voice bar, Mission Control, trust cards, Console, Onboarding, a11y | **Phase 4 gate** |
@@ -33,7 +33,7 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 2. **Tests that need TCC permissions can't run in CI** (GitHub macOS runners can't grant Accessibility). *Mitigation:* CI runs unit and IPC tests only; AX/eval suites run locally and their results go in the phase reports.
 3. **Laya** (package, checkpoints, API) is unverified, and its over-confidence before calibration is documented. *Mitigation:* verify in S5; conservative thresholds plus a second LLM opinion until Phase 8.
 4. **Sarvam realtime STT API and Hinglish WER** are unknown until measured. *Mitigation:* WhisperKit local path in parallel; default chosen by measured WER.
-5. **Local-only quality on 24 GB RAM** (this dev machine: M4 Pro, 24 GB) may miss targets. *Mitigation:* report the numbers honestly (the PRD allows that); pick model tags by eval, not by reputation.
+5. ~~**Local-only quality on 24 GB RAM.**~~ **Dropped in S5:** no Local-only mode (ADR-0007). New risk: planning depends on OpenRouter availability and credit; a cloud failure stops the task safely.
 6. **Audio fixtures need ≥3 human speakers** (≥150 utterances). I can't record these. *Mitigation:* build the recording tool and the WER pipeline; the user supplies the recordings.
 7. **Scope.** 10 phases and 60 features. *Mitigation:* strict gates, small sessions, no speculative features.
 
@@ -41,6 +41,6 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 | # | Question | Default used |
 |---|---|---|
 | Q1 | Do you have an Apple Developer account (Developer ID signing + notarization)? | Ad-hoc / self-signed dev builds; notarization deferred to Phase 10 |
-| Q2 | Confirm API access to Sarvam and Anthropic (and Jev, if wanted). | **Answered 2026-12-03:** Sonnet 5.5 + Jev via **OpenRouter** (one key); **Sarvam direct** (own key). Keys stored by VoxOS itself in the Keychain (S5 for OpenRouter, S7 for Sarvam). Needs an ADR in S5 (PRD assumed direct Anthropic). |
+| Q2 | Confirm API access to Sarvam and Anthropic (and Jev, if wanted). | **Answered 2026-12-03/04:** Sonnet 5.5 + Jev (Jev Router) via **OpenRouter** (one key); **Sarvam direct** (own key). Cloud only: no Ollama, no Local-only mode. Keys in `.env`. ADR-0007. |
 | Q3 | Website: waitlist or public download at launch? | Waitlist |
 | Q4 | Keep the name "VoxOS" (other products use "Voxos")? | Keep, pending your answer |

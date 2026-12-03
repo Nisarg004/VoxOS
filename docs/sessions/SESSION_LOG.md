@@ -3,10 +3,10 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S4 — **Phase 1 closed, gate PASS** ([../phase-reports/PHASE_1.md](../phase-reports/PHASE_1.md)).
-- **Next:** S5 = Phase 2a: provider protocols; planner via OpenRouter (Sonnet 5.5, ADR needed: PRD assumed direct Anthropic), Ollama planner, Laya selector, Ollama selector, embeddings — each verified against current docs first (PRD §13); keys stored by VoxOS in the Keychain.
-- **CI:** green for S3 (run 47135455841). S4 not pushed yet.
-- **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app (Chrome or Notion)?
+- **Last completed:** S5 — Phase 2a providers (exit: provider contract tests ✔). Phase 2 is still open (gate in S6).
+- **Next:** S6 = Phase 2b: normalizer, router, planner prompt + plan validation, risk/done gates (Laya + Jev Router second opinion), L1/L2 loops, task state + checkpoints, budgets (incl. OpenRouter cost), modes + "cloud failed → stop safely"; `multi_step` + `safety` suites; pick Laya engine (multilingual vs vega) by eval; **Phase 2 gate** (without the Local-only item, ADR-0007).
+- **CI:** green for S3. S4 pushed (c5679d4). S5 not pushed yet.
+- **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
 
@@ -97,3 +97,29 @@ Read this first in every session (CLAUDE.md → Session workflow). Newest entry 
 - A second bench instance makes bundle-id targeting ambiguous (the active one wins).
 
 **Carried forward:** Electron/Chromium live check (needs OK); `post_state_hash`; web cases in `core_actions` at Phase 5; embeddings in pruning (S5).
+
+## S5 — 2026-12-04 — Phase 2a: providers
+**User decisions (ADR-0007)**
+- Cloud only: Sonnet 5.5 + Jev through **OpenRouter** (one key), Sarvam direct for voice. **No Ollama, no Local-only mode.**
+- Laya stays the local selector, Jev as the check ("Laya local + Jev check").
+- API keys in **`.env`** at the repo root (user rejected the Keychain-only rule). CLAUDE.md and PRD §0.3/§8 changed.
+
+**Done**
+- `brain/voxos_brain/providers/`: `errors` (typed kinds, retryable set), `base` (`StructuredLLM`, `Selector` protocols; `Question`/`Option`/`Decision`/`Usage`/`Health`; ≤15-option refusal; collision-proof option labels), `openrouter` (strict `json_schema`, `require_parameters`, `data_collection: deny`, optional `zdr`, PII redaction of prompts, Pydantic validation + one repair attempt, error mapping incl. 402/403 budget, 429 `Retry-After`, errors inside HTTP 200; temperature only where supported; health via `GET /key` + model list), `laya_selector` (lazy import, `USE_TF=0`, preload, one forward pass at a time off the event loop, label↔id mapping, vega fields), `llm_selector` (enum-constrained second opinion, agreement only), `registry` (`build_providers`, `ProviderSet.health/status` → `provider.status`), `secrets` (process env → `.env` → Keychain), `smoke` + `python -m voxos_brain providers [--live]`.
+- Config: providers/models rewritten; `[openrouter]`, `[laya]`; retired keys dropped on load and `""` model ids fall back to defaults, so the S1 config.toml on this Mac still loads unchanged.
+- Schemas: `BrainMode` without `local`; `ProviderComponent.second_opinion`. `make schemas`.
+- `.env` (0600, git-ignored) + `.env.example`; tests never read real keys (`VOXOS_ENV_FILE` → missing file).
+- Laya as extra `laya` (PyTorch); `make bootstrap` installs it, CI uses `BRAIN_EXTRAS=`. `make providers`, `make test-providers`.
+- Docs: ADR-0007, DEPENDENCIES (OpenRouter/Laya/Jev facts + measurements), PLAN (S5 row, Q2, risk 5), CLAUDE.md.
+
+**Results:** `make check` exit 0 (brain 141 passed + 7 skipped live, runner 30, Swift suites all passed, bench-web 25). `make test-providers` 5/5. Live: Sonnet 5.5 strict JSON on attempt 1, 3.4 s, $0.0015; Jev Router right answer, 1.8 s, $0.00004; Laya right answer p 0.97 (cold 332 ms, warm ~20 ms). Details in DEPENDENCIES.md.
+
+**Lessons / gotchas**
+- `typesafe/jev-router` on OpenRouter is a model router, not Jev's typed `systemone` API (that one needs a TypeSafe key). It still works as a structured-output second opinion.
+- Sonnet 5.5 on OpenRouter has no `temperature`; with `require_parameters` sending it would have failed every call. Check `supported_parameters`.
+- Laya with opaque option ids ("c1") picked the wrong target at p 0.64; readable labels fixed it. Shipped checkpoints are over-confident.
+- The OpenRouter key reports `limit_remaining` 2 (about $2 left on that key).
+- I started the Ollama app during research (before the cloud-only decision); quitting it via AppleScript was cancelled by its dialog. It may still be running.
+
+**Carried forward:** embeddings (needed for skill search, Phase 6) have no provider; Laya engine choice by eval (S6); Electron/Chromium live check (needs OK); `post_state_hash`; web cases in `core_actions` at Phase 5.
+
