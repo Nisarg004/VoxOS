@@ -187,7 +187,8 @@ final class IPCClientTests: XCTestCase {
         let request = try Envelope.make(
             .perceiveRequest,
             payload: PerceiveRequest(
-                bundleID: nil, goal: "x", includeTextBearing: nil, maxCandidates: nil, region: nil, scope: .window,
+                bundleID: nil, goal: "x", includeTextBearing: nil, locate: nil, maxCandidates: nil, region: nil,
+                scope: .window,
                 settle: nil), id: "first")
         server.greeting.withLock { $0 = try? request.jsonString() }
         let port = try await server.start()

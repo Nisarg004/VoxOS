@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 import VoxCore
-import VoxEyes
 import VoxGuard
+import VoxHands
 
 /// App-wide state shared by the menu bar item and the Console: brain supervisor, IPC client and
 /// permission status.
@@ -25,13 +25,13 @@ public final class AppModel {
     @ObservationIgnored private let supervisor: BrainSupervisor?
     @ObservationIgnored private let client: IPCClient
     @ObservationIgnored private let checker = PermissionsChecker()
-    @ObservationIgnored private let perception: PerceptionResponder
+    @ObservationIgnored public let runtime: AppRuntime
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
 
     public init(log: Log, launchConfig: BrainLaunchConfig?) {
         self.log = log
         client = IPCClient(log: log)
-        perception = PerceptionResponder(log: log)
+        runtime = AppRuntime(log: log)
         if let launchConfig {
             supervisor = BrainSupervisor(config: launchConfig, log: log)
         } else {
@@ -74,9 +74,9 @@ public final class AppModel {
                     self?.connection = state
                 }
             })
-        // Answer the brain's perceive.request (PRD §4.2).
-        let perception = perception
-        tasks.append(Task { await perception.run(client: client) })
+        // Eyes, hands and guard answer the brain (PRD §4).
+        let runtime = runtime
+        tasks.append(runtime.start(client: client))
         // Keep "last ping" fresh while connected.
         tasks.append(
             Task { [weak self] in

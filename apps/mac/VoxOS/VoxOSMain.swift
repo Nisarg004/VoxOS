@@ -4,6 +4,7 @@ import VoxCore
 import VoxEyes
 import VoxFace
 import VoxGuard
+import VoxHands
 
 @main
 enum VoxOSMain {
@@ -13,11 +14,14 @@ enum VoxOSMain {
             exit(CLI.printPermissions())
         }
         if arguments.contains("--attach-brain") {
-            Task.detached {
+            // An NSApplication (no Dock icon, no menu) so the guard's event monitors and the preview overlay work.
+            let app = NSApplication.shared
+            app.setActivationPolicy(.prohibited)
+            Task { @MainActor in
                 let code = await CLI.attachBrain()
                 exit(code)
             }
-            dispatchMain()
+            app.run()
         }
         if arguments.contains("--selftest-ipc") {
             Task.detached {
@@ -118,7 +122,9 @@ enum CLI {
 
     /// Dev/test mode (no UI, no supervisor): connect to an already running brain from `$VOXOS_HOME/ipc.json`,
     /// answer its requests, and exit when it goes away. Exit 0 after a clean session, 2 if it can't connect.
+    @MainActor
     static func attachBrain() async -> Int32 {
+        let arguments = CommandLine.arguments
         let log = Log.app(category: "attach")
         let paths = SupportPaths()
         guard let data = try? Data(contentsOf: paths.ipcFile),
@@ -129,14 +135,14 @@ enum CLI {
             return 2
         }
         let client = IPCClient(log: log, reconnectBackoff: [0.1])
+        let runtime = AppRuntime(log: log, showPreview: !arguments.contains("--no-preview-overlay"))
+        let serving = runtime.start(client: client)
         do {
             try await client.connect(to: IPCEndpoint(port: port, token: token))
         } catch {
             FileHandle.standardError.write(Data("VoxOS --attach-brain: \(error)\n".utf8))
             return 2
         }
-        let responder = PerceptionResponder(log: log)
-        let serving = Task { await responder.run(client: client) }
         for await state in await client.connectionStates() {
             if case .reconnecting = state { break }
             if state == .disconnected { break }
