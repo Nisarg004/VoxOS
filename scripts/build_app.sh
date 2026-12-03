@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Builds build/VoxOS.app from the SwiftPM package in apps/mac and signs it.
+#   CONFIG=debug|release (default debug)
+#   VOXOS_SIGN_IDENTITY="Apple Development: …" for a stable identity (keeps TCC grants across builds);
+#   otherwise the bundle is signed ad hoc.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CONFIG="${CONFIG:-debug}"
+PACKAGE="$REPO/apps/mac"
+ENTITLEMENTS="$PACKAGE/VoxOS/VoxOS.entitlements"
+APP="$REPO/build/VoxOS.app"
+
+swift build -c "$CONFIG" --package-path "$PACKAGE" --product VoxOS
+BIN_DIR="$(swift build -c "$CONFIG" --package-path "$PACKAGE" --show-bin-path)"
+
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BIN_DIR/VoxOS" "$APP/Contents/MacOS/VoxOS"
+
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>com.voxos.app</string>
+	<key>CFBundleName</key>
+	<string>VoxOS</string>
+	<key>CFBundleDisplayName</key>
+	<string>VoxOS</string>
+	<key>CFBundleExecutable</key>
+	<string>VoxOS</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>VoxOS listens to your voice commands while you hold push-to-talk.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>VoxOS controls scriptable apps (like Finder or Mail) when you ask it to.</string>
+	<key>VoxOSBrainDir</key>
+	<string>$REPO/brain</string>
+</dict>
+</plist>
+PLIST
+plutil -lint "$APP/Contents/Info.plist" >/dev/null
+
+if [[ -n "${VOXOS_SIGN_IDENTITY:-}" ]]; then
+  codesign --force --sign "$VOXOS_SIGN_IDENTITY" --options runtime --entitlements "$ENTITLEMENTS" "$APP"
+else
+  codesign --force --sign - --entitlements "$ENTITLEMENTS" "$APP"
+  echo "WARNING: signed ad hoc (VOXOS_SIGN_IDENTITY not set). macOS privacy (TCC) grants are tied to the" >&2
+  echo "         code signature, so permissions will reset on every rebuild. Set VOXOS_SIGN_IDENTITY to a" >&2
+  echo "         stable identity (see 'security find-identity -v -p codesigning')." >&2
+fi
+codesign --verify --strict "$APP"
+
+echo "$APP"
