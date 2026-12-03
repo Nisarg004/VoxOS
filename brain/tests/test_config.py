@@ -31,10 +31,47 @@ def test_safety_defaults_match_prd() -> None:
 
 def test_partial_override_merges(voxos_home: Path) -> None:
     load_config()
-    config_path().write_text('mode = "local"\n[ollama]\nnum_ctx = 16384\n')
+    config_path().write_text('mode = "cloud"\n[openrouter]\nzdr = true\n')
     cfg = load_config()
-    assert cfg.mode == "local" and cfg.ollama.num_ctx == 16384
-    assert cfg.ollama.keep_alive == "30m"
+    assert cfg.mode == "cloud" and cfg.openrouter.zdr is True
+    assert cfg.openrouter.data_collection == "deny"
+
+
+def test_provider_defaults_adr_0007() -> None:
+    cfg = Config()
+    assert (cfg.providers.planner, cfg.providers.vlm, cfg.providers.selector) == (
+        "openrouter",
+        "openrouter",
+        "laya",
+    )
+    assert cfg.providers.second_opinion == "openrouter" and cfg.models.second_opinion == "typesafe/jev-router"
+    assert cfg.models.planner == "anthropic/claude-sonnet-5.5"
+    assert cfg.models.laya_checkpoint == "convaiinnovations/laya-multilingual"
+    assert cfg.openrouter.data_collection == "deny" and cfg.laya.preload is True
+
+
+def test_local_mode_is_gone(voxos_home: Path) -> None:
+    load_config()
+    config_path().write_text('mode = "local"\n')
+    with pytest.raises(ValidationError):
+        load_config()
+
+
+def test_config_written_by_s1_to_s4_still_loads(voxos_home: Path) -> None:
+    """The default config.toml older builds wrote (Ollama keys, anthropic names) must still load."""
+    config_path().write_text(
+        'mode = "hybrid"\n'
+        '[providers]\nstt = "sarvam"\ntts = "sarvam"\nplanner = "anthropic"\nselector = "laya"\n'
+        'vlm = "anthropic"\nembeddings = "ollama"\njev_enabled = false\n'
+        '[models]\nanthropic_planner = "claude-sonnet-5-5"\nanthropic_vlm = "claude-sonnet-5-5"\n'
+        'ollama_planner = ""\nollama_vlm = ""\nollama_embeddings = ""\nlaya_checkpoint = ""\n'
+        'sarvam_stt = ""\nsarvam_tts = ""\nwhisperkit = ""\n'
+        '[ollama]\nhost = "http://localhost:11434"\nnum_ctx = 8192\nkeep_alive = "30m"\n'
+    )
+    cfg = load_config()
+    assert cfg.providers.planner == "openrouter" and cfg.models.planner == "anthropic/claude-sonnet-5.5"
+    # "" meant "not chosen yet": today's verified default applies.
+    assert cfg.models.laya_checkpoint == "convaiinnovations/laya-multilingual"
 
 
 def test_unknown_key_is_an_error(voxos_home: Path) -> None:

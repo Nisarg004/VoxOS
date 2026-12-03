@@ -48,7 +48,6 @@ class Tier(StrEnum):
 class BrainMode(StrEnum):
     hybrid = "hybrid"
     cloud = "cloud"
-    local = "local"
 
 
 class Language(StrEnum):

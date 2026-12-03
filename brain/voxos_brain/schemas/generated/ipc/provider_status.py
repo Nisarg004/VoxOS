@@ -13,6 +13,7 @@ class ProviderComponent(StrEnum):
     tts = "tts"
     planner = "planner"
     selector = "selector"
+    second_opinion = "second_opinion"
     vlm = "vlm"
     embeddings = "embeddings"
 

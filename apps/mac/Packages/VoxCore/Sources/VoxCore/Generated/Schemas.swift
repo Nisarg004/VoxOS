@@ -466,7 +466,6 @@ public enum Tier: String, Codable, Equatable, Sendable {
 public enum BrainMode: String, Codable, Equatable, Sendable {
     case cloud = "cloud"
     case hybrid = "hybrid"
-    case local = "local"
 }
 
 //
@@ -595,6 +594,7 @@ public struct ProviderComponentStatus: Codable, Equatable, Sendable {
 public enum ProviderComponent: String, Codable, Equatable, Sendable {
     case embeddings = "embeddings"
     case planner = "planner"
+    case secondOpinion = "second_opinion"
     case selector = "selector"
     case stt = "stt"
     case tts = "tts"

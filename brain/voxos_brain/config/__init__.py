@@ -14,7 +14,8 @@ from typing import Any, Literal
 import tomli_w
 from pydantic import BaseModel, ConfigDict, Field
 
-Mode = Literal["hybrid", "cloud", "local"]
+# No Local-only mode: the user chose cloud providers only (ADR-0007).
+Mode = Literal["hybrid", "cloud"]
 
 
 def support_dir() -> Path:
@@ -39,31 +40,43 @@ class _Section(BaseModel):
 
 
 class Providers(_Section):
+    """Which implementation serves each capability (ADR-0007: cloud via OpenRouter, Laya local)."""
+
     stt: Literal["sarvam", "whisperkit"] = "sarvam"
     tts: Literal["sarvam", "avspeech"] = "sarvam"
-    planner: Literal["anthropic", "ollama"] = "anthropic"
-    selector: Literal["laya", "ollama"] = "laya"
-    vlm: Literal["anthropic", "ollama"] = "anthropic"
-    embeddings: Literal["ollama", "sentence_transformers"] = "ollama"
-    jev_enabled: bool = False
+    planner: Literal["openrouter"] = "openrouter"
+    vlm: Literal["openrouter"] = "openrouter"
+    selector: Literal["laya"] = "laya"
+    # Second opinion on medium-risk choices until Laya is calibrated (PRD §5.4): an OpenRouter model used
+    # as a constrained selector (models.second_opinion; Jev Router by default, user decision S5).
+    second_opinion: Literal["openrouter"] = "openrouter"
 
 
 class Models(_Section):
-    anthropic_planner: str = "claude-sonnet-5-5"
-    anthropic_vlm: str = "claude-sonnet-5-5"
-    ollama_planner: str = ""
-    ollama_vlm: str = ""
-    ollama_embeddings: str = ""
-    laya_checkpoint: str = ""
+    # OpenRouter model ids (verified against the live model list, docs/DEPENDENCIES.md).
+    planner: str = "anthropic/claude-sonnet-5.5"
+    vlm: str = "anthropic/claude-sonnet-5.5"
+    # Jev Router: TypeSafe's Jev picks the model and effort per request (ADR-0007).
+    second_opinion: str = "typesafe/jev-router"
+    laya_checkpoint: str = "convaiinnovations/laya-multilingual"
     sarvam_stt: str = ""
     sarvam_tts: str = ""
     whisperkit: str = ""
 
 
-class Ollama(_Section):
-    host: str = "http://localhost:11434"
-    num_ctx: int = 8192
-    keep_alive: str = "30m"
+class OpenRouter(_Section):
+    base_url: str = "https://openrouter.ai/api/v1"
+    # Only providers that do not collect prompts (OpenRouter `provider.data_collection`).
+    data_collection: Literal["allow", "deny"] = "deny"
+    # Restrict to zero-data-retention endpoints (`provider.zdr`). Off by default: it narrows availability.
+    zdr: bool = False
+    max_output_tokens: int = Field(default=4096, ge=16)
+
+
+class Laya(_Section):
+    device: Literal["auto", "mps", "cpu"] = "auto"
+    # Load the checkpoint at brain start (PRD §3.2), not on the first decision.
+    preload: bool = True
 
 
 class Thresholds(_Section):
@@ -109,7 +122,8 @@ class Config(_Section):
     mode: Mode = "hybrid"
     providers: Providers = Providers()
     models: Models = Models()
-    ollama: Ollama = Ollama()
+    openrouter: OpenRouter = OpenRouter()
+    laya: Laya = Laya()
     thresholds: Thresholds = Thresholds()
     timeouts: Timeouts = Timeouts()
     budgets: Budgets = Budgets()
@@ -128,6 +142,39 @@ def _merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# Keys an older VoxOS wrote that no longer exist (ADR-0007). Dropped on load, so an old config still
+# loads; every other unknown key stays an error.
+RETIRED: dict[str, frozenset[str]] = {
+    "": frozenset({"ollama"}),
+    "providers": frozenset({"embeddings", "jev_enabled"}),
+    "models": frozenset(
+        {"anthropic_planner", "anthropic_vlm", "ollama_planner", "ollama_vlm", "ollama_embeddings", "jev"}
+    ),
+}
+# Values an older VoxOS wrote that are no longer valid, mapped to today's default.
+RETIRED_VALUES: dict[tuple[str, str], frozenset[str]] = {
+    ("providers", "planner"): frozenset({"anthropic", "ollama"}),
+    ("providers", "vlm"): frozenset({"anthropic", "ollama"}),
+    ("providers", "selector"): frozenset({"ollama"}),
+}
+
+
+def _drop_retired(data: dict[str, Any]) -> dict[str, Any]:
+    out = {k: v for k, v in data.items() if k not in RETIRED[""]}
+    for section, keys in RETIRED.items():
+        if section and isinstance(out.get(section), dict):
+            out[section] = {k: v for k, v in out[section].items() if k not in keys}
+    # "" in [models] has always meant "not chosen yet" (CLAUDE.md: unverified ids stay ""), so it falls
+    # back to today's verified default instead of pinning an empty id.
+    if isinstance(out.get("models"), dict):
+        out["models"] = {k: v for k, v in out["models"].items() if v != ""}
+    for (section, key), values in RETIRED_VALUES.items():
+        sec = out.get(section)
+        if isinstance(sec, dict) and sec.get(key) in values:
+            sec.pop(key)
+    return out
+
+
 def load_config(path: Path | None = None, *, write_default: bool = True) -> Config:
     """Load config.toml over defaults. Unknown keys are an error (typos must not silently pass)."""
     path = path or config_path()
@@ -137,7 +184,7 @@ def load_config(path: Path | None = None, *, write_default: bool = True) -> Conf
             save_config(cfg, path)
         return cfg
     with path.open("rb") as f:
-        data = tomllib.load(f)
+        data = _drop_retired(tomllib.load(f))
     return Config.model_validate(_merge(Config().model_dump(), data))
 
 

@@ -20,6 +20,7 @@
               "tts",
               "planner",
               "selector",
+              "second_opinion",
               "vlm",
               "embeddings"
             ],
