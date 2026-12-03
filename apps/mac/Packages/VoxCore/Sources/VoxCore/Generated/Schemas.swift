@@ -340,6 +340,8 @@ public struct ElementQuery: Codable, Equatable, Sendable {
 // MARK: - Fingerprint
 public struct Fingerprint: Codable, Equatable, Sendable {
     public let dom: DOMFingerprint?
+    /// AXIdentifier (or DOM id), when the app sets one.
+    public let identifier: String?
     public let label: String?
     public let nearText: [String]?
     public let path: String?
@@ -349,6 +351,7 @@ public struct Fingerprint: Codable, Equatable, Sendable {
 
     public enum CodingKeys: String, CodingKey {
         case dom = "dom"
+        case identifier = "identifier"
         case label = "label"
         case nearText = "near_text"
         case path = "path"
@@ -357,8 +360,9 @@ public struct Fingerprint: Codable, Equatable, Sendable {
         case title = "title"
     }
 
-    public init(dom: DOMFingerprint?, label: String?, nearText: [String]?, path: String?, role: String?, subrole: String?, title: String?) {
+    public init(dom: DOMFingerprint?, identifier: String?, label: String?, nearText: [String]?, path: String?, role: String?, subrole: String?, title: String?) {
         self.dom = dom
+        self.identifier = identifier
         self.label = label
         self.nearText = nearText
         self.path = path
@@ -1231,26 +1235,35 @@ public struct HealthPong: Codable, Equatable, Sendable {
 
 // MARK: - PerceiveRequest
 public struct PerceiveRequest: Codable, Equatable, Sendable {
+    /// Perceive this app instead of the frontmost one (never VoxOS itself).
+    public let bundleID: String?
     public let goal: String?
     public let includeTextBearing: Bool?
     public let maxCandidates: Int?
     public let region: Rect?
     public let scope: PerceiveScope
+    /// Wait for the UI to settle (AXObserver: 150 ms quiet or 2 s max) before reading. Default
+    /// false.
+    public let settle: Bool?
 
     public enum CodingKeys: String, CodingKey {
+        case bundleID = "bundle_id"
         case goal = "goal"
         case includeTextBearing = "include_text_bearing"
         case maxCandidates = "max_candidates"
         case region = "region"
         case scope = "scope"
+        case settle = "settle"
     }
 
-    public init(goal: String?, includeTextBearing: Bool?, maxCandidates: Int?, region: Rect?, scope: PerceiveScope) {
+    public init(bundleID: String?, goal: String?, includeTextBearing: Bool?, maxCandidates: Int?, region: Rect?, scope: PerceiveScope, settle: Bool?) {
+        self.bundleID = bundleID
         self.goal = goal
         self.includeTextBearing = includeTextBearing
         self.maxCandidates = maxCandidates
         self.region = region
         self.scope = scope
+        self.settle = settle
     }
 }
 
@@ -1272,7 +1285,10 @@ public struct PerceiveResult: Codable, Equatable, Sendable {
     public let candidates: [Candidate]
     public let focusedCandidateID: String?
     public let secureFieldsPresent: Bool
+    public let settle: SettleInfo?
     public let stateHash: String
+    /// Walk statistics (telemetry; no content).
+    public let stats: PerceiveStats?
     public let timestamp: Int
     public let treeEmpty: Bool?
     public let url: String?
@@ -1283,19 +1299,23 @@ public struct PerceiveResult: Codable, Equatable, Sendable {
         case candidates = "candidates"
         case focusedCandidateID = "focused_candidate_id"
         case secureFieldsPresent = "secure_fields_present"
+        case settle = "settle"
         case stateHash = "state_hash"
+        case stats = "stats"
         case timestamp = "timestamp"
         case treeEmpty = "tree_empty"
         case url = "url"
         case window = "window"
     }
 
-    public init(app: AppInfo, candidates: [Candidate], focusedCandidateID: String?, secureFieldsPresent: Bool, stateHash: String, timestamp: Int, treeEmpty: Bool?, url: String?, window: WindowInfo?) {
+    public init(app: AppInfo, candidates: [Candidate], focusedCandidateID: String?, secureFieldsPresent: Bool, settle: SettleInfo?, stateHash: String, stats: PerceiveStats?, timestamp: Int, treeEmpty: Bool?, url: String?, window: WindowInfo?) {
         self.app = app
         self.candidates = candidates
         self.focusedCandidateID = focusedCandidateID
         self.secureFieldsPresent = secureFieldsPresent
+        self.settle = settle
         self.stateHash = stateHash
+        self.stats = stats
         self.timestamp = timestamp
         self.treeEmpty = treeEmpty
         self.url = url
@@ -1340,6 +1360,8 @@ public struct Candidate: Codable, Equatable, Sendable {
     public let focused: Bool
     public let frame: Rect
     public let id: String
+    /// AXIdentifier (or DOM id), when the app sets one.
+    public let identifier: String?
     public let label: String?
     public let nearbyText: [String]?
     public let pathFingerprint: String?
@@ -1356,6 +1378,7 @@ public struct Candidate: Codable, Equatable, Sendable {
         case focused = "focused"
         case frame = "frame"
         case id = "id"
+        case identifier = "identifier"
         case label = "label"
         case nearbyText = "nearby_text"
         case pathFingerprint = "path_fingerprint"
@@ -1368,11 +1391,12 @@ public struct Candidate: Codable, Equatable, Sendable {
         case valueRedacted = "value_redacted"
     }
 
-    public init(enabled: Bool, focused: Bool, frame: Rect, id: String, label: String?, nearbyText: [String]?, pathFingerprint: String?, placeholder: String?, role: String, source: CandidateSource, subrole: String?, title: String?, value: String?, valueRedacted: Bool?) {
+    public init(enabled: Bool, focused: Bool, frame: Rect, id: String, identifier: String?, label: String?, nearbyText: [String]?, pathFingerprint: String?, placeholder: String?, role: String, source: CandidateSource, subrole: String?, title: String?, value: String?, valueRedacted: Bool?) {
         self.enabled = enabled
         self.focused = focused
         self.frame = frame
         self.id = id
+        self.identifier = identifier
         self.label = label
         self.nearbyText = nearbyText
         self.pathFingerprint = pathFingerprint
@@ -1391,6 +1415,72 @@ public enum CandidateSource: String, Codable, Equatable, Sendable {
     case dom = "dom"
     case ocr = "ocr"
     case vlm = "vlm"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - SettleInfo
+public struct SettleInfo: Codable, Equatable, Sendable {
+    public let notifications: Int?
+    public let outcome: SettleOutcome
+    public let waitedMS: Double
+
+    public enum CodingKeys: String, CodingKey {
+        case notifications = "notifications"
+        case outcome = "outcome"
+        case waitedMS = "waited_ms"
+    }
+
+    public init(notifications: Int?, outcome: SettleOutcome, waitedMS: Double) {
+        self.notifications = notifications
+        self.outcome = outcome
+        self.waitedMS = waitedMS
+    }
+}
+
+public enum SettleOutcome: String, Codable, Equatable, Sendable {
+    case quiet = "quiet"
+    case skipped = "skipped"
+    case timeout = "timeout"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// Walk statistics (telemetry; no content).
+// MARK: - PerceiveStats
+public struct PerceiveStats: Codable, Equatable, Sendable {
+    public let elapsedMS: Double
+    /// Visible elements that passed the role/enabled filters, before the top-N cut.
+    public let eligible: Int
+    /// AX elements read.
+    public let nodes: Int
+    /// The walk hit its node, depth or time budget.
+    public let truncated: Bool
+    public let visible: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case elapsedMS = "elapsed_ms"
+        case eligible = "eligible"
+        case nodes = "nodes"
+        case truncated = "truncated"
+        case visible = "visible"
+    }
+
+    public init(elapsedMS: Double, eligible: Int, nodes: Int, truncated: Bool, visible: Int) {
+        self.elapsedMS = elapsedMS
+        self.eligible = eligible
+        self.nodes = nodes
+        self.truncated = truncated
+        self.visible = visible
+    }
 }
 
 //

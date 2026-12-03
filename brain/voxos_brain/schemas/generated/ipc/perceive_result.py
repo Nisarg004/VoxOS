@@ -39,6 +39,10 @@ class Candidate(BaseModel):
     id: str
     role: str
     subrole: str | None = None
+    identifier: Annotated[
+        str | None,
+        Field(description="AXIdentifier (or DOM id), when the app sets one."),
+    ] = None
     title: str | None = None
     label: str | None = None
     value: str | None = None
@@ -50,6 +54,44 @@ class Candidate(BaseModel):
     path_fingerprint: str | None = None
     nearby_text: list[str] | None = None
     source: Annotated[CandidateSource, Field(title="CandidateSource")]
+
+
+class SettleOutcome(StrEnum):
+    quiet = "quiet"
+    timeout = "timeout"
+    skipped = "skipped"
+
+
+class SettleInfo(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    outcome: Annotated[SettleOutcome, Field(title="SettleOutcome")]
+    waited_ms: float
+    notifications: Annotated[int | None, Field(ge=0)] = None
+
+
+class PerceiveStats(BaseModel):
+    """
+    Walk statistics (telemetry; no content).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    nodes: Annotated[int, Field(description="AX elements read.", ge=0)]
+    visible: Annotated[int, Field(ge=0)]
+    eligible: Annotated[
+        int,
+        Field(
+            description="Visible elements that passed the role/enabled filters, before the top-N cut.",
+            ge=0,
+        ),
+    ]
+    truncated: Annotated[
+        bool, Field(description="The walk hit its node, depth or time budget.")
+    ]
+    elapsed_ms: float
 
 
 class PerceiveResult(BaseModel):
@@ -65,3 +107,11 @@ class PerceiveResult(BaseModel):
     candidates: Annotated[list[Candidate], Field(max_length=15)]
     secure_fields_present: bool
     tree_empty: bool | None = None
+    settle: Annotated[SettleInfo | None, Field(title="SettleInfo")] = None
+    stats: Annotated[
+        PerceiveStats | None,
+        Field(
+            description="Walk statistics (telemetry; no content).",
+            title="PerceiveStats",
+        ),
+    ] = None

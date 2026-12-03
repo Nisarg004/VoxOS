@@ -26,6 +26,14 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 15
+    },
+    "bundle_id": {
+      "type": "string",
+      "description": "Perceive this app instead of the frontmost one (never VoxOS itself)."
+    },
+    "settle": {
+      "type": "boolean",
+      "description": "Wait for the UI to settle (AXObserver: 150 ms quiet or 2 s max) before reading. Default false."
     }
   },
   "required": [

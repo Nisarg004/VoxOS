@@ -55,8 +55,21 @@
           "w": 160,
           "h": 32
         },
-        "source": "ax"
+        "source": "ax",
+        "identifier": "new_note"
       }
-    ]
+    ],
+    "settle": {
+      "outcome": "quiet",
+      "waited_ms": 162.5,
+      "notifications": 3
+    },
+    "stats": {
+      "nodes": 214,
+      "visible": 120,
+      "eligible": 31,
+      "truncated": false,
+      "elapsed_ms": 18.4
+    }
   }
 }

@@ -85,6 +85,10 @@ class Fingerprint(BaseModel):
     )
     role: str | None = None
     subrole: str | None = None
+    identifier: Annotated[
+        str | None,
+        Field(description="AXIdentifier (or DOM id), when the app sets one."),
+    ] = None
     title: str | None = None
     label: str | None = None
     near_text: list[str] | None = None

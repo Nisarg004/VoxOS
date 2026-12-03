@@ -92,6 +92,10 @@
         "subrole": {
           "type": "string"
         },
+        "identifier": {
+          "type": "string",
+          "description": "AXIdentifier (or DOM id), when the app sets one."
+        },
         "title": {
           "type": "string"
         },

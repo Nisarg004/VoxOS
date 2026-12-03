@@ -67,6 +67,10 @@
           "subrole": {
             "type": "string"
           },
+          "identifier": {
+            "type": "string",
+            "description": "AXIdentifier (or DOM id), when the app sets one."
+          },
           "title": {
             "type": "string"
           },
@@ -128,6 +132,69 @@
     },
     "tree_empty": {
       "type": "boolean"
+    },
+    "settle": {
+      "title": "SettleInfo",
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "quiet",
+            "timeout",
+            "skipped"
+          ],
+          "title": "SettleOutcome"
+        },
+        "waited_ms": {
+          "type": "number"
+        },
+        "notifications": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "outcome",
+        "waited_ms"
+      ],
+      "additionalProperties": false
+    },
+    "stats": {
+      "title": "PerceiveStats",
+      "type": "object",
+      "description": "Walk statistics (telemetry; no content).",
+      "properties": {
+        "nodes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "AX elements read."
+        },
+        "visible": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eligible": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Visible elements that passed the role/enabled filters, before the top-N cut."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "The walk hit its node, depth or time budget."
+        },
+        "elapsed_ms": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "nodes",
+        "visible",
+        "eligible",
+        "truncated",
+        "elapsed_ms"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

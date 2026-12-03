@@ -23,3 +23,15 @@ class PerceiveRequest(BaseModel):
     goal: str | None = None
     include_text_bearing: bool | None = None
     max_candidates: Annotated[int | None, Field(ge=1, le=15)] = None
+    bundle_id: Annotated[
+        str | None,
+        Field(
+            description="Perceive this app instead of the frontmost one (never VoxOS itself)."
+        ),
+    ] = None
+    settle: Annotated[
+        bool | None,
+        Field(
+            description="Wait for the UI to settle (AXObserver: 150 ms quiet or 2 s max) before reading. Default false."
+        ),
+    ] = None
