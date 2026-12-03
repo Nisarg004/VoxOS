@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds build/VoxOS.app from the SwiftPM package in apps/mac and signs it.
 #   CONFIG=debug|release (default debug)
-#   VOXOS_SIGN_IDENTITY="Apple Development: …" for a stable identity (keeps TCC grants across builds);
-#   otherwise the bundle is signed ad hoc.
+#   VOXOS_SIGN_IDENTITY="<identity>" for a stable identity (keeps TCC grants across builds). If unset and the
+#   self-signed "VoxOS Dev" code-signing identity is in the keychain, that one is used. Otherwise: ad hoc.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -54,6 +54,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 
+# The self-signed dev cert shows as CSSMERR_TP_NOT_TRUSTED (so not under -v), but codesign can use it and the
+# designated requirement (certificate leaf hash) is stable, which is all TCC needs.
+if [[ -z "${VOXOS_SIGN_IDENTITY:-}" ]] && security find-identity -p codesigning 2>/dev/null | grep -q '"VoxOS Dev"'; then
+  VOXOS_SIGN_IDENTITY="VoxOS Dev"
+fi
 if [[ -n "${VOXOS_SIGN_IDENTITY:-}" ]]; then
   codesign --force --sign "$VOXOS_SIGN_IDENTITY" --options runtime --entitlements "$ENTITLEMENTS" "$APP"
 else

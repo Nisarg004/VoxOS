@@ -9,7 +9,8 @@ BENCH_WEB := evals/bench-web
 RUNNER := evals/runner
 
 .PHONY: help bootstrap schemas schemas-check lint lint-py lint-swift lint-web typecheck test test-py test-swift \
-	test-bench check app run ping selftest bench-native bench-web e2e-web eval-validate eval-selftest clean
+	test-bench test-perception perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
+	eval-selftest clean
 
 help: ## Show targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -59,9 +60,17 @@ test-bench: ## Bench app unit tests (bench-native XCTest + bench-web node tests)
 	swift test --package-path $(BENCH_NATIVE)
 	cd $(BENCH_WEB) && npm test
 
+test-perception: app ## Live AX perception tests on bench-native (opens the bench window; needs Accessibility)
+	$(BENCH_NATIVE)/build.sh >/dev/null
+	VOXOS_LIVE_AX=1 swift test --package-path $(SWIFT_PKG) --filter VoxEyesTests
+	cd brain && VOXOS_LIVE_AX=1 uv run pytest -q -s tests/test_perceive_live.py
+
+perceive: ## Dev: perceive the frontmost app (or ARGS='--bundle-id X --goal "..." --settle') via the built app
+	cd brain && uv run python -m voxos_brain perceive $(ARGS)
+
 check: lint typecheck test ## Lint + typecheck + unit tests (run before every commit)
 
-app: ## Build and sign build/VoxOS.app (set VOXOS_SIGN_IDENTITY for a stable identity)
+app: ## Build and sign build/VoxOS.app (uses the "VoxOS Dev" identity if present, or VOXOS_SIGN_IDENTITY)
 	scripts/build_app.sh
 
 run: app ## Build and launch the menu bar app
