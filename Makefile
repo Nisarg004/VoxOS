@@ -7,16 +7,18 @@ GENERATED := brain/voxos_brain/schemas/generated apps/mac/Packages/VoxCore/Sourc
 BENCH_NATIVE := evals/bench-native
 BENCH_WEB := evals/bench-web
 RUNNER := evals/runner
+# Optional brain extras. Laya (PyTorch) is installed locally; CI sets BRAIN_EXTRAS= to stay lean.
+BRAIN_EXTRAS ?= --extra laya
 
 .PHONY: help bootstrap schemas schemas-check lint lint-py lint-swift lint-web typecheck test test-py test-swift \
-	test-bench test-perception test-live eval-core perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
+	test-bench test-perception test-live test-providers providers eval-core perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
 	eval-selftest clean
 
 help: ## Show targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
 bootstrap: ## Install the brain venv (uv) and resolve Swift packages
-	cd brain && uv sync
+	cd brain && uv sync $(BRAIN_EXTRAS)
 	cd $(RUNNER) && uv sync
 	cd $(BENCH_WEB) && npm ci
 	swift package --package-path $(SWIFT_PKG) resolve
@@ -64,6 +66,12 @@ test-live: app ## All live AX tests (perception, hands, guard latency) on bench-
 	$(BENCH_NATIVE)/build.sh >/dev/null
 	VOXOS_LIVE_AX=1 swift test --package-path $(SWIFT_PKG) --filter 'VoxEyesTests|VoxHandsTests'
 	cd brain && VOXOS_LIVE_AX=1 uv run pytest -q -s tests/test_perceive_live.py tests/test_guard_live.py
+
+test-providers: ## Live provider checks: OpenRouter (Sonnet 5.5, Jev Router; spends a few cents) + Laya. Needs .env
+	cd brain && VOXOS_LIVE_PROVIDERS=1 uv run pytest -q tests/test_providers_live.py
+
+providers: ## Provider health + one live call each (python -m voxos_brain providers --live)
+	cd brain && uv run python -m voxos_brain providers --live
 
 test-perception: test-live ## Alias of test-live (S3 name)
 

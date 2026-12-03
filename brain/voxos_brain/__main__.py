@@ -4,6 +4,7 @@ serve   run the IPC server (normally launched by VoxOS.app; token on stdin line 
 ping    measure ping/pong RTT (--launch starts a brain the way the app does)
 config  print the config path and effective config
 perceive  dev tool: attach the built VoxOS app to an in-process brain and print one perceive.result
+providers provider health; --live makes one real call per provider (spends a few OpenRouter tokens)
 """
 
 from __future__ import annotations
@@ -109,6 +110,16 @@ async def _perceive(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _providers(live: bool) -> int:
+    from voxos_brain.providers.smoke import run
+
+    report = await run(load_config(write_default=False), live=live)
+    print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
+    healthy = all(h["ok"] for h in report["health"].values())
+    calls_ok = all(report[k]["ok"] for k in ("planner", "selector", "second_opinion") if k in report)
+    return 0 if healthy and calls_ok else 1
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="voxos-brain")
     p.add_argument("--version", action="version", version=__version__)
@@ -126,6 +137,8 @@ def main(argv: list[str] | None = None) -> None:
     pc.add_argument("--settle", action="store_true")
     pc.add_argument("--text", action="store_true", help="include text-bearing elements")
     pc.add_argument("--app", help="VoxOS binary (default: build/VoxOS.app/Contents/MacOS/VoxOS)")
+    pp = sub.add_parser("providers", help="provider health; --live makes one real call per provider")
+    pp.add_argument("--live", action="store_true", help="one planner call + one decision per selector")
     args = p.parse_args(argv)
 
     if args.cmd == "serve":
@@ -140,6 +153,9 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "perceive":
         setup_logging("warning")
         sys.exit(asyncio.run(_perceive(args)))
+    elif args.cmd == "providers":
+        setup_logging("warning")
+        sys.exit(asyncio.run(_providers(args.live)))
     elif args.cmd == "config":
         cfg = load_config()
         print(f"# {config_path()}")

@@ -21,9 +21,10 @@ evals/reports/
 node_modules/
 .next/
 
-# Local / secrets (secrets belong in the Keychain only)
+# Local / secrets (API keys live in .env, which must never be committed: ADR-0007)
 .env
 .env.*
+!.env.example
 *.p12
 ipc.json
 .DS_Store
