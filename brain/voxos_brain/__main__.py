@@ -1,0 +1,112 @@
+"""voxos-brain entry point.
+
+serve   run the IPC server (normally launched by VoxOS.app; token on stdin line 1, see docs/IPC.md)
+ping    measure ping/pong RTT (--launch starts a brain the way the app does)
+config  print the config path and effective config
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import os
+import signal
+import sys
+
+from voxos_brain import __version__
+from voxos_brain.config import config_path, load_config, logs_dir, support_dir
+from voxos_brain.telemetry.logging import setup_logging
+from voxos_brain.telemetry.tracing import setup_tracing
+
+log = logging.getLogger("voxos.main")
+
+
+def _read_token() -> str:
+    line = sys.stdin.readline().strip()
+    if not line:
+        sys.exit("voxos-brain: expected the IPC token on stdin line 1 (see docs/IPC.md)")
+    return line
+
+
+async def _serve(token: str, watch_stdin: bool) -> None:
+    from voxos_brain.ipc.server import BrainServer
+
+    cfg = load_config()
+    server = BrainServer(token, support_dir() / "ipc.json", mode=cfg.mode)
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop.set)
+    if watch_stdin:
+        # The app keeps our stdin open; EOF means the app is gone, so we must not outlive it.
+        reader = asyncio.StreamReader()
+        await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
+
+        async def watch() -> None:
+            while await reader.read(4096):
+                pass
+            log.info("stdin closed; shutting down")
+            stop.set()
+
+        watcher = asyncio.create_task(watch())
+    port = await server.start()
+    print(f"VOXOS_BRAIN_READY {json.dumps({'port': port, 'pid': os.getpid()})}", flush=True)
+    log.info("brain ready", extra={"version": __version__, "mode": cfg.mode})
+    try:
+        await stop.wait()
+    finally:
+        await server.stop()
+        if watch_stdin:
+            watcher.cancel()
+        log.info("brain stopped")
+
+
+async def _ping(n: int, launch: bool) -> int:
+    from voxos_brain.ipc.client import BrainClient, launch_brain, read_ipc_file, summarize
+
+    brain = await launch_brain() if launch else None
+    port, token = (brain.port, brain.token) if brain else read_ipc_file(support_dir() / "ipc.json")
+    try:
+        async with BrainClient(port, token) as client:
+            for _ in range(10):  # warm-up, excluded
+                await client.ping()
+            rtts = [await client.ping() for _ in range(n)]
+    finally:
+        if brain:
+            await brain.stop()
+    result = summarize(rtts)
+    print(json.dumps(result))
+    return 0 if result["p95_ms"] < 10 else 1
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="voxos-brain")
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("serve")
+    s.add_argument("--no-stdin-watch", action="store_true", help="dev only: don't exit on stdin EOF")
+    pg = sub.add_parser("ping")
+    pg.add_argument("-n", type=int, default=200)
+    pg.add_argument("--launch", action="store_true", help="launch a brain the way the app does")
+    sub.add_parser("config")
+    args = p.parse_args(argv)
+
+    if args.cmd == "serve":
+        cfg = load_config()
+        setup_logging(cfg.logging.level, logs_dir() / "brain.jsonl" if cfg.logging.to_file else None)
+        setup_tracing(cfg.logging.otel_exporter)
+        token = _read_token()
+        asyncio.run(_serve(token, watch_stdin=not args.no_stdin_watch))
+    elif args.cmd == "ping":
+        setup_logging("warning")
+        sys.exit(asyncio.run(_ping(args.n, args.launch)))
+    elif args.cmd == "config":
+        cfg = load_config()
+        print(f"# {config_path()}")
+        print(json.dumps(cfg.model_dump(), indent=2))
+
+
+if __name__ == "__main__":
+    main()
