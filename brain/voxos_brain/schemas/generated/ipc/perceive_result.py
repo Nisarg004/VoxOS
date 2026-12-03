@@ -94,6 +94,18 @@ class PerceiveStats(BaseModel):
     elapsed_ms: float
 
 
+class LocateResult(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    count: Annotated[
+        int, Field(description="Visible elements matching the query.", ge=0)
+    ]
+    candidate_id: Annotated[
+        str | None, Field(description="The best match (absent when count is 0).")
+    ] = None
+
+
 class PerceiveResult(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -114,4 +126,8 @@ class PerceiveResult(BaseModel):
             description="Walk statistics (telemetry; no content).",
             title="PerceiveStats",
         ),
+    ] = None
+    located: Annotated[
+        list[LocateResult] | None,
+        Field(description="One entry per perceive.request.locate query, same order."),
     ] = None

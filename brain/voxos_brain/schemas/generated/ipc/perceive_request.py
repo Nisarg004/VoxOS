@@ -35,3 +35,10 @@ class PerceiveRequest(BaseModel):
             description="Wait for the UI to settle (AXObserver: 150 ms quiet or 2 s max) before reading. Default false."
         ),
     ] = None
+    locate: Annotated[
+        list[common.ElementQuery] | None,
+        Field(
+            description="Elements to re-locate (fingerprint, role/title queries). Matches are always included in the candidates; see perceive.result.located.",
+            max_length=8,
+        ),
+    ] = None

@@ -931,6 +931,9 @@ public struct ActResult: Codable, Equatable, Sendable {
     public let actionID: String
     public let durationMS: Double?
     public let error: ActError?
+    /// How it was done, e.g. ax_press, ax_set_value, safe_paste, key_events, cgevent_click,
+    /// workspace_open (telemetry).
+    public let method: String?
     public let ok: Bool
     public let postStateHash: String?
     public let value: String?
@@ -939,15 +942,17 @@ public struct ActResult: Codable, Equatable, Sendable {
         case actionID = "action_id"
         case durationMS = "duration_ms"
         case error = "error"
+        case method = "method"
         case ok = "ok"
         case postStateHash = "post_state_hash"
         case value = "value"
     }
 
-    public init(actionID: String, durationMS: Double?, error: ActError?, ok: Bool, postStateHash: String?, value: String?) {
+    public init(actionID: String, durationMS: Double?, error: ActError?, method: String?, ok: Bool, postStateHash: String?, value: String?) {
         self.actionID = actionID
         self.durationMS = durationMS
         self.error = error
+        self.method = method
         self.ok = ok
         self.postStateHash = postStateHash
         self.value = value
@@ -982,10 +987,12 @@ public enum ActErrorCode: String, Codable, Equatable, Sendable {
     case handoffRequiredSecureField = "handoff_required_secure_field"
     case noPreview = "no_preview"
     case notFound = "not_found"
+    case paused = "paused"
     case permissionMissing = "permission_missing"
     case rateLimited = "rate_limited"
     case staleState = "stale_state"
     case timeout = "timeout"
+    case unsupported = "unsupported"
 }
 
 //
@@ -1239,6 +1246,9 @@ public struct PerceiveRequest: Codable, Equatable, Sendable {
     public let bundleID: String?
     public let goal: String?
     public let includeTextBearing: Bool?
+    /// Elements to re-locate (fingerprint, role/title queries). Matches are always included in
+    /// the candidates; see perceive.result.located.
+    public let locate: [ElementQuery]?
     public let maxCandidates: Int?
     public let region: Rect?
     public let scope: PerceiveScope
@@ -1250,16 +1260,18 @@ public struct PerceiveRequest: Codable, Equatable, Sendable {
         case bundleID = "bundle_id"
         case goal = "goal"
         case includeTextBearing = "include_text_bearing"
+        case locate = "locate"
         case maxCandidates = "max_candidates"
         case region = "region"
         case scope = "scope"
         case settle = "settle"
     }
 
-    public init(bundleID: String?, goal: String?, includeTextBearing: Bool?, maxCandidates: Int?, region: Rect?, scope: PerceiveScope, settle: Bool?) {
+    public init(bundleID: String?, goal: String?, includeTextBearing: Bool?, locate: [ElementQuery]?, maxCandidates: Int?, region: Rect?, scope: PerceiveScope, settle: Bool?) {
         self.bundleID = bundleID
         self.goal = goal
         self.includeTextBearing = includeTextBearing
+        self.locate = locate
         self.maxCandidates = maxCandidates
         self.region = region
         self.scope = scope
@@ -1284,6 +1296,8 @@ public struct PerceiveResult: Codable, Equatable, Sendable {
     public let app: AppInfo
     public let candidates: [Candidate]
     public let focusedCandidateID: String?
+    /// One entry per perceive.request.locate query, same order.
+    public let located: [LocateResult]?
     public let secureFieldsPresent: Bool
     public let settle: SettleInfo?
     public let stateHash: String
@@ -1298,6 +1312,7 @@ public struct PerceiveResult: Codable, Equatable, Sendable {
         case app = "app"
         case candidates = "candidates"
         case focusedCandidateID = "focused_candidate_id"
+        case located = "located"
         case secureFieldsPresent = "secure_fields_present"
         case settle = "settle"
         case stateHash = "state_hash"
@@ -1308,10 +1323,11 @@ public struct PerceiveResult: Codable, Equatable, Sendable {
         case window = "window"
     }
 
-    public init(app: AppInfo, candidates: [Candidate], focusedCandidateID: String?, secureFieldsPresent: Bool, settle: SettleInfo?, stateHash: String, stats: PerceiveStats?, timestamp: Int, treeEmpty: Bool?, url: String?, window: WindowInfo?) {
+    public init(app: AppInfo, candidates: [Candidate], focusedCandidateID: String?, located: [LocateResult]?, secureFieldsPresent: Bool, settle: SettleInfo?, stateHash: String, stats: PerceiveStats?, timestamp: Int, treeEmpty: Bool?, url: String?, window: WindowInfo?) {
         self.app = app
         self.candidates = candidates
         self.focusedCandidateID = focusedCandidateID
+        self.located = located
         self.secureFieldsPresent = secureFieldsPresent
         self.settle = settle
         self.stateHash = stateHash
@@ -1415,6 +1431,30 @@ public enum CandidateSource: String, Codable, Equatable, Sendable {
     case dom = "dom"
     case ocr = "ocr"
     case vlm = "vlm"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - LocateResult
+public struct LocateResult: Codable, Equatable, Sendable {
+    /// The best match (absent when count is 0).
+    public let candidateID: String?
+    /// Visible elements matching the query.
+    public let count: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case candidateID = "candidate_id"
+        case count = "count"
+    }
+
+    public init(candidateID: String?, count: Int) {
+        self.candidateID = candidateID
+        self.count = count
+    }
 }
 
 //

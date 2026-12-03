@@ -195,6 +195,29 @@
         "elapsed_ms"
       ],
       "additionalProperties": false
+    },
+    "located": {
+      "type": "array",
+      "description": "One entry per perceive.request.locate query, same order.",
+      "items": {
+        "title": "LocateResult",
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Visible elements matching the query."
+          },
+          "candidate_id": {
+            "type": "string",
+            "description": "The best match (absent when count is 0)."
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [

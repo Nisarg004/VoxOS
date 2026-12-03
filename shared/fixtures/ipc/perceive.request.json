@@ -7,6 +7,14 @@
     "goal": "Open the Returns dashboard",
     "include_text_bearing": false,
     "max_candidates": 15,
-    "settle": true
+    "settle": true,
+    "locate": [
+      {
+        "fingerprint": {
+          "identifier": "form_save",
+          "role": "AXButton"
+        }
+      }
+    ]
   }
 }

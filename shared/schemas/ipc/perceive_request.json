@@ -34,6 +34,14 @@
     "settle": {
       "type": "boolean",
       "description": "Wait for the UI to settle (AXObserver: 150 ms quiet or 2 s max) before reading. Default false."
+    },
+    "locate": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "../common.json#/$defs/ElementQuery"
+      },
+      "description": "Elements to re-locate (fingerprint, role/title queries). Matches are always included in the candidates; see perceive.result.located."
     }
   },
   "required": [

@@ -25,7 +25,9 @@
             "failed",
             "rate_limited",
             "permission_missing",
-            "no_preview"
+            "no_preview",
+            "paused",
+            "unsupported"
           ],
           "title": "ActErrorCode"
         },
@@ -46,6 +48,10 @@
     },
     "duration_ms": {
       "type": "number"
+    },
+    "method": {
+      "type": "string",
+      "description": "How it was done, e.g. ax_press, ax_set_value, safe_paste, key_events, cgevent_click, workspace_open (telemetry)."
     }
   },
   "required": [

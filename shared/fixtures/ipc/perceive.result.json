@@ -70,6 +70,12 @@
       "eligible": 31,
       "truncated": false,
       "elapsed_ms": 18.4
-    }
+    },
+    "located": [
+      {
+        "count": 1,
+        "candidate_id": "c2"
+      }
+    ]
   }
 }

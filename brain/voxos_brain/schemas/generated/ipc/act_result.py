@@ -17,6 +17,8 @@ class ActErrorCode(StrEnum):
     rate_limited = "rate_limited"
     permission_missing = "permission_missing"
     no_preview = "no_preview"
+    paused = "paused"
+    unsupported = "unsupported"
 
 
 class ActError(BaseModel):
@@ -37,3 +39,9 @@ class ActResult(BaseModel):
     post_state_hash: str | None = None
     value: str | None = None
     duration_ms: float | None = None
+    method: Annotated[
+        str | None,
+        Field(
+            description="How it was done, e.g. ax_press, ax_set_value, safe_paste, key_events, cgevent_click, workspace_open (telemetry)."
+        ),
+    ] = None
