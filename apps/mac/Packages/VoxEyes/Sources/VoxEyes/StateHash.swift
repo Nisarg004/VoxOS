@@ -38,4 +38,24 @@ public enum StateHash {
     static func format(_ digest: SHA256.Digest) -> String {
         "sha256:" + digest.map { String(format: "%02x", $0) }.joined()
     }
+
+    /// Identity hash of one element and its content (depth ≤ 3), from raw frames, ignoring focus. Computed at
+    /// perception time and again just before acting: a mismatch means the target changed (`stale_state`).
+    public static func element(_ node: AXNode, depth: Int = 3) -> String {
+        var hasher = SHA256()
+        func visit(_ n: AXNode, _ level: Int) {
+            let f = n.frame ?? .zero
+            let value = n.isSecure ? (n.value?.isEmpty == false ? "<secure:set>" : "<secure>") : (n.value ?? "")
+            let line = [
+                n.role, n.subrole ?? "", n.identifier ?? "", n.title ?? "", n.label ?? "", value, n.enabled ? "1" : "0",
+                "\(Int(f.minX.rounded())),\(Int(f.minY.rounded())),\(Int(f.width.rounded())),\(Int(f.height.rounded()))",
+                "\(level)",
+            ].joined(separator: "\u{1F}")
+            hasher.update(data: Data((line + "\u{1E}").utf8))
+            guard level < depth else { return }
+            for c in n.children { visit(c, level + 1) }
+        }
+        visit(node, 0)
+        return format(hasher.finalize())
+    }
 }

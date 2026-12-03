@@ -336,13 +336,70 @@ final class OwnWindowExclusionTests: XCTestCase {
     }
 }
 
-extension PerceiveRequest {
-    init(
-        scope: PerceiveScope, bundleID: String? = nil, goal: String? = nil, textBearing: Bool? = nil,
-        max: Int? = nil, settle: Bool? = nil, region: Rect? = nil
-    ) {
-        self.init(
-            bundleID: bundleID, goal: goal, includeTextBearing: textBearing, maxCandidates: max, region: region,
-            scope: scope, settle: settle)
+final class LocatorTests: XCTestCase {
+    func flat() -> [FlatNode] {
+        var f = Flattener.flatten(Fixture.tree(), rootPath: "AXWindow", screens: Fixture.screens)
+        Compressor.compress(&f)
+        NearbyText.fill(&f)
+        return f
+    }
+
+    func q(_ fp: Fingerprint? = nil, role: String? = nil, title: String? = nil, contains: String? = nil) -> ElementQuery
+    {
+        ElementQuery(
+            candidateID: nil, fingerprint: fp, labelContains: nil, role: role, subrole: nil, title: title,
+            titleContains: contains)
+    }
+
+    func testIdentifierFingerprint() {
+        let f = flat()
+        let r = Locator.locate(ElementQuery(identifier: "form_save"), in: f)
+        XCTAssertEqual(r.count, 1)
+        XCTAssertEqual(f[r.best!].node.identifier, "form_save")
+        XCTAssertEqual(Locator.locate(ElementQuery(identifier: "nope"), in: f).count, 0)
+    }
+
+    func testRoleAndTitleQueries() {
+        let f = flat()
+        XCTAssertEqual(Locator.locate(q(role: "AXButton", title: "save"), in: f).count, 1, "title is case-insensitive")
+        XCTAssertEqual(Locator.locate(q(role: "AXButton"), in: f).count, 3, "Hidden is off screen")
+        XCTAssertEqual(
+            Locator.locate(q(contains: "Client "), in: f).count, 10, "5 visible rows (lifted label) + their 5 texts")
+    }
+
+    func testFingerprintWithoutIdentifierNeedsMatchingText() {
+        let f = flat()
+        let fp = Fingerprint(
+            dom: nil, identifier: nil, label: nil, nearText: nil, path: nil, role: "AXButton", subrole: nil,
+            title: "Export")
+        XCTAssertEqual(f[Locator.locate(q(fp), in: f).best!].node.title, "Export")
+        let wrong = Fingerprint(
+            dom: nil, identifier: nil, label: nil, nearText: nil, path: nil, role: "AXButton", subrole: nil,
+            title: "Delete")
+        XCTAssertEqual(Locator.locate(q(wrong), in: f).count, 0)
+    }
+
+    func testPinnedElementsAreKeptFirstEvenIfNotActionable() {
+        let f = flat()
+        let label = Locator.locate(q(contains: "Period"), in: f).best!
+        let out = Pruner(maxCandidates: 3).prune(f, goal: "Save", window: Fixture.window, pinned: [label])
+        XCTAssertEqual(out.kept.first?.node.node.value, "Period")
+        XCTAssertEqual(out.kept.count, 3)
+    }
+
+    func testCandidateIDsAreStablePerPath() {
+        XCTAssertEqual(CandidateID.make(path: "AXWindow/AXButton[0]"), CandidateID.make(path: "AXWindow/AXButton[0]"))
+        XCTAssertNotEqual(
+            CandidateID.make(path: "AXWindow/AXButton[0]"), CandidateID.make(path: "AXWindow/AXButton[1]"))
+        XCTAssertEqual(CandidateID.make(path: "x").count, 7)
+    }
+
+    func testElementHashIgnoresFocusButNotValue() {
+        var n = Fixture.node("AXTextField", value: "a", frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        let h = StateHash.element(n)
+        n.focused = true
+        XCTAssertEqual(StateHash.element(n), h)
+        n.value = "b"
+        XCTAssertNotEqual(StateHash.element(n), h)
     }
 }

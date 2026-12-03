@@ -166,9 +166,15 @@ public final class Perceiver: @unchecked Sendable {
         // Roots to walk: the focused window (window/region scope) or every window (app scope), plus open menus.
         var roots: [(element: AXUIElement, path: String)] = []
         let windows = (reader.attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
-        let focused =
+        var focused =
             reader.element(app, kAXFocusedWindowAttribute) ?? reader.element(app, kAXMainWindowAttribute)
             ?? windows.first
+        // A focused sheet (e.g. an alert) is a child of its window: walk the window, which includes the sheet.
+        if let f = focused, (reader.attribute(f, kAXRoleAttribute) as? String) == "AXSheet",
+            let parent = reader.element(f, kAXParentAttribute)
+        {
+            focused = parent
+        }
         switch request.scope {
         case .app:
             for (i, w) in windows.enumerated() { roots.append((w, "AXWindow[\(i)]")) }
@@ -217,17 +223,21 @@ public final class Perceiver: @unchecked Sendable {
         let pruner = Pruner(
             includeTextBearing: request.includeTextBearing ?? false,
             maxCandidates: request.maxCandidates ?? Pruner.maxCandidates)
-        let output = pruner.prune(flat, goal: request.goal, window: windowFrame)
+        let lookups = (request.locate ?? []).map { Locator.locate($0, in: flat) }
+        let output = pruner.prune(flat, goal: request.goal, window: windowFrame, pinned: lookups.compactMap(\.best))
 
         var candidates: [Candidate] = []
         var byID: [String: FlatNode] = [:]
         var hashes: [String: String] = [:]
         var focusedID: String?
-        for (i, scored) in output.kept.enumerated() {
+        var idForPath: [String: String] = [:]
+        for scored in output.kept {
             let n = scored.node
-            let id = "c\(i + 1)"
+            var id = CandidateID.make(path: n.path)
+            if byID[id] != nil { id = CandidateID.make(path: n.path, length: 12) }
+            idForPath[n.path] = id
             byID[id] = n
-            hashes[id] = StateHash.subtree(n.path, in: flat)
+            hashes[id] = StateHash.element(n.node)
             if n.node.focused { focusedID = id }
             candidates.append(
                 Candidate(
@@ -257,6 +267,11 @@ public final class Perceiver: @unchecked Sendable {
             app: AppInfo(bundleID: target.bundleID, name: target.name, pid: Int(target.pid)),
             candidates: candidates,
             focusedCandidateID: focusedID,
+            located: request.locate == nil
+                ? nil
+                : lookups.map { l in
+                    LocateResult(candidateID: l.best.flatMap { idForPath[flat[$0].path] }, count: l.count)
+                },
             secureFieldsPresent: visible.contains { $0.node.isSecure },
             settle: settle,
             stateHash: StateHash.compute(bundleID: target.bundleID, windowTitle: windowInfo?.title, nodes: flat),

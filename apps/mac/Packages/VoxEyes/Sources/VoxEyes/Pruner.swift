@@ -46,7 +46,8 @@ public struct Pruner: Sendable {
     }
 
     /// `nodes` must be compressed (`Compressor.compress`) and carry nearby text (`NearbyText.fill`).
-    public func prune(_ nodes: [FlatNode], goal: String?, window: CGRect?) -> Output {
+    /// `pinned` (indices into `nodes`, e.g. re-located elements) are always kept, first, whatever their role.
+    public func prune(_ nodes: [FlatNode], goal: String?, window: CGRect?, pinned: [Int] = []) -> Output {
         let query = GoalQuery(goal ?? "")
         let anchor = query.relation.flatMap { relation in
             Anchor.find(relation.anchor, in: nodes).map { (relation.kind, $0) }
@@ -70,9 +71,17 @@ public struct Pruner: Sendable {
             if a.score != b.score { return a.score > b.score }
             return a.order < b.order
         }
-        var kept = Array(scored.prefix(maxCandidates))
+        var pins: [Scored] = []
+        for i in pinned where !pins.contains(where: { $0.order == i }) {
+            pins.append(Scored(node: nodes[i], score: .infinity, order: i))
+        }
+        pins = Array(pins.prefix(maxCandidates))
+        let rest = scored.filter { s in !pins.contains { $0.order == s.order } }
+        var kept = pins + rest.prefix(maxCandidates - pins.count)
         // The focused element is always reported (focused_candidate_id), even when it scored low.
-        if let focused = scored.dropFirst(maxCandidates).first(where: { $0.node.node.focused }) {
+        if !kept.contains(where: { $0.node.node.focused }), kept.count > pins.count,
+            let focused = rest.dropFirst(maxCandidates - pins.count).first(where: { $0.node.node.focused })
+        {
             kept[kept.count - 1] = focused
         }
         return Output(kept: kept, eligibleCount: eligible)

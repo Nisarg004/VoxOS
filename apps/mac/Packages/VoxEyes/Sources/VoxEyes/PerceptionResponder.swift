@@ -5,17 +5,24 @@ import VoxCore
 public actor PerceptionResponder {
     private let perceiver: Perceiver
     private let log: Log
+    public nonisolated let store: SnapshotStore
     /// The latest snapshot, kept for the hands (S4: target re-check by subtree hash before acting).
     public private(set) var last: PerceptionSnapshot?
 
-    public init(perceiver: Perceiver = Perceiver(), log: Log) {
+    public init(perceiver: Perceiver = Perceiver(), store: SnapshotStore = SnapshotStore(), log: Log) {
         self.perceiver = perceiver
+        self.store = store
         self.log = log.child("eyes")
     }
 
     /// Handles incoming messages until the stream ends. Returns when `client`'s message stream finishes.
     public func run(client: IPCClient) async {
-        for await envelope in client.messages() where envelope.messageType == .perceiveRequest {
+        await run(client: client, messages: client.messages())
+    }
+
+    /// `messages` must be subscribed before the client connects, or early requests are missed.
+    public func run(client: IPCClient, messages: AsyncStream<Envelope>) async {
+        for await envelope in messages where envelope.messageType == .perceiveRequest {
             let reply = await handle(envelope)
             do {
                 try await client.send(reply)
@@ -32,6 +39,7 @@ public actor PerceptionResponder {
             let screens = await MainActor.run { Screens.frames() }
             let snapshot = try await perceiver.perceive(request, screens: screens)
             last = snapshot
+            store.put(snapshot)
             let r = snapshot.result
             log.info(
                 "eyes.perceived",

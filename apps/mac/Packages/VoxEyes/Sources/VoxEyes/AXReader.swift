@@ -137,8 +137,10 @@ public final class AXReader: @unchecked Sendable {
         case let n as NSNumber: return n.stringValue
         case let u as URL: return u.absoluteString
         case let d as Date:
+            // Local calendar date: a date picker's midnight would read as the previous day in UTC+ zones.
             let f = ISO8601DateFormatter()
             f.formatOptions = [.withFullDate]
+            f.timeZone = .current
             return f.string(from: d)
         default: return nil
         }
