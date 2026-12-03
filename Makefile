@@ -4,15 +4,22 @@ SHELL := /bin/bash
 UV := uv run --project brain
 SWIFT_PKG := apps/mac
 GENERATED := brain/voxos_brain/schemas/generated apps/mac/Packages/VoxCore/Sources/VoxCore/Generated
+BENCH_NATIVE := evals/bench-native
+BENCH_WEB := evals/bench-web
+RUNNER := evals/runner
 
-.PHONY: help bootstrap schemas schemas-check lint lint-py lint-swift typecheck test test-py test-swift check app run ping selftest clean
+.PHONY: help bootstrap schemas schemas-check lint lint-py lint-swift lint-web typecheck test test-py test-swift \
+	test-bench check app run ping selftest bench-native bench-web e2e-web eval-validate eval-selftest clean
 
 help: ## Show targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
 bootstrap: ## Install the brain venv (uv) and resolve Swift packages
 	cd brain && uv sync
+	cd $(RUNNER) && uv sync
+	cd $(BENCH_WEB) && npm ci
 	swift package --package-path $(SWIFT_PKG) resolve
+	swift package --package-path $(BENCH_NATIVE) resolve
 
 schemas: ## Regenerate Swift + Python types from shared/schemas
 	python3 scripts/gen_schemas.py
@@ -21,25 +28,36 @@ schemas-check: schemas ## Fail if generated types are out of date
 	@git diff --exit-code -- $(GENERATED) || (echo "Generated types are stale: run 'make schemas' and commit." && exit 1)
 	@test -z "$$(git ls-files --others --exclude-standard -- $(GENERATED))" || (echo "Untracked generated files: commit them." && exit 1)
 
-lint: lint-py lint-swift ## Lint everything
+lint: lint-py lint-swift lint-web ## Lint everything
 
 lint-py:
 	cd brain && uv run ruff check . && uv run ruff format --check .
+	cd $(RUNNER) && uv run ruff check . && uv run ruff format --check .
+
+lint-web:
+	cd $(BENCH_WEB) && npx tsc --noEmit
 
 lint-swift:
-	find $(SWIFT_PKG)/Packages $(SWIFT_PKG)/VoxOS $(SWIFT_PKG)/Package.swift -name '*.swift' \
+	find $(SWIFT_PKG)/Packages $(SWIFT_PKG)/VoxOS $(SWIFT_PKG)/Package.swift $(BENCH_NATIVE)/Sources \
+		$(BENCH_NATIVE)/Tests $(BENCH_NATIVE)/Package.swift -name '*.swift' \
 		-not -path '*/Generated/*' -print0 | xargs -0 swift format lint --strict --configuration $(SWIFT_PKG)/.swift-format
 
-typecheck: ## mypy --strict on the brain (Swift is typechecked by the compiler)
+typecheck: ## mypy --strict on brain + runner (Swift/TS are typechecked by their compilers)
 	cd brain && uv run mypy voxos_brain tests
+	cd $(RUNNER) && uv run mypy voxos_evals
 
-test: test-py test-swift ## All unit tests
+test: test-py test-swift test-bench ## All unit tests
 
-test-py: ## Brain tests. One test: make test-py T='tests/test_codec.py::test_encode_decode'
+test-py: ## Brain + runner tests. One brain test: make test-py T='tests/test_codec.py::test_encode_decode'
 	cd brain && uv run pytest -q $(T)
+	$(if $(T),,cd $(RUNNER) && uv run pytest -q)
 
 test-swift: ## Swift tests. One test: make test-swift T='VoxCoreTests.JSONValueTests'
 	swift test --package-path $(SWIFT_PKG) $(if $(T),--filter $(T),)
+
+test-bench: ## Bench app unit tests (bench-native XCTest + bench-web node tests)
+	swift test --package-path $(BENCH_NATIVE)
+	cd $(BENCH_WEB) && npm test
 
 check: lint typecheck test ## Lint + typecheck + unit tests (run before every commit)
 
@@ -55,5 +73,21 @@ ping: ## Launch a brain and measure IPC ping/pong (gate: p95 < 10 ms)
 selftest: app ## App-side IPC self-test (launches brain via the supervisor)
 	build/VoxOS.app/Contents/MacOS/VoxOS --selftest-ipc
 
+bench-native: ## Build and launch the native bench (control API on :47811)
+	$(BENCH_NATIVE)/build.sh
+	open build/VoxBench.app --args --control-port 47811
+
+bench-web: ## Run the web bench / mock Returns Portal (UI + control API on :47812)
+	cd $(BENCH_WEB) && npm run dev
+
+e2e-web: ## Playwright e2e of the web bench (real clicks, variants A/B/C)
+	cd $(BENCH_WEB) && npm run e2e
+
+eval-validate: ## Validate every suite file
+	cd $(RUNNER) && uv run voxos-eval validate ../suites/*.yaml
+
+eval-selftest: ## Start both benches, run the harness self-test suite (oracle executor), stop them
+	scripts/eval_selftest.sh
+
 clean: ## Remove build outputs
-	rm -rf build $(SWIFT_PKG)/.build
+	rm -rf build $(SWIFT_PKG)/.build $(BENCH_NATIVE)/.build

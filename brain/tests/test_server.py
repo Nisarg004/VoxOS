@@ -111,3 +111,11 @@ async def test_brain_rejects_missing_token(voxos_home: Path) -> None:
     )
     _, err = await asyncio.wait_for(proc.communicate(b""), 10)
     assert proc.returncode != 0 and b"token" in err
+
+
+async def test_brain_creates_decision_log_on_start(voxos_home: Path) -> None:
+    brain = await launch_brain(env={**os.environ})
+    try:
+        assert (voxos_home / "voxos.db").exists()
+    finally:
+        await brain.stop()

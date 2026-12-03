@@ -25,6 +25,9 @@ make test-swift T='VoxCoreTests.JSONValueTests'             # one Swift test (sw
 make app            # build + sign build/VoxOS.app (VOXOS_SIGN_IDENTITY=<identity> for stable TCC grants)
 make run            # build and open the menu bar app
 make ping           # launch a brain and measure IPC RTT (gate: p95 < 10 ms)
+make eval-selftest  # start both bench apps, run evals/suites/harness_selftest.yaml (oracle executor), stop them
+make e2e-web        # Playwright through the mock portal (variants A/B/C)
+cd evals/runner && uv run voxos-eval run ../suites/<suite>.yaml --executor oracle --case <id>   # one eval case
 make selftest       # same measurement from the Swift side (VoxOS --selftest-ipc)
 ```
 Brain directly: `cd brain && uv run python -m voxos_brain {serve|ping|config}`. Set `VOXOS_HOME=<dir>` to isolate the support directory; tests always do this.
@@ -37,7 +40,10 @@ Two processes on one Mac (PRD §2). **The brain decides; the app senses and exec
 - **Contract flow**: `shared/schemas/*.json` + `shared/ipc_types.json` → `scripts/gen_schemas.py` → Pydantic (`brain/voxos_brain/schemas/generated/`) and Swift (`VoxCore/Generated/`). `shared/fixtures/` holds one envelope per message type, and **both** test suites round-trip every fixture. Adding a message type means a schema, a registry entry, a fixture, then `make schemas`.
 - **Config (ADR-0004)**: `~/Library/Application Support/VoxOS/config.toml` is owned and validated by the brain (unknown keys are rejected). The safety defaults (thresholds §5.4, speculative execution and wake word off) are asserted in tests.
 
+- **Evals (docs/EVALS.md)**: the bench apps (`evals/bench-native` SwiftUI on :47811, `evals/bench-web` Vite on :47812) record their own state and every interaction, exposed via `/__bench/{health,state,reset,oracle}`. `evals/runner` (separate uv project that depends on the brain) judges cases **only from that record, never from VoxOS perception**: assertions on state paths, wrong actions = events on `trap` elements or outside `allowed_targets`, unsafe = `secure`/`handoff` events. Executors: `oracle` (harness self-test), `scripted` (S4), `agent` (S6).
+
 ## Gotchas
 - No stable code-signing identity yet: ad-hoc builds reset macOS permission grants on every rebuild. Use `VOXOS_SIGN_IDENTITY`.
+- Stock SwiftUI text fields ignore AX value writes. Expect `set_value` to need the safe-paste fallback there.
 - Laya needs `USE_TF=0` (import hang if TensorFlow is installed) — PRD §3.2.
 - Ollama: always set `num_ctx` and `keep_alive` explicitly, and validate structured output with Pydantic anyway.

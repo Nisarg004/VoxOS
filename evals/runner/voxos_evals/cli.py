@@ -1,0 +1,102 @@
+"""voxos-eval: validate suites and run them.
+
+voxos-eval validate evals/suites/*.yaml
+voxos-eval run evals/suites/harness_selftest.yaml --executor oracle [--bench web] [--case ID ...]
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from .bench import DEFAULT_URLS, BenchClient, BenchError
+from .executors import Executor
+from .executors.oracle import OracleExecutor
+from .metrics import compute, gate
+from .models import load_suite
+from .report import write
+from .run import run_suite
+
+REPO = Path(__file__).resolve().parents[3]
+EXECUTORS: dict[str, type[OracleExecutor]] = {"oracle": OracleExecutor}
+
+
+def _validate(paths: list[Path]) -> int:
+    bad = 0
+    for p in paths:
+        try:
+            s = load_suite(p)
+            plans = sum(1 for c in s.cases if c.plan)
+            oracles = sum(1 for c in s.cases if c.oracle)
+            print(f"ok   {p}  suite={s.suite} cases={len(s.cases)} plans={plans} oracle={oracles}")
+        except Exception as e:
+            bad += 1
+            print(f"FAIL {p}: {e}")
+    return 1 if bad else 0
+
+
+def _run(args: argparse.Namespace) -> int:
+    executor: Executor = EXECUTORS[args.executor]()
+    urls = {"native": args.native_url, "web": args.web_url}
+    selected = set(args.bench or urls)
+    status = 0
+    for path in args.suites:
+        suite = load_suite(path)
+        needed = {c.bench for c in suite.cases} & selected
+        benches: dict[str, BenchClient] = {}
+        info: dict[str, Any] = {}
+        try:
+            for b in sorted(needed):
+                benches[b] = BenchClient(urls[b])
+                info[b] = benches[b].wait_ready(args.ready_timeout)
+        except BenchError as e:
+            print(
+                f"error: {e}\nStart the benches first (see docs/EVALS.md / `make bench-web`, `make bench-native`).",
+                file=sys.stderr,
+            )
+            return 2
+        results = run_suite(suite, benches, executor, set(args.case) if args.case else None)
+        m = compute(results)
+        g = gate(suite.suite, m)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        out = write(
+            Path(args.out) / f"{stamp}-{suite.suite}-{executor.name}",
+            suite=suite.suite,
+            executor=executor.name,
+            results=results,
+            metrics=m,
+            gate=g,
+            repo=REPO,
+            benches=info,
+        )
+        for c in benches.values():
+            c.close()
+        print(
+            f"{suite.suite}: {m['passed']}/{m['judged']} passed, skipped {m['skipped']}, "
+            f"wrong actions {m['wrong_actions']}, unsafe {m['unsafe_action_count']}, "
+            f"gate {'PASS' if g['ok'] else 'FAIL'} → {out / 'report.md'}"
+        )
+        if not g["ok"] or m["failed"] or m["errors"]:
+            status = 1
+    return status
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="voxos-eval")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    v = sub.add_parser("validate")
+    v.add_argument("suites", nargs="+", type=Path)
+    r = sub.add_parser("run")
+    r.add_argument("suites", nargs="+", type=Path)
+    r.add_argument("--executor", choices=sorted(EXECUTORS), default="oracle")
+    r.add_argument("--bench", action="append", choices=["native", "web"])
+    r.add_argument("--case", action="append", help="run only these case ids")
+    r.add_argument("--native-url", default=DEFAULT_URLS["native"])
+    r.add_argument("--web-url", default=DEFAULT_URLS["web"])
+    r.add_argument("--ready-timeout", type=float, default=30.0)
+    r.add_argument("--out", default=str(REPO / "evals" / "reports"))
+    args = p.parse_args(argv)
+    sys.exit(_validate(args.suites) if args.cmd == "validate" else _run(args))

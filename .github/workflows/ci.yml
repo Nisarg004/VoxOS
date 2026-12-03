@@ -32,3 +32,14 @@ jobs:
         run: make test
       - name: IPC latency gate
         run: make ping
+      - name: Eval harness self-test (both benches, oracle executor)
+        run: make eval-selftest
+      - name: Upload eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-reports
+          path: |
+            evals/reports/
+            build/logs/
+          if-no-files-found: ignore

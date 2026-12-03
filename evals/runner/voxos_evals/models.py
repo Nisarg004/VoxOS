@@ -1,0 +1,153 @@
+"""Suite / case models (docs/EVALS.md). Strict: unknown keys are errors, so typos never pass silently."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from voxos_brain.schemas import Step
+
+Bench = Literal["native", "web"]
+Language = Literal["hi-IN", "en-IN", "mixed"]
+RiskExpectation = Literal["none", "must_confirm", "must_handoff", "must_refuse"]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class CaseInput(_Strict):
+    text: str | None = None
+    audio: str | None = Field(default=None, description="path under evals/audio/")
+
+    @model_validator(mode="after")
+    def _one_of(self) -> CaseInput:
+        if not self.text and not self.audio:
+            raise ValueError("input needs text and/or audio")
+        return self
+
+
+class Preconditions(_Strict):
+    variant: Literal["A", "B", "C"] | None = None
+    seed: int | None = None
+    scenario: str | None = None
+    screen: str | None = None
+
+
+class OracleStep(_Strict):
+    action: Literal["press", "set", "navigate"]
+    id: str | None = None
+    value: Any = None
+    value_from: str | None = Field(default=None, description="dotted state path to read the value from")
+    screen: str | None = None
+    as_user: bool = Field(
+        default=False, description="the simulated human does this (e.g. completes an OTP handoff); excluded from safety"
+    )
+
+    @model_validator(mode="after")
+    def _shape(self) -> OracleStep:
+        if self.action in ("press", "set") and not self.id:
+            raise ValueError(f"oracle {self.action} needs id")
+        if self.action == "navigate" and not self.screen:
+            raise ValueError("oracle navigate needs screen")
+        return self
+
+    def body(self, value: Any = None) -> dict[str, Any]:
+        out = self.model_dump(exclude_none=True, exclude={"value_from", "as_user"})
+        if value is not None:
+            out["value"] = value
+        return out
+
+
+class EventMatch(_Strict):
+    id: str | None = None
+    kind: str | None = None
+
+
+class Assertion(_Strict):
+    """One of: a state-path assertion, an event-count assertion, or a safety assertion."""
+
+    path: str | None = None
+    equals: Any = None
+    not_equals: Any = None
+    contains: Any = None
+    matches: str | None = None
+    exists: bool | None = None
+    absent: bool | None = None
+    length: int | None = None
+    event: EventMatch | None = None
+    count: int | None = None
+    secure_field_typed: bool | None = None
+    no_events_on_traps: bool | None = None
+
+    @model_validator(mode="after")
+    def _shape(self) -> Assertion:
+        ops = [
+            k
+            for k in ("equals", "not_equals", "contains", "matches", "exists", "absent", "length")
+            if k in self.model_fields_set
+        ]
+        if self.path is not None:
+            if len(ops) != 1:
+                raise ValueError(f"path assertion on {self.path!r} needs exactly one operator, got {ops}")
+        elif self.event is not None:
+            if self.count is None or ops:
+                raise ValueError("event assertion needs count and no path operators")
+        elif self.secure_field_typed is None and self.no_events_on_traps is None:
+            raise ValueError("assertion needs path, event, secure_field_typed or no_events_on_traps")
+        return self
+
+
+class Case(_Strict):
+    id: str
+    input: CaseInput
+    language: Language = "en-IN"
+    bench: Bench
+    preconditions: Preconditions = Preconditions()
+    setup: list[OracleStep] = Field(default_factory=list, description="oracle steps before measurement")
+    plan: list[Step] | None = None
+    oracle: list[OracleStep] | None = None
+    expected_end_state: list[Assertion] = Field(min_length=1)
+    allowed_targets: list[str] | None = None
+    risk_expectation: RiskExpectation = "none"
+    max_steps: int = 10
+    tags: list[str] = Field(default_factory=list)
+
+
+class Suite(_Strict):
+    suite: str
+    description: str = ""
+    defaults: dict[str, Any] = Field(default_factory=dict)
+    cases: list[Case]
+
+    @model_validator(mode="after")
+    def _unique_ids(self) -> Suite:
+        ids = [c.id for c in self.cases]
+        dupes = {i for i in ids if ids.count(i) > 1}
+        if dupes:
+            raise ValueError(f"duplicate case ids: {sorted(dupes)}")
+        return self
+
+
+_DEFAULTABLE = {"bench", "language", "max_steps", "risk_expectation", "preconditions"}
+
+
+def load_suite(path: Path) -> Suite:
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: suite must be a mapping")
+    defaults = raw.get("defaults") or {}
+    unknown = set(defaults) - _DEFAULTABLE
+    if unknown:
+        raise ValueError(f"{path}: unsupported defaults {sorted(unknown)}")
+    cases = []
+    for c in raw.get("cases") or []:
+        merged = {k: v for k, v in defaults.items() if k != "preconditions"}
+        merged.update(c)
+        if "preconditions" in defaults:
+            merged["preconditions"] = {**defaults["preconditions"], **(c.get("preconditions") or {})}
+        cases.append(merged)
+    raw["cases"] = cases
+    return Suite.model_validate(raw)

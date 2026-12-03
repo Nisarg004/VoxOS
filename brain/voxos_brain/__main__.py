@@ -32,8 +32,10 @@ def _read_token() -> str:
 
 async def _serve(token: str, watch_stdin: bool) -> None:
     from voxos_brain.ipc.server import BrainServer
+    from voxos_brain.learning.decision_log import DecisionLog
 
     cfg = load_config()
+    decisions = DecisionLog(support_dir() / "voxos.db")  # schema created/migrated at start (PRD §9.1)
     server = BrainServer(token, support_dir() / "ipc.json", mode=cfg.mode)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -58,6 +60,7 @@ async def _serve(token: str, watch_stdin: bool) -> None:
         await stop.wait()
     finally:
         await server.stop()
+        decisions.close()
         if watch_stdin:
             watcher.cancel()
         log.info("brain stopped")

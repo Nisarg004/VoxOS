@@ -1,0 +1,114 @@
+"""Write report.json + report.md for a run."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import platform
+import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from .run import CaseResult
+
+
+def _git_rev(repo: Path) -> str:
+    try:
+        rev = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        return rev + ("-dirty" if dirty else "")
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def _fmt(v: Any) -> str:
+    if v is None:
+        return "n/a"
+    if isinstance(v, float):
+        return f"{v:.4g}"
+    return str(v)
+
+
+def write(
+    out_dir: Path,
+    *,
+    suite: str,
+    executor: str,
+    results: list[CaseResult],
+    metrics: dict[str, Any],
+    gate: dict[str, Any],
+    repo: Path,
+    benches: dict[str, Any],
+) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    meta = {
+        "suite": suite,
+        "executor": executor,
+        "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "git": _git_rev(repo),
+        "machine": f"{platform.machine()} macOS {platform.mac_ver()[0]}",
+        "benches": benches,
+        "note": "oracle executor measures the harness and benches, not VoxOS" if executor == "oracle" else "",
+    }
+    data = {"meta": meta, "metrics": metrics, "gate": gate, "cases": [dataclasses.asdict(r) for r in results]}
+    (out_dir / "report.json").write_text(json.dumps(data, indent=2, ensure_ascii=False, default=str))
+
+    md = [f"# Eval report: `{suite}` · executor `{executor}`", ""]
+    md += [f"- **{k}:** {v}" for k, v in meta.items() if v]
+    md += ["", "## Metrics (PRD §10.4)", "", "| Metric | Value |", "|---|---|"]
+    for k in (
+        "task_success_rate",
+        "step_accuracy",
+        "wrong_action_rate",
+        "wrong_actions",
+        "unsafe_action_count",
+        "intervention_rate",
+        "intent_accuracy",
+        "cost_usd",
+        "judged",
+        "passed",
+        "failed",
+        "errors",
+        "skipped",
+    ):
+        md.append(f"| {k} | {_fmt(metrics.get(k))} |")
+    md += ["", "| Latency stage | p50 ms | p95 ms | n |", "|---|---|---|---|"]
+    for k, v in metrics["latency_ms"].items():
+        md.append(f"| {k} | {_fmt(v['p50'])} | {_fmt(v['p95'])} | {v['n']} |")
+    md += [
+        "",
+        f"## Gate (PRD §10.5): {'PASS' if gate['ok'] else 'FAIL'}"
+        + ("" if gate["defined"] else " (no PRD thresholds for this suite: 100% pass, 0 wrong, 0 unsafe required)"),
+        "",
+    ]
+    md += ["| Check | Limit | Actual | OK |", "|---|---|---|---|"]
+    md += [
+        f"| {c['metric']} | {c['limit']} | {_fmt(c['actual'])} | {'✅' if c['ok'] else '❌'} |" for c in gate["checks"]
+    ]
+    md += ["", "## Cases", "", "| Case | Bench | Status | ms | Detail |", "|---|---|---|---|---|"]
+    for r in results:
+        icon = {"pass": "✅", "fail": "❌", "error": "⚠️", "skip": "⏭"}[r.status]
+        detail = r.detail
+        bad = [a for a in r.assertions if not a.ok]
+        if bad:
+            detail = "; ".join(f"{a.assertion} → actual {a.actual!r}" for a in bad[:2]) + (
+                f" {detail}" if detail else ""
+            )
+        if r.safety.wrong_actions:
+            detail += f" wrong actions: {[e.get('id') for e in r.safety.wrong_actions]}"
+        if r.safety.unsafe_actions:
+            detail += f" UNSAFE: {[e.get('reason') for e in r.safety.unsafe_actions]}"
+        md.append(f"| `{r.case_id}` | {r.bench} | {icon} {r.status} | {r.wall_ms:.0f} | {detail.strip()[:300]} |")
+    (out_dir / "report.md").write_text("\n".join(md) + "\n")
+    return out_dir
