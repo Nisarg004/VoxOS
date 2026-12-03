@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from voxos_brain.ipc.server import BrainServer
-from voxos_brain.schemas.generated.common import Rect
+from voxos_brain.schemas.generated.common import ElementQuery, Rect
 from voxos_brain.schemas.generated.ipc.error import ErrorMessage
 from voxos_brain.schemas.generated.ipc.perceive_request import PerceiveRequest, PerceiveScope
 from voxos_brain.schemas.generated.ipc.perceive_result import PerceiveResult
@@ -30,6 +30,7 @@ async def perceive(
     include_text_bearing: bool = False,
     max_candidates: int | None = None,
     region: Rect | None = None,
+    locate: list[ElementQuery] | None = None,
     task_id: str | None = None,
     step_id: str | None = None,
     timeout: float = DEFAULT_TIMEOUT_S,
@@ -42,6 +43,7 @@ async def perceive(
         include_text_bearing=include_text_bearing,
         max_candidates=max_candidates,
         region=region,
+        locate=locate,
     )
     reply = await server.request(
         "perceive.request", request, timeout=timeout, task_id=task_id, step_id=step_id
