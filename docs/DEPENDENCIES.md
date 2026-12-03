@@ -2,12 +2,12 @@
 
 Rule (PRD §0.4.2, §13): versions and model names are pinned here only after checking them against the current registry or docs. **Unverified** entries are marked, and the config leaves them blank (`""`) rather than guessing.
 
-## Toolchain (dev machine, checked 2026-12-03)
+## Toolchain (dev machine, checked 2026-12-03; re-checked in S3)
 | Tool | Version | How checked |
 |---|---|---|
 | macOS | 27.0.1 (26A434), Apple M4 Pro, 24 GB | `sw_vers`, `sysctl` |
-| Xcode | 26.4 (17E192) | `xcodebuild -version` |
-| Swift | 6.3 (swiftlang-6.3.0.123.5); `swift format` 6.3.0 | `swift --version` |
+| Xcode | 27.2 (27B52) — updated on this Mac on 2026-12-03 between S2 and S3 (was 26.4, 17E192). CI stays on 26.4.1 (`macos-26`) | `xcodebuild -version` |
+| Swift | 6.4.2 (swiftlang-6.4.2.1.9); `swift format` 6.4.4 (was 6.3 / 6.3.0). swift-format 6.4 requires `orderedImports.shouldGroupImports` in `.swift-format` (set to `true`, the old behaviour) | `swift --version`, `swift format --version` |
 | uv | 0.9.24 | `uv --version` |
 | Python (brain) | 3.12 (uv-managed 3.12.12) | `.python-version` |
 | Node | 26.8.1 / npm 11.19.0 | used only for quicktype |
@@ -47,3 +47,9 @@ Rule (PRD §0.4.2, §13): versions and model names are pinned here only after ch
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS; WhisperKit package + models; AVSpeech Hindi voices.
 - **S11 (Phase 5):** Playwright CDP, ScreenCaptureKit exclusion filters, Vision OCR Hindi support.
 - **S17 (Phase 9):** Next.js, R3F, drei, Motion, GSAP, Lenis (licenses).
+
+## Code signing (dev)
+| Item | Value | How checked |
+|---|---|---|
+| Identity | self-signed "VoxOS Dev" (SHA-1 `5F59BAF86CC976A6EBC9D8294A4451B1A497F15E`), created by the user before S3 | `security find-identity -p codesigning` (listed as `CSSMERR_TP_NOT_TRUSTED`, so not under `-v`; codesign still uses it) |
+| Designated requirement | `identifier "com.voxos.app" and certificate leaf = H"5f59baf8…"` (stable across rebuilds, which is what TCC keys on) | `codesign -d -r- build/VoxOS.app` |

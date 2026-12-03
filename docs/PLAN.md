@@ -29,7 +29,7 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 | S18 | Phase 10: packaging, signing, notarization, Sparkle, full verification report | **Phase 10 gate** + `VERIFICATION_REPORT.md` |
 
 ## Risks (and mitigation)
-1. **No stable code-signing identity on this Mac.** TCC (Accessibility, Screen Recording) resets on every ad-hoc-signed rebuild, which blocks Phase 1 testing. *Mitigation:* `VOXOS_SIGN_IDENTITY` support now; create a self-signed "VoxOS Dev" code-signing certificate (or use an Apple Development cert) before S3.
+1. ~~**No stable code-signing identity on this Mac.**~~ **Resolved before S3:** the user created a self-signed "VoxOS Dev" certificate; `build_app.sh` uses it automatically and the designated requirement is stable.
 2. **Tests that need TCC permissions can't run in CI** (GitHub macOS runners can't grant Accessibility). *Mitigation:* CI runs unit and IPC tests only; AX/eval suites run locally and their results go in the phase reports.
 3. **Laya** (package, checkpoints, API) is unverified, and its over-confidence before calibration is documented. *Mitigation:* verify in S5; conservative thresholds plus a second LLM opinion until Phase 8.
 4. **Sarvam realtime STT API and Hinglish WER** are unknown until measured. *Mitigation:* WhisperKit local path in parallel; default chosen by measured WER.

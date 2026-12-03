@@ -3,11 +3,11 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S2 (Phase 1a, eval harness). Progress: [../phase-reports/PHASE_1.md](../phase-reports/PHASE_1.md)
-- **Next:** S3 = Phase 1b: AX reader (Electron/Chromium unlock, own-window exclusion), compression + pruning to ≤15, fingerprints, state hash, AXObserver settle (150 ms quiet / 2 s max), `perceive.request`/`perceive.result` end to end against bench-native.
-- **Blocking S3:** a stable code-signing identity (`VOXOS_SIGN_IDENTITY`). Otherwise VoxOS.app loses its Accessibility grant on every rebuild. Ask the user first thing.
-- **CI:** green on `macos-26` (Xcode 26.4.1), run 47077014480, including `make eval-selftest`.
-- **Open user questions:** PLAN.md Q1–Q4.
+- **Last completed:** S3 (Phase 1b, perception). Progress: [../phase-reports/PHASE_1.md](../phase-reports/PHASE_1.md)
+- **Next:** S4 = Phase 1c: T0 + T2 actions (use `PerceptionResponder.last` handles + per-candidate subtree hashes for the freshness check), safe paste, secure-field guard, preview-before-act, kill switch, takeover detection, rate limit; verifier with all deterministic postconditions; `scripted` executor; `core_actions` (≥60) → **Phase 1 gate**.
+- **Signing:** done. Self-signed "VoxOS Dev" identity, picked up automatically by `make app`.
+- **CI:** last green run 47077014480 (S2). S3 not pushed yet; the `.swift-format` key added for swift-format 6.4 still has to be confirmed on CI's Xcode 26.4.1.
+- **Open user questions:** PLAN.md Q1, Q3, Q4. OK to run the unlock live against an Electron app / Chrome?
 
 ---
 
@@ -50,3 +50,27 @@ Read this first in every session (CLAUDE.md → Session workflow). Newest entry 
 - Native: list/table/sidebar ids sit on the row's AXStaticText. Selecting means setting AXSelected on the enclosing AXRow; AXPress on the text does nothing. Alert buttons return -25205 on AXPress, but the press still works.
 - Vite 8 refuses a second dev server per project (`--bypass-lock` for e2e). Run vite directly (not via npm) so kill hits the server.
 - The user saw a macOS popup during S2, most likely from the bench-native agent's AX/CGEvent test clicks. Warn the user before any step that triggers permission prompts.
+
+## S3 — 2026-12-03 — Phase 1b: perception (eyes)
+**Done**
+- Signing: the user's self-signed "VoxOS Dev" cert works with codesign (stable DR = leaf hash) though `find-identity -v` reports 0 valid; `build_app.sh` now uses it automatically.
+- Schemas (additive, ADR-0005): `perceive.request` `bundle_id`, `settle`; `perceive.result` `settle`, `stats`; `identifier` on Candidate and Fingerprint. Fixtures updated, `make schemas`.
+- VoxEyes (`apps/mac/Packages/VoxEyes`): `AXReader` (batched `AXUIElementCopyMultipleAttributeValues`, 0.5 s messaging timeout, node/depth/children/time budgets, no descent into off-screen subtrees), `Flattener` (same-role-index path fingerprints, visibility clipped to screens/window/scroll areas), `Compressor` (trim/truncate, secure values always withheld, rows lift text + identifier from their cells), `NearbyText` (label left/above + section title), `Pruner` (visible → enabled → actionable/text-bearing → lexical + spatial score → top ≤15, focused always kept), `StateHash` (sha256 over visible nodes; per-candidate subtree hashes), `SettleTracker` + `AXSettleObserver` (own run-loop thread, 17 notifications), `AppUnlocker` (Electron/Chromium), `Perceiver` (target resolution, never own pid/bundle, scopes app/window/region, open app-level menus), `PerceptionResponder` (IPC).
+- App: AppModel answers `perceive.request`; new `VoxOS --attach-brain` dev mode.
+- Brain: `BrainServer.request()` (brain → app with reply_to correlation, `NoClientError`, cleanup on disconnect), `voxos_brain.brain.perception.perceive()`, `ipc/attach.py`, `python -m voxos_brain perceive`.
+- **Bug fixed (VoxCore IPCClient):** a brain that sends right after the WebSocket upgrade stalled the app's connect (URLSession delivers the handshake pong only after earlier frames are received). Receiving now starts before the ping. Regression test fails on the old code, passes now.
+- `make test-perception`, `make perceive`. Docs: IPC.md (requests both ways, perceive error codes, attach mode), ADR-0005, DEPENDENCIES (toolchain + signing), CLAUDE.md.
+
+**Results:** `make check` exit 0 (brain 77 + 1 skipped, runner 28, app 72 run + 14 live skipped, bench-native 16, bench-web 25). `make test-perception`: 42/42 VoxEyes tests (incl. 14 live) + live IPC e2e passed. Perceive over IPC p50 48.5 ms / p95 52.2 ms; full results in PHASE_1.md.
+
+**Lessons / gotchas**
+- Xcode on this Mac was updated to 27.2 (Swift 6.4.2, swift-format 6.4.4) between S2 and S3. swift-format 6.4 refuses a config without `orderedImports.shouldGroupImports` (set to `true` = old grouping).
+- NSSecureTextField exposes no AXValue at all, so "redact if non-empty" reported `false`. Secure values are now always withheld.
+- The bench's sidebar/list/table rows are `AXRow` with the identifier on a child `AXStaticText`; perception lifts it to the row (S4 acts on the row).
+- A navigation done *before* a settle wait produces 0 notifications (it already finished): settle only proves itself when the change happens during the wait (tested that way).
+- Live AX tests run from the VS Code terminal inherit VS Code's Accessibility grant. `open build/VoxOS.app` needs its own grant (once, now that signing is stable).
+
+**Carried forward**
+- Electron/Chromium unlock not yet exercised on a live app (needs the user's OK: it puts that app into accessibility mode).
+- Embedding similarity in pruning → S5 (ADR-0005).
+- CI confirmation of the `.swift-format` change on Xcode 26.4.1.

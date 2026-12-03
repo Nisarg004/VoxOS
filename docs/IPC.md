@@ -30,5 +30,39 @@ Implements PRD §2.2. App = `VoxOS.app` (Swift). Brain = `voxos_brain` (Python).
 - Encoders omit absent optionals (no `null`s on the wire).
 - `secrets.provide` payload values are **never logged** by either side.
 
+## Requests in both directions
+- App → brain: `IPCClient.request` waits for the message whose `reply_to` is the request id.
+- Brain → app: `BrainServer.request(type, payload, timeout=…)` sends to the connected app and waits the same way
+  (`NoClientError` if no app is connected or it disconnects; `TimeoutError` otherwise). The reply can be an
+  `error` envelope, which callers check.
+- The app starts receiving **before** its handshake ping completes: URLSession delivers that pong only after
+  earlier frames, so a brain that talks first used to stall the connect (fixed in S3, regression test
+  `testBrainThatTalksFirstDoesNotStallTheHandshake`).
+
+## Perception (`perceive.request` → `perceive.result`, PRD §4.2)
+Brain helper: `voxos_brain.brain.perception.perceive(server, goal=…, bundle_id=…, settle=…)`.
+- Target: `bundle_id` if given, else the frontmost app; if VoxOS itself is frontmost, the topmost normal window of
+  another app. VoxOS's own process is never walked.
+- `scope`: `window` = focused window (+ open menus), `app` = all windows, `region` = focused window clipped to
+  `region` (global top-left points).
+- `settle: true` waits for the settle rule (no AX notification for 150 ms, at most 2 s) before reading; the
+  result's `settle` says how it ended.
+- Failures come back as `error` with `reply_to` = the request id and one of these codes:
+
+| Code | Meaning |
+|---|---|
+| `perceive.not_trusted` | the app has no Accessibility permission |
+| `perceive.no_target` | no app other than VoxOS to read |
+| `perceive.own_app` | the request targeted VoxOS itself (refused, PRD §4.2 rule 1) |
+| `perceive.app_not_running` | `bundle_id` is not running |
+| `perceive.no_window` | the target app has no window or menu to read |
+| `perceive.failed` | anything else (bad payload etc.) |
+
+## Dev/test: attach mode
+`VoxOS --attach-brain` (no UI, no supervisor) connects to the brain described by `$VOXOS_HOME/ipc.json`, answers its
+requests and exits when the brain goes away. `python -m voxos_brain perceive [--bundle-id X --goal … --settle]`
+starts an in-process brain in a temporary `VOXOS_HOME`, attaches `build/VoxOS.app`, prints one `perceive.result`,
+and stops both (ADR-0005).
+
 ## Gate measurement
 Ping/pong round-trip is measured by the app (`VoxOS --selftest-ipc`) and by `uv run python -m voxos_brain ping` — both report p50/p95/max over ≥200 pings. Gate: p95 < 10 ms locally.

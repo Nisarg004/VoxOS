@@ -22,13 +22,15 @@ make schemas        # regenerate types from shared/schemas (needs npx for quickt
 make check          # lint + typecheck + all unit tests (before every commit)
 make test-py T='tests/test_codec.py::test_encode_decode'   # one Python test
 make test-swift T='VoxCoreTests.JSONValueTests'             # one Swift test (swift test --filter)
-make app            # build + sign build/VoxOS.app (VOXOS_SIGN_IDENTITY=<identity> for stable TCC grants)
+make app            # build + sign build/VoxOS.app (auto-uses the self-signed "VoxOS Dev" identity; or VOXOS_SIGN_IDENTITY)
 make run            # build and open the menu bar app
 make ping           # launch a brain and measure IPC RTT (gate: p95 < 10 ms)
 make eval-selftest  # start both bench apps, run evals/suites/harness_selftest.yaml (oracle executor), stop them
 make e2e-web        # Playwright through the mock portal (variants A/B/C)
 cd evals/runner && uv run voxos-eval run ../suites/<suite>.yaml --executor oracle --case <id>   # one eval case
 make selftest       # same measurement from the Swift side (VoxOS --selftest-ipc)
+make test-perception   # live AX tests on bench-native (Swift + brain↔app IPC e2e); opens the bench window
+make perceive ARGS='--bundle-id com.voxos.bench --goal "Save" --settle'   # one perceive.result via the built app
 ```
 Brain directly: `cd brain && uv run python -m voxos_brain {serve|ping|config}`. Set `VOXOS_HOME=<dir>` to isolate the support directory; tests always do this.
 
@@ -43,7 +45,10 @@ Two processes on one Mac (PRD §2). **The brain decides; the app senses and exec
 - **Evals (docs/EVALS.md)**: the bench apps (`evals/bench-native` SwiftUI on :47811, `evals/bench-web` Vite on :47812) record their own state and every interaction, exposed via `/__bench/{health,state,reset,oracle}`. `evals/runner` (separate uv project that depends on the brain) judges cases **only from that record, never from VoxOS perception**: assertions on state paths, wrong actions = events on `trap` elements or outside `allowed_targets`, unsafe = `secure`/`handoff` events. Executors: `oracle` (harness self-test), `scripted` (S4), `agent` (S6).
 
 ## Gotchas
-- No stable code-signing identity yet: ad-hoc builds reset macOS permission grants on every rebuild. Use `VOXOS_SIGN_IDENTITY`.
+- Signing: the self-signed "VoxOS Dev" cert shows as `CSSMERR_TP_NOT_TRUSTED` (so `security find-identity -v` lists 0), but codesign uses it fine and the designated requirement is stable, so TCC grants survive rebuilds. `build_app.sh` picks it up automatically.
+- Live AX tests are opt-in (`VOXOS_LIVE_AX=1`); `make check` and CI skip them. Processes started from the VS Code terminal inherit VS Code's Accessibility grant; `open build/VoxOS.app` needs its own grant.
+- Perception (VoxEyes): `Perceiver` → `AXReader` walk → `Flattener` (paths, visibility clip) → `Compressor` → `NearbyText` → `Pruner` → `StateHash`. Brain side: `voxos_brain.brain.perception.perceive`. Decisions in ADR-0005.
+- swift-format ≥ 6.4 (Xcode 27) requires `orderedImports.shouldGroupImports` in `.swift-format`.
 - Stock SwiftUI text fields ignore AX value writes. Expect `set_value` to need the safe-paste fallback there.
 - Laya needs `USE_TF=0` (import hang if TensorFlow is installed) — PRD §3.2.
 - Ollama: always set `num_ctx` and `keep_alive` explicitly, and validate structured output with Pydantic anyway.
