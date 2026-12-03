@@ -102,6 +102,9 @@ Cancel is left or right of it, are computed from **variant and seed** (`LayoutDe
 - Menu items get their identifiers from `MenuTagger` (SwiftUI drops `.accessibilityIdentifier` on `NSMenuItem`s).
   Popup/context items are tagged when the menu opens. The menu-bar item is re-tagged every 0.25 s; the very first
   AX read of the menu bar after launch can still show SwiftUI's default id `menuAction`.
-- `AXPress` on the alert buttons returns `kAXErrorCannotComplete` (-25205) although the press takes effect (the
-  alert is torn down during the call). Verify via postcondition.
+- `AXPress` on the alert buttons returns an error (-25205). With the bench active the press still takes effect (the
+  alert is torn down during the call); with the bench **in the background** it sometimes does nothing. VoxOS
+  activates the app and presses again, and checks the postcondition before any retry (ADR-0006).
+- The moving-button screen shows `Continued: <bool>  Cancelled: <bool>` (added in S4 so an AX postcondition can see
+  the press).
 - Toggle/picker/date/slider/stepper carry their visible label as AXDescription.

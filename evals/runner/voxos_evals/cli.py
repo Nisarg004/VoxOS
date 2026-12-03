@@ -15,13 +15,14 @@ from typing import Any
 from .bench import DEFAULT_URLS, BenchClient, BenchError
 from .executors import Executor
 from .executors.oracle import OracleExecutor
+from .executors.scripted import ScriptedExecutor
 from .metrics import compute, gate
 from .models import load_suite
 from .report import write
 from .run import run_suite
 
 REPO = Path(__file__).resolve().parents[3]
-EXECUTORS: dict[str, type[OracleExecutor]] = {"oracle": OracleExecutor}
+EXECUTORS: dict[str, Any] = {"oracle": OracleExecutor, "scripted": ScriptedExecutor}
 
 
 def _validate(paths: list[Path]) -> int:
@@ -39,7 +40,6 @@ def _validate(paths: list[Path]) -> int:
 
 
 def _run(args: argparse.Namespace) -> int:
-    executor: Executor = EXECUTORS[args.executor]()
     urls = {"native": args.native_url, "web": args.web_url}
     selected = set(args.bench or urls)
     status = 0
@@ -58,9 +58,15 @@ def _run(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
-        results = run_suite(suite, benches, executor, set(args.case) if args.case else None)
+        executor: Executor = EXECUTORS[args.executor]()
+        try:
+            results = run_suite(suite, benches, executor, set(args.case) if args.case else None)
+        finally:
+            close = getattr(executor, "close", None)
+            if close:
+                close()
         m = compute(results)
-        g = gate(suite.suite, m)
+        g = gate(suite.suite, m, executor.name)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         out = write(
             Path(args.out) / f"{stamp}-{suite.suite}-{executor.name}",

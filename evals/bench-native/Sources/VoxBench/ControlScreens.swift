@@ -126,8 +126,19 @@ struct MovingScreen: View {
     let store: BenchStore
 
     var body: some View {
+        VStack(alignment: .leading) {
+            // Visible state, so an AX postcondition can check the press (the bench's record stays authoritative).
+            Text(
+                "Continued: \(String(store.bool("moving.pressed")))  Cancelled: \(String(store.bool("moving.cancelled")))"
+            )
+            .foregroundStyle(.secondary)
+            moving
+        }
+    }
+
+    private var moving: some View {
         let layout = store.layout
-        ZStack(alignment: alignment(layout.movingAnchor)) {
+        return ZStack(alignment: alignment(layout.movingAnchor)) {
             Color.clear
             Group {
                 if layout.movingInGroupBox {

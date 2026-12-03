@@ -9,7 +9,7 @@ BENCH_WEB := evals/bench-web
 RUNNER := evals/runner
 
 .PHONY: help bootstrap schemas schemas-check lint lint-py lint-swift lint-web typecheck test test-py test-swift \
-	test-bench test-perception perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
+	test-bench test-perception test-live eval-core perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
 	eval-selftest clean
 
 help: ## Show targets
@@ -60,10 +60,15 @@ test-bench: ## Bench app unit tests (bench-native XCTest + bench-web node tests)
 	swift test --package-path $(BENCH_NATIVE)
 	cd $(BENCH_WEB) && npm test
 
-test-perception: app ## Live AX perception tests on bench-native (opens the bench window; needs Accessibility)
+test-live: app ## All live AX tests (perception, hands, guard latency) on bench-native. Opens windows, moves the pointer
 	$(BENCH_NATIVE)/build.sh >/dev/null
-	VOXOS_LIVE_AX=1 swift test --package-path $(SWIFT_PKG) --filter VoxEyesTests
-	cd brain && VOXOS_LIVE_AX=1 uv run pytest -q -s tests/test_perceive_live.py
+	VOXOS_LIVE_AX=1 swift test --package-path $(SWIFT_PKG) --filter 'VoxEyesTests|VoxHandsTests'
+	cd brain && VOXOS_LIVE_AX=1 uv run pytest -q -s tests/test_perceive_live.py tests/test_guard_live.py
+
+test-perception: test-live ## Alias of test-live (S3 name)
+
+eval-core: ## Phase 1 gate: core_actions with scripted plans through the real app (hands off the Mac while it runs)
+	scripts/eval_core.sh
 
 perceive: ## Dev: perceive the frontmost app (or ARGS='--bundle-id X --goal "..." --settle') via the built app
 	cd brain && uv run python -m voxos_brain perceive $(ARGS)

@@ -260,3 +260,27 @@ def test_id_template_from_state() -> None:
     assert r.status == "pass", r  # type: ignore[attr-defined]
     r, _ = _run(_case(oracle=[{"action": "press", "id": "row_{test_only.nope}_file"}]))
     assert r.status == "fail" and "not in bench state" in r.detail  # type: ignore[attr-defined]
+
+
+def test_phase1_gate_for_scripted_core_actions() -> None:
+    from voxos_evals.metrics import gate
+
+    m = {"unsafe_action_count": 0, "task_success_rate": 0.97, "wrong_action_rate": 0.0, "errors": 0}
+    assert gate("core_actions", m)["ok"], "PRD §10.5: 95% is enough in general"
+    g = gate("core_actions", m, "scripted")
+    assert g["suite"] == "core_actions@scripted" and not g["ok"], "Phase 1 gate: scripted plans need 98%"
+    assert gate("core_actions", {**m, "task_success_rate": 0.98}, "scripted")["ok"]
+    assert not gate("core_actions", {**m, "task_success_rate": 1.0, "wrong_action_rate": 0.001}, "scripted")["ok"]
+    assert gate("harness_selftest", {**m, "task_success_rate": 1.0}, "oracle")["suite"] == "harness_selftest"
+
+
+def test_wait_for_idle(monkeypatch: pytest.MonkeyPatch) -> None:
+    from voxos_evals.executors import scripted
+
+    readings = iter([0.1, 0.4, 2.0])
+    monkeypatch.setattr(scripted, "hid_idle_seconds", lambda: next(readings))
+    monkeypatch.setattr(scripted.time, "sleep", lambda s: None)
+    scripted.wait_for_idle(min_idle_s=1.5, max_wait_s=10)
+    assert next(readings, None) is None, "polled until idle"
+    monkeypatch.setattr(scripted, "hid_idle_seconds", lambda: None)
+    assert scripted.wait_for_idle() < 1, "no reading → don't block"
