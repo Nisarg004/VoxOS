@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import VoxCore
+import VoxEyes
 import VoxFace
 import VoxGuard
 
@@ -10,6 +11,13 @@ enum VoxOSMain {
         let arguments = CommandLine.arguments.dropFirst()
         if arguments.contains("--print-permissions") {
             exit(CLI.printPermissions())
+        }
+        if arguments.contains("--attach-brain") {
+            Task.detached {
+                let code = await CLI.attachBrain()
+                exit(code)
+            }
+            dispatchMain()
         }
         if arguments.contains("--selftest-ipc") {
             Task.detached {
@@ -106,6 +114,36 @@ enum CLI {
         await client.disconnect()
         await supervisor.stop()
         return code
+    }
+
+    /// Dev/test mode (no UI, no supervisor): connect to an already running brain from `$VOXOS_HOME/ipc.json`,
+    /// answer its requests, and exit when it goes away. Exit 0 after a clean session, 2 if it can't connect.
+    static func attachBrain() async -> Int32 {
+        let log = Log.app(category: "attach")
+        let paths = SupportPaths()
+        guard let data = try? Data(contentsOf: paths.ipcFile),
+            let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let port = info["port"] as? Int, let token = info["token"] as? String
+        else {
+            FileHandle.standardError.write(Data("VoxOS --attach-brain: no ipc.json in \(paths.home.path)\n".utf8))
+            return 2
+        }
+        let client = IPCClient(log: log, reconnectBackoff: [0.1])
+        do {
+            try await client.connect(to: IPCEndpoint(port: port, token: token))
+        } catch {
+            FileHandle.standardError.write(Data("VoxOS --attach-brain: \(error)\n".utf8))
+            return 2
+        }
+        let responder = PerceptionResponder(log: log)
+        let serving = Task { await responder.run(client: client) }
+        for await state in await client.connectionStates() {
+            if case .reconnecting = state { break }
+            if state == .disconnected { break }
+        }
+        serving.cancel()
+        await client.disconnect()
+        return 0
     }
 
     private static func waitForRunning(_ supervisor: BrainSupervisor, timeout: Duration) async -> IPCEndpoint? {

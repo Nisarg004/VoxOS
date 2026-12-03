@@ -44,15 +44,16 @@ let package = Package(
         library("VoxEyes", dependencies: ["VoxCore"]),
         library("VoxHands", dependencies: ["VoxCore"]),
         library("VoxGuard", dependencies: ["VoxCore"]),
-        library("VoxFace", dependencies: ["VoxCore", "VoxGuard"]),
+        library("VoxFace", dependencies: ["VoxCore", "VoxGuard", "VoxEyes"]),
         .executableTarget(
             name: "VoxOS",
-            dependencies: ["VoxCore", "VoxGuard", "VoxFace"],
+            dependencies: ["VoxCore", "VoxGuard", "VoxFace", "VoxEyes"],
             path: "VoxOS",
             exclude: ["VoxOS.entitlements"],
             swiftSettings: swiftSettings
         ),
         tests("VoxCore", dependencies: ["VoxCore"]),
         tests("VoxGuard", dependencies: ["VoxGuard"]),
+        tests("VoxEyes", dependencies: ["VoxEyes", "VoxCore"]),
     ]
 )

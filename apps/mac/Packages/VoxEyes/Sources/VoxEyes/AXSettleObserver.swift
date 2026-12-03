@@ -1,0 +1,130 @@
+import ApplicationServices
+import Foundation
+import VoxCore
+
+/// Notifications that mean "the UI is still changing" (PRD §4.2 rule 6).
+public enum SettleNotifications {
+    public static let all: [String] = [
+        kAXFocusedUIElementChangedNotification, kAXValueChangedNotification, kAXWindowCreatedNotification,
+        kAXLayoutChangedNotification, kAXUIElementDestroyedNotification, kAXTitleChangedNotification,
+        kAXSelectedChildrenChangedNotification, kAXSelectedRowsChangedNotification, kAXRowCountChangedNotification,
+        kAXCreatedNotification, kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification,
+        kAXMenuOpenedNotification, kAXMenuClosedNotification, kAXSheetCreatedNotification, kAXResizedNotification,
+        kAXMovedNotification,
+    ]
+}
+
+/// A thread with its own run loop for AXObserver sources, so settle works without the main run loop (tests,
+/// the headless `--attach-brain` mode) and never waits on the UI thread.
+final class AXObserverThread: Thread, @unchecked Sendable {
+    static let shared: AXObserverThread = {
+        let t = AXObserverThread()
+        t.name = "voxos.ax-observer"
+        t.qualityOfService = .userInteractive
+        t.start()
+        t.ready.wait()
+        return t
+    }()
+
+    private let ready = DispatchSemaphore(value: 0)
+    private(set) var runLoop: CFRunLoop!
+
+    override func main() {
+        runLoop = CFRunLoopGetCurrent()
+        // A source keeps the run loop alive while no observer is attached.
+        var context = CFRunLoopSourceContext()
+        let keepAlive = CFRunLoopSourceCreate(nil, 0, &context)
+        CFRunLoopAddSource(runLoop, keepAlive, .defaultMode)
+        ready.signal()
+        CFRunLoopRun()
+    }
+
+    /// Runs `block` on the observer thread and waits for it.
+    func sync<T>(_ block: @escaping () -> T) -> T {
+        let done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var result: T?
+        CFRunLoopPerformBlock(runLoop, CFRunLoopMode.defaultMode.rawValue) {
+            result = block()
+            done.signal()
+        }
+        CFRunLoopWakeUp(runLoop)
+        done.wait()
+        return result!
+    }
+}
+
+/// Waits until an app's UI settles, fed by AXObserver notifications.
+public final class AXSettleObserver: @unchecked Sendable {
+    private final class Box: @unchecked Sendable {
+        let lock = NSLock()
+        var tracker: SettleTracker
+        init(_ tracker: SettleTracker) { self.tracker = tracker }
+        func note() {
+            lock.lock()
+            tracker.note(at: .now)
+            lock.unlock()
+        }
+        func snapshot() -> SettleTracker {
+            lock.lock()
+            defer { lock.unlock() }
+            return tracker
+        }
+    }
+
+    public init() {}
+
+    /// Returns when `pid`'s UI has been quiet for `quiet`, or after `maxWait`.
+    /// If no observer can be attached (app gone, AX not trusted) it waits the quiet period and reports it.
+    public func waitForSettle(
+        pid: pid_t, quiet: Duration = SettleTracker.defaultQuiet, maxWait: Duration = SettleTracker.defaultMaxWait
+    ) async -> SettleInfo {
+        let start = ContinuousClock.now
+        let box = Box(SettleTracker(start: start, quiet: quiet, maxWait: maxWait))
+        let refcon = Unmanaged.passRetained(box)
+        let thread = AXObserverThread.shared
+        let observer: AXObserver? = thread.sync {
+            var obs: AXObserver?
+            let callback: AXObserverCallback = { _, _, _, refcon in
+                guard let refcon else { return }
+                Unmanaged<Box>.fromOpaque(refcon).takeUnretainedValue().note()
+            }
+            guard AXObserverCreate(pid, callback, &obs) == .success, let obs else { return nil }
+            let app = AXUIElementCreateApplication(pid)
+            var attached = 0
+            for name in SettleNotifications.all
+            where AXObserverAddNotification(obs, app, name as CFString, refcon.toOpaque()) == .success {
+                attached += 1
+            }
+            guard attached > 0 else { return nil }
+            CFRunLoopAddSource(thread.runLoop, AXObserverGetRunLoopSource(obs), .defaultMode)
+            return obs
+        }
+
+        var outcome: SettleOutcome
+        while true {
+            let tracker = box.snapshot()
+            if let result = tracker.evaluate(at: .now) {
+                outcome = result
+                break
+            }
+            let wait = max(tracker.nextDeadline() - .now, .milliseconds(5))
+            try? await Task.sleep(for: min(wait, .milliseconds(25)))
+            if Task.isCancelled {
+                outcome = .timeout
+                break
+            }
+        }
+
+        if let observer {
+            thread.sync {
+                CFRunLoopRemoveSource(thread.runLoop, AXObserverGetRunLoopSource(observer), .defaultMode)
+                let app = AXUIElementCreateApplication(pid)
+                for name in SettleNotifications.all { AXObserverRemoveNotification(observer, app, name as CFString) }
+            }
+        }
+        refcon.release()
+        let tracker = box.snapshot()
+        let waited = (ContinuousClock.now - start).milliseconds
+        return SettleInfo(notifications: tracker.notifications, outcome: outcome, waitedMS: waited)
+    }
+}
