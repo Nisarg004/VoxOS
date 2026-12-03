@@ -9,7 +9,7 @@
 | Ping/pong over IPC < 10 ms locally | ✅ PASS | App side (`make selftest`): n=200, p50 0.236 ms, **p95 0.318 ms**, max 0.385 ms. Brain side (`make ping`): p50 0.195 ms, **p95 0.257 ms**, max 0.359 ms. Swift integration test: p95 0.350 ms. 10 warm-up pings are excluded in every measurement. |
 | Schemas round-trip in both languages | ✅ PASS | All 21 IPC fixtures + step / task_state / skill fixtures decode → re-encode to semantically identical JSON in **both** pytest (`test_schemas_roundtrip.py`) and XCTest (`FixtureRoundTripTests`). Both suites also assert every registered message type has a fixture. |
 | Permissions panel shows correct live status | ⚠️ PARTIAL | `VoxOS --print-permissions` returns the live API values: `{"accessibility":"granted","automation":"per_app","input_monitoring":"granted","microphone":"not_determined","screen_recording":"granted"}`. Run from a terminal, macOS attributes these to the parent terminal, not the app. The Console's Permissions section polls every 1 s, but **no one has looked at it on screen yet**. → User check: open Console… from the menu bar item. |
-| CI green | ⏳ PENDING | `.github/workflows/ci.yml` runs on `macos-15`: schemas-check, lint, typecheck, tests and the ping gate. Nothing pushed yet, so it hasn't run. `make check` passes locally (exit 0). |
+| CI green | ✅ PASS | GitHub Actions run 47077014480 (macos-26, Xcode 26.4.1): schemas-check, lint, typecheck, tests, ping gate, eval self-test all green. The first run (macos-15) failed at lint (its Xcode 16 swift-format couldn't read the config) and was fixed by moving to macos-26. |
 
 ## Additional checks (beyond the gate)
 | Check | Result |
@@ -38,4 +38,4 @@ ADR-0001 single SwiftPM package + script-built bundle · ADR-0002 codegen tools 
 6. Unverified model IDs are left blank in config (docs/DEPENDENCIES.md).
 
 ## Verdict
-**Phase 0: PASS on 3 of 5 gate criteria. 2 are pending user action:** a visual check of the permissions panel, and CI running after the first push. No code work is outstanding for Phase 0.
+**Phase 0: PASS on 4 of 5 gate criteria.** The remaining one is a visual check of the permissions panel by the user. No code work is outstanding.

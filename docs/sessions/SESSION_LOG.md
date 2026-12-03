@@ -6,7 +6,7 @@ Read this first in every session (CLAUDE.md → Session workflow). Newest entry 
 - **Last completed:** S2 (Phase 1a, eval harness). Progress: [../phase-reports/PHASE_1.md](../phase-reports/PHASE_1.md)
 - **Next:** S3 = Phase 1b: AX reader (Electron/Chromium unlock, own-window exclusion), compression + pruning to ≤15, fingerprints, state hash, AXObserver settle (150 ms quiet / 2 s max), `perceive.request`/`perceive.result` end to end against bench-native.
 - **Blocking S3:** a stable code-signing identity (`VOXOS_SIGN_IDENTITY`). Otherwise VoxOS.app loses its Accessibility grant on every rebuild. Ask the user first thing.
-- **CI:** moved to `macos-26` (Xcode 26.4.1). Check the latest run (`gh run list -R Nisarg004/VoxOS`).
+- **CI:** green on `macos-26` (Xcode 26.4.1), run 47077014480, including `make eval-selftest`.
 - **Open user questions:** PLAN.md Q1–Q4.
 
 ---
