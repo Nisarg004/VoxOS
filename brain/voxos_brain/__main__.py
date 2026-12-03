@@ -3,6 +3,7 @@
 serve   run the IPC server (normally launched by VoxOS.app; token on stdin line 1, see docs/IPC.md)
 ping    measure ping/pong RTT (--launch starts a brain the way the app does)
 config  print the config path and effective config
+perceive  dev tool: attach the built VoxOS app to an in-process brain and print one perceive.result
 """
 
 from __future__ import annotations
@@ -84,6 +85,30 @@ async def _ping(n: int, launch: bool) -> int:
     return 0 if result["p95_ms"] < 10 else 1
 
 
+async def _perceive(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from voxos_brain.brain.perception import PerceptionFailed, perceive
+    from voxos_brain.ipc.attach import DEFAULT_APP_BINARY, attached_app
+
+    binary = Path(args.app) if args.app else DEFAULT_APP_BINARY
+    async with attached_app(binary) as server:
+        try:
+            result = await perceive(
+                server,
+                scope=args.scope,
+                goal=args.goal,
+                bundle_id=args.bundle_id,
+                settle=args.settle,
+                include_text_bearing=args.text,
+            )
+        except PerceptionFailed as e:
+            print(json.dumps({"error": e.code, "message": str(e)}))
+            return 1
+    print(result.model_dump_json(exclude_none=True, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="voxos-brain")
     p.add_argument("--version", action="version", version=__version__)
@@ -94,6 +119,13 @@ def main(argv: list[str] | None = None) -> None:
     pg.add_argument("-n", type=int, default=200)
     pg.add_argument("--launch", action="store_true", help="launch a brain the way the app does")
     sub.add_parser("config")
+    pc = sub.add_parser("perceive", help="dev: perceive an app through the built VoxOS app")
+    pc.add_argument("--bundle-id", help="app to perceive (default: frontmost app other than VoxOS)")
+    pc.add_argument("--goal")
+    pc.add_argument("--scope", choices=["window", "app"], default="window")
+    pc.add_argument("--settle", action="store_true")
+    pc.add_argument("--text", action="store_true", help="include text-bearing elements")
+    pc.add_argument("--app", help="VoxOS binary (default: build/VoxOS.app/Contents/MacOS/VoxOS)")
     args = p.parse_args(argv)
 
     if args.cmd == "serve":
@@ -105,6 +137,9 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "ping":
         setup_logging("warning")
         sys.exit(asyncio.run(_ping(args.n, args.launch)))
+    elif args.cmd == "perceive":
+        setup_logging("warning")
+        sys.exit(asyncio.run(_perceive(args)))
     elif args.cmd == "config":
         cfg = load_config()
         print(f"# {config_path()}")

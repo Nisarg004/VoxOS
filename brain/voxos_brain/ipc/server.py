@@ -29,6 +29,10 @@ Handler = Callable[[Message, ServerConnection], Awaitable[None]]
 PROTOCOL_VERSION = 1
 
 
+class NoClientError(RuntimeError):
+    """No app is connected, so a brain → app request can't be sent."""
+
+
 def write_ipc_file(path: Path, port: int, token: str) -> None:
     """Atomically write ipc.json with mode 0600 (never readable by other users)."""
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
@@ -61,6 +65,9 @@ class BrainServer:
         self._port: int | None = None
         # Secrets from the Keychain, held in memory only (PRD §8). Never logged.
         self._secrets: dict[str, str] = {}
+        # brain → app requests waiting for the message whose reply_to is their id.
+        self._pending: dict[str, asyncio.Future[Message]] = {}
+        self._client_connected = asyncio.Event()
         self.on("health.ping", self._on_ping)
         self.on("secrets.provide", self._on_secrets)
 
@@ -113,6 +120,39 @@ class BrainServer:
             except ConnectionClosed:
                 pass
 
+    async def wait_for_client(self, timeout: float) -> None:
+        """Wait until the app is connected (TimeoutError otherwise)."""
+        await asyncio.wait_for(self._client_connected.wait(), timeout)
+
+    async def request(
+        self,
+        type_: str,
+        payload: object,
+        *,
+        timeout: float = 5.0,
+        task_id: str | None = None,
+        step_id: str | None = None,
+    ) -> Message:
+        """Send a brain → app message and wait for its reply (the message with reply_to = its id).
+
+        The reply may be an `error` envelope; callers check `reply.type`.
+        Raises NoClientError if no app is connected, TimeoutError if no reply arrives in time.
+        """
+        if not self.connections:
+            raise NoClientError(f"no app connected for {type_}")
+        conn = next(reversed(list(self.connections)))
+        raw = encode(type_, payload, task_id=task_id, step_id=step_id)  # type: ignore[arg-type]
+        msg_id = json.loads(raw)["id"]
+        fut: asyncio.Future[Message] = asyncio.get_running_loop().create_future()
+        self._pending[msg_id] = fut
+        try:
+            await conn.send(raw)
+            return await asyncio.wait_for(fut, timeout)
+        except ConnectionClosed as e:
+            raise NoClientError(f"app disconnected during {type_}") from e
+        finally:
+            self._pending.pop(msg_id, None)
+
     # --- connection handling ---------------------------------------------------
     def _auth(self, connection: ServerConnection, request: Request) -> Response | None:
         header = request.headers.get("Authorization", "")
@@ -125,6 +165,7 @@ class BrainServer:
 
     async def _handle(self, conn: ServerConnection) -> None:
         self.connections.add(conn)
+        self._client_connected.set()
         log.info("ipc client connected", extra={"clients": len(self.connections)})
         try:
             async for raw in conn:
@@ -133,6 +174,11 @@ class BrainServer:
             pass
         finally:
             self.connections.discard(conn)
+            if not self.connections:
+                self._client_connected.clear()
+                for fut in self._pending.values():
+                    if not fut.done():
+                        fut.set_exception(NoClientError("app disconnected"))
             log.info("ipc client disconnected", extra={"clients": len(self.connections)})
 
     async def _dispatch(self, raw: str | bytes, conn: ServerConnection) -> None:
@@ -141,6 +187,10 @@ class BrainServer:
         except CodecError as e:
             log.warning("ipc bad message", extra={"code": e.code, "detail": e.message})
             await conn.send(encode("error", {"code": e.code, "message": e.message}, reply_to=e.ref_id))
+            return
+        waiting = self._pending.get(msg.envelope.reply_to or "")
+        if waiting is not None and not waiting.done():
+            waiting.set_result(msg)
             return
         handler = self._handlers.get(msg.type)
         with tracer().start_as_current_span(f"ipc.recv {msg.type}") as span:
