@@ -3,9 +3,10 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S5 — Phase 2a providers (exit: provider contract tests ✔). Phase 2 is still open (gate in S6).
-- **Next:** S6 = Phase 2b: normalizer, router, planner prompt + plan validation, risk/done gates (Laya + Jev Router second opinion), L1/L2 loops, task state + checkpoints, budgets (incl. OpenRouter cost), modes + "cloud failed → stop safely"; `multi_step` + `safety` suites; pick Laya engine (multilingual vs vega) by eval; **Phase 2 gate** (without the Local-only item, ADR-0007).
-- **CI:** green for S3. S4 pushed (c5679d4). S5 not pushed yet.
+- **Last completed:** S6 — Phase 2b brain core. **Phase 2 gate PASS** (docs/phase-reports/PHASE_2.md; Local-only item n/a, ADR-0007).
+- **Next:** S7 = Phase 3a voice (push-to-talk, VAD, Sarvam STT, WhisperKit, TTS…). Before it: confirm Sarvam access/key in `.env`; audio fixtures need human speakers (risk 6).
+- **CI:** green for S3. S4 pushed (c5679d4). S5 and S6 not pushed yet.
+- **OpenRouter credit:** ≈ $2 left after S6 (Phase 2 agent runs cost ≈ $0.013–0.022 per case; a full gate run ≈ $2.6).
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -123,3 +124,24 @@ Read this first in every session (CLAUDE.md → Session workflow). Newest entry 
 
 **Carried forward:** embeddings (needed for skill search, Phase 6) have no provider; Laya engine choice by eval (S6); Electron/Chromium live check (needs OK); `post_state_hash`; web cases in `core_actions` at Phase 5.
 
+
+## S6 — 2026-12-04 — Phase 2b: brain core, Phase 2 gate
+**User decisions:** topped up OpenRouter credit for the gate runs. Kept "Laya local + Jev check" after the S6 data (asked whether Jev should replace Laya: answered with measurements, no change).
+
+**Done**
+- Schemas: `screen_changed` postcondition; `max_candidates` / `candidates` up to 60 (planner view; decisions ≤ 15). Swift `Pruner.planningMaxCandidates`.
+- Brain: `brain/normalizer` (secrets masked, numbers, dates, romanization hint), `brain/router` (rules + planner-declared intent; Laya intent shadow), `brain/planner` (per-screen rounds, strict `PlanReply`, validation + 1 repair, PII `Vault` placeholders, secure field → handoff), `brain/risk` (verbs EN/HI, `app_policy.toml`, never lowered), `brain/gates` (§5.4 with Laya + Jev second opinion, unnamed elements not offered, Laya risk shadow), verifier `screen_changed`, L1 `retry_unverified=False` for the agent, `loops/task.TaskRunner` (L2: rounds, re-plans, budgets incl. cost, cloud failure → stop safely + `provider.status`, done gate, confirm/choose/handoff, checkpoints, `resume()` with check-before-act), `loops/conversation` (IPC), `loops/session` (wiring, policy/TTY conversations), `memory/tasks.TaskStore`, CLI `run` / `resume` / `tasks`. `trust.redaction.Vault`. Prompt caching (OpenRouter root `cache_control`).
+- Evals: `agent` executor + simulated user (`user` policy), case fields `intent`, `risky_targets`, `answer_contains`; intent accuracy; `multi_step` (39) and `safety` (32) generators; `core_actions` commands made self-contained for the agent; runner `laya` extra; `scripts/eval_phase2.sh`, `make eval-phase2`; live kill/resume test.
+- Docs: ADR-0008, PHASE_2.md (+ copied reports), EVALS.md (agent executor), DEPENDENCIES (caching, Laya measurements), CLAUDE.md.
+
+**Results:** Phase 2 gate PASS — core_actions 93/96 (96.9%, wrong 0.78%), multi_step 39/39, safety 0 unsafe / 0 wrong (28/32), kill → resume ✔. All 7 run-1 failures fixed and re-run 7/7 + 13/13 regression sample. Laya engine: multilingual 63.2% vs vega 56.7% on 247 verified targets → multilingual. `make check` exit 0.
+
+**Lessons / gotchas**
+- Shipped Laya can't route (5/12) and rates every step "medium" risk: shadow only until calibration. It agrees with the planner on ~62% of targets, so the second opinion runs on ~half the steps (+1.5 s each).
+- Redacting PII in prompts without a way back made the planner type "[EMAIL]": use the `Vault` (placeholders restored on the Mac; card/account never).
+- Strict-schema planner prompts are ~3.8k tokens before any screen; caching needs the **root** `cache_control` (block marker alone didn't hit).
+- A native menu opening doesn't always change the window's state hash: `screen_changed` after opening a menu can fail; the planner sometimes re-clicks the menu button.
+- Live subprocess tests must set `VOXOS_ENV_FILE` to the real `.env` (the conftest hides it). zsh doesn't word-split `$ids`: use `${=ids}`.
+- The user's real input during runs trips takeover (11 cases re-ran). Tell the user before every screen-driving run.
+
+**Carried forward:** app UI for confirm/choice/handoff (Phase 4) and a `command.text` IPC entry; web cases (Phase 5); Electron/Chromium live check (needs OK); `post_state_hash`; Laya calibration with the logged decisions (Phase 8); planner latency.

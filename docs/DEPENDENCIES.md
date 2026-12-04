@@ -77,9 +77,11 @@ Rule (PRD §0.4.2, §13): versions and model names are pinned here only after ch
   4/12 (short labels 6/12), often confidently wrong. **Laya risk score:** 57/57 pilot steps "medium". Both are
   shadow-only until calibration (ADR-0008). Vega's first load fell back to reference PyTorch kernels
   (`causal_conv1d`, `flash-linear-attention` not installed) and took minutes.
+- **Laya engine for targets** (247 verified target decisions from the Phase 2 gate run, replayed offline):
+  multilingual 156/247 (63.2%), p50 26 ms; vega 140/247 (56.7%), p50 109 ms → multilingual stays the default.
 
 ## Pending checks by phase
-- **S5 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
+- **S5/S6 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS; WhisperKit package + models; AVSpeech Hindi voices.
 - **S11 (Phase 5):** Playwright CDP, ScreenCaptureKit exclusion filters, Vision OCR Hindi support.
 - **S17 (Phase 9):** Next.js, R3F, drei, Motion, GSAP, Lenis (licenses).

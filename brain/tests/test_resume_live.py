@@ -34,6 +34,7 @@ BENCH_BINARY = REPO / "build" / "VoxBench.app" / "Contents" / "MacOS" / "VoxBenc
 BENCH = "http://127.0.0.1:47811/__bench"
 COMMAND = "Fill the form with name Kiran Rao, email kiran@rao.example and category Firm, then save it"
 TASK = f"t-kill-{int(time.time())}"
+POLICY = ["--non-interactive", "--yes"]  # no prompts; approve the high-risk Save
 
 
 def _bench(path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -85,12 +86,13 @@ def _verified_steps(db: Path) -> tuple[str, int]:
 
 def _brain(args: list[str], home: Path) -> subprocess.Popen[str]:
     assert DEFAULT_APP_BINARY.exists(), "run `make app` first"
-    env = {**os.environ, "VOXOS_HOME": str(home)}
+    # The real `.env` at the repo root (the conftest hides it from every other test).
+    env = {**os.environ, "VOXOS_HOME": str(home), "VOXOS_ENV_FILE": str(REPO / ".env")}
     return subprocess.Popen(
-        [sys.executable, "-m", "voxos_brain", *args, "--bundle-id", "com.voxos.bench", "--non-interactive"],
+        [sys.executable, "-m", "voxos_brain", *args, "--bundle-id", "com.voxos.bench", *POLICY],
         env=env,
         stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+        stderr=(home / f"{args[0]}.stderr").open("w"),
         text=True,
     )
 
@@ -107,7 +109,10 @@ def test_killed_brain_resumes_from_checkpoint(bench: None, tmp_path: Path) -> No
         if verified >= 2:
             break
         time.sleep(0.05)
-    assert first.poll() is None, f"the first brain ended before the kill (status {status!r})"
+    assert first.poll() is None, (
+        f"the first brain ended before the kill (status {status!r}): "
+        + (home / "run.stderr").read_text()[-2000:]
+    )
     assert verified >= 2, f"no checkpoint with 2 verified steps within 120 s ({status!r}, {verified})"
     os.kill(first.pid, signal.SIGKILL)
     first.wait(10)
