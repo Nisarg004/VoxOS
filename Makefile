@@ -19,7 +19,7 @@ help: ## Show targets
 
 bootstrap: ## Install the brain venv (uv) and resolve Swift packages
 	cd brain && uv sync $(BRAIN_EXTRAS)
-	cd $(RUNNER) && uv sync
+	cd $(RUNNER) && uv sync $(BRAIN_EXTRAS)
 	cd $(BENCH_WEB) && npm ci
 	swift package --package-path $(SWIFT_PKG) resolve
 	swift package --package-path $(BENCH_NATIVE) resolve

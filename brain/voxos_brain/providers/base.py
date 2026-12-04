@@ -32,6 +32,7 @@ class Usage:
     output_tokens: int = 0
     cost_usd: float | None = None  # as reported by the provider; None when it does not report one
     latency_ms: float = 0.0
+    cached_input_tokens: int = 0  # prompt tokens read from the provider's cache
 
 
 @dataclass(frozen=True)

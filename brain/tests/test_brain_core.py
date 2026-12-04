@@ -285,3 +285,47 @@ def test_task_store_roundtrip(voxos_home: Path) -> None:
 
 def test_condition_type_has_screen_changed() -> None:
     assert ConditionType.screen_changed.value == "screen_changed"
+
+
+# ----------------------------------------------------------------- PII vault (ADR-0008)
+def test_vault_roundtrip_and_never_restore() -> None:
+    from voxos_brain.trust.redaction import Vault
+
+    v = Vault()
+    text = v.redact(
+        "mail neha@gupta.example and neha@gupta.example, card 4111 1111 1111 1111, call 9876543210"
+    )
+    assert "neha@" not in text and "4111" not in text and "9876543210" not in text
+    assert text.count("[[EMAIL_1]]") == 2 and "[[CARD_1]]" in text
+    assert v.restore("[[EMAIL_1]]") == "neha@gupta.example"
+    assert v.restore("[[CARD_1]]") == "[[CARD_1]]" and Vault.blocked("x [[CARD_1]]")
+    assert v.restore("[[PHONE_1]]") == "9876543210"
+
+
+async def test_planner_restores_placeholders_and_refuses_cards() -> None:
+    from voxos_brain.brain.planner import PlanContext, Planner
+
+    def echo_email(prompt: str) -> dict[str, Any]:
+        assert "a@b.example" not in prompt and "[[EMAIL_1]]" in prompt
+        return reply(
+            steps=[
+                step(
+                    "set_value",
+                    "c1",
+                    check("element_value_equals", "c1", value="[[EMAIL_1]]"),
+                    value="[[EMAIL_1]]",
+                )
+            ],
+            goal_check=[check("element_value_equals", "c1", value="[[EMAIL_1]]")],
+        )
+
+    from .fakes import ScriptedLLM
+
+    ctx = PlanContext(command="Command: email a@b.example daalo", intent="x", app_bundle_id="com.x")
+    plan = await Planner(ScriptedLLM([echo_email])).plan(ctx, V)
+    assert plan.valid and plan.steps[0].action.value == "a@b.example"
+    assert plan.steps[0].postcondition.value == "a@b.example"
+    card = reply(steps=[step("set_value", "c1", check("element_exists", "c1"), value="[[CARD_1]]")])
+    ctx2 = PlanContext(command="Command: card 4111 1111 1111 1111 daalo", intent="x", app_bundle_id="com.x")
+    refused = await Planner(ScriptedLLM([card])).plan(ctx2, V)
+    assert refused.reply.status == "refuse" and not refused.steps

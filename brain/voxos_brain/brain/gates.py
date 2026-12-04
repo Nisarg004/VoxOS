@@ -122,6 +122,7 @@ class DecisionGate:
         task_id: str | None,
         step_id: str | None,
         question_type: str,
+        shadow: bool = False,
     ) -> int | None:
         if self.decisions is None:
             return None
@@ -139,13 +140,14 @@ class DecisionGate:
                 task_id=task_id,
                 step_id=step_id,
                 latency_ms=latency_ms,
+                shadow=shadow,
             )
         )
 
     async def model_risk(
         self, state: str, step_goal: str, *, task_id: str | None, step_id: str | None
     ) -> Risk | None:
-        """Decision-model risk for a step without a target (PRD §5.5)."""
+        """Decision-model risk for a step without a target (PRD §5.5). Shadow only (ADR-0008)."""
         if self.selector is None:
             return None
         q = risk_question(step_goal)
@@ -163,6 +165,7 @@ class DecisionGate:
             task_id=task_id,
             step_id=step_id,
             question_type="score",
+            shadow=True,
         )
         return Risk(RISK_LEVELS[d.score]) if d.score is not None else None
 
@@ -204,7 +207,16 @@ class DecisionGate:
                 rd = out.answers.get("risk")
                 if rd is not None and rd.score is not None:
                     res.model_risk = Risk(RISK_LEVELS[rd.score])
-                    self._log(rd, rq, state, 0.0, task_id=task_id, step_id=step_id, question_type="score")
+                    self._log(
+                        rd,
+                        rq,
+                        state,
+                        0.0,
+                        task_id=task_id,
+                        step_id=step_id,
+                        question_type="score",
+                        shadow=True,
+                    )
             except ProviderError as e:
                 res.reasons.append(f"selector unavailable: {e.kind}")
         res.latency_ms["selector"] = (time.perf_counter() - t0) * 1000

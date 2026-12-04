@@ -95,6 +95,8 @@ class TaskResult:
     failure_replans: int = 0
     cost_usd: float = 0.0
     cost_reported: bool = False
+    tokens_in: int = 0
+    tokens_out: int = 0
     latency_ms: dict[str, list[float]] = field(default_factory=dict)
     resumed: bool = False
 
@@ -441,6 +443,8 @@ class TaskRunner:
                 break
             res.lat("plan", (time.perf_counter() - t0) * 1000)
             res.planner_calls += len(plan.calls)
+            res.tokens_in += plan.usage.input_tokens
+            res.tokens_out += plan.usage.output_tokens
             data["planner_calls"] = res.planner_calls
             if plan.usage.cost_usd is not None:
                 res.cost_usd += plan.usage.cost_usd
@@ -613,29 +617,9 @@ class TaskRunner:
                 step_id=step.id,
             )
             self._account_cloud(res, gate)
-            final = self.risk.assess(
-                goal=step.goal,
-                planner_risk=step.risk,
-                target_text=candidate_label(cand),
-                target_role=cand.role,
-                bundle_id=perception.app.bundle_id,
-                model_risk=gate.model_risk,
-            )
-            if final.risk != pre.risk and gate.verdict == Verdict.act:
-                gate.verdict = Verdict.act_verified
-                gate.reasons.append(f"decision model raised the risk to {final.risk.value}")
-                if final.risk != Risk.low:
-                    regate = await self.gate.decide(
-                        state=state,
-                        step_goal=step.goal,
-                        planned_id=cid,
-                        perception=perception,
-                        risk=final.risk,
-                        task_id=st.task_id,
-                        step_id=step.id,
-                    )
-                    self._account_cloud(res, regate)
-                    gate = regate
+            # The decision model's risk rating is logged in shadow mode, not used (ADR-0008: the shipped
+            # checkpoint rated 57/57 pilot steps "medium", which carries no information).
+            final = pre
             res.gates.append(
                 {
                     "step": step.goal,
@@ -674,10 +658,8 @@ class TaskRunner:
                     )
             risk = final.risk
         else:
-            model_risk = await self.gate.model_risk(state, step.goal, task_id=st.task_id, step_id=step.id)
-            risk = self.risk.assess(
-                goal=step.goal, planner_risk=step.risk, bundle_id=self.bundle_id, model_risk=model_risk
-            ).risk
+            await self.gate.model_risk(state, step.goal, task_id=st.task_id, step_id=step.id)  # shadow
+            risk = self.risk.assess(goal=step.goal, planner_risk=step.risk, bundle_id=self.bundle_id).risk
         if cand is not None and step.action.type in TEXT_ACTIONS and ScreenView.is_secure(cand):
             return StepResult(step.id, Outcome.handoff, attempts=0, error="secure field")
         step = step.model_copy(update={"risk": risk})

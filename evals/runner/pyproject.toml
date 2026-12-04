@@ -10,6 +10,10 @@ dependencies = [
   "pydantic>=2.14,<3",
 ]
 
+[project.optional-dependencies]
+# The agent executor decides with Laya (local); `make bootstrap` installs it like the brain's own extra.
+laya = ["voxos-brain[laya]"]
+
 [project.scripts]
 voxos-eval = "voxos_evals.cli:main"
 

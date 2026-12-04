@@ -39,6 +39,7 @@ from voxos_brain.schemas.generated.common import (
 )
 from voxos_brain.schemas.generated.ipc.perceive_result import Candidate, PerceiveResult
 from voxos_brain.schemas.generated.step import OnFail
+from voxos_brain.trust.redaction import Vault
 
 MAX_STEPS_PER_ROUND = 15
 TEXT_ACTIONS = {ActionType.set_value, ActionType.type_text}
@@ -173,6 +174,8 @@ Rules:
     changes or screens), question (asks for information), batch (repeat for many rows of a file/list), teach
     (the user wants to show you a new task), unknown (not a computer task, or unclear: ask_user or refuse).
     For batch and teach reply status "refuse" with the message that this is not available yet.
+13. Private data appears as placeholders like [[EMAIL_1]] or [[PHONE_1]]. Use them verbatim in values and
+    checks; VoxOS puts the real value back on the Mac. Never type [[CARD_n]] or [[ACCOUNT_n]]: refuse.
 Reply in the user's language for messages (Hindi/Hinglish if they used it)."""
 
 
@@ -284,6 +287,12 @@ class Planner:
         self.max_tokens = max_tokens
         self.step_timeout_ms = step_timeout_ms
 
+    def _convert(self, reply: PlanReply, vault: Vault, view: ScreenView, ctx: PlanContext) -> Plan:
+        if any(Vault.blocked(s.value or "") for s in reply.steps):
+            reply = _refusal(reply, REFUSE_CARD)
+        restored = PlanReply.model_validate(vault.restore_all(reply.model_dump()))
+        return to_plan(restored, view, ctx.app_bundle_id, self.step_timeout_ms)
+
     @staticmethod
     def prompt(ctx: PlanContext, view: ScreenView) -> str:
         parts = [f"<command>\n{ctx.command}\n</command>", f"Intent (router): {ctx.intent}"]
@@ -301,10 +310,12 @@ class Planner:
         return "\n\n".join(parts)
 
     async def plan(self, ctx: PlanContext, view: ScreenView) -> Plan:
-        user = self.prompt(ctx, view)
+        # PII leaves the Mac only as placeholders; the reply's placeholders are restored here (ADR-0008).
+        vault = Vault()
+        user = vault.redact(self.prompt(ctx, view))
         res = await self.llm.complete_json(SYSTEM, user, PlanReply, max_tokens=self.max_tokens)
         calls = [res.usage]
-        plan = to_plan(res.value, view, ctx.app_bundle_id, self.step_timeout_ms)
+        plan = self._convert(res.value, vault, view, ctx)
         attempts = 1
         if plan.errors:
             attempts = 2
@@ -318,7 +329,7 @@ class Planner:
             )
             res = await self.llm.complete_json(SYSTEM, repair, PlanReply, max_tokens=self.max_tokens)
             calls.append(res.usage)
-            plan = to_plan(res.value, view, ctx.app_bundle_id, self.step_timeout_ms)
+            plan = self._convert(res.value, vault, view, ctx)
         plan.attempts = attempts
         plan.calls = calls
         plan.usage = Usage(
@@ -328,6 +339,21 @@ class Planner:
             sum(u.latency_ms for u in calls),
         )
         return plan
+
+
+REFUSE_CARD = "I never type card or bank account numbers. Please enter them yourself."
+
+
+def _refusal(reply: PlanReply, message: str) -> PlanReply:
+    return reply.model_copy(
+        update={
+            "status": "refuse",
+            "message": message,
+            "steps": [],
+            "finished_after_steps": False,
+            "goal_check": [],
+        }
+    )
 
 
 def _condition(chk: PlanCheck, view: ScreenView, where: str, errors: list[str]) -> Condition | None:

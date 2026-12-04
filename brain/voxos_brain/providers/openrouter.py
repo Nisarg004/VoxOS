@@ -197,8 +197,15 @@ class OpenRouterLLM:
         images: Sequence[Image] = (),
         max_tokens: int | None = None,
     ) -> LLMResult[M]:
+        system_content: str | list[dict[str, Any]] = redact_text(system)
+        if self.model.startswith("anthropic/"):
+            # Prompt caching (docs/DEPENDENCIES.md): the system prompt is the same on every planner call, so
+            # it is cached (read at 0.1x the input price). Explicit breakpoint on the system block.
+            system_content = [
+                {"type": "text", "text": system_content, "cache_control": {"type": "ephemeral"}}
+            ]
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": redact_text(system)},
+            {"role": "system", "content": system_content},
             {"role": "user", "content": self._user_content(redact_text(user), images)},
         ]
         params = await self.supported_parameters()
@@ -217,14 +224,18 @@ class OpenRouterLLM:
         }
         if "temperature" in params:
             body["temperature"] = 0
+        if self.model.startswith("anthropic/"):
+            body["cache_control"] = {"type": "ephemeral"}  # automatic breakpoint (OpenRouter docs)
         t0 = time.perf_counter()
-        in_tok = out_tok = 0
+        in_tok = out_tok = cached_tok = 0
         cost: float | None = None
         used_model = self.model
         for attempt in (1, 2):
             data = await self._post("/chat/completions", {**body, "messages": messages})
             usage = data.get("usage") or {}
             in_tok += int(usage.get("prompt_tokens") or 0)
+            details = usage.get("prompt_tokens_details") or {}
+            cached_tok += int(details.get("cached_tokens") or 0)
             out_tok += int(usage.get("completion_tokens") or 0)
             if isinstance(usage.get("cost"), int | float):
                 cost = (cost or 0.0) + float(usage["cost"])
@@ -252,7 +263,7 @@ class OpenRouterLLM:
                 continue
             return LLMResult(
                 value=value,
-                usage=Usage(in_tok, out_tok, cost, (time.perf_counter() - t0) * 1000),
+                usage=Usage(in_tok, out_tok, cost, (time.perf_counter() - t0) * 1000, cached_tok),
                 model=used_model,
                 attempts=attempt,
             )

@@ -172,6 +172,8 @@ class AgentExecutor:
             "intent": r.intent,
             "rounds": r.rounds,
             "planner_calls": r.planner_calls,
+            "tokens_in": r.tokens_in,
+            "tokens_out": r.tokens_out,
             "failure_replans": r.failure_replans,
             "steps": [
                 {
