@@ -38,7 +38,8 @@ Rule (PRD §0.4.2, §13): versions and model names are pinned here only after ch
 | Jev typed API | `https://api.typesafe.ai/v1/systemone`, model `jev-latest` | Documented at docs.typesafe.ai (state + questions → `choice`, `probabilities`, `confidence`; ≤255 options). **Not used**: needs a TypeSafe key the user does not have. |
 | Laya checkpoint | `convaiinnovations/laya-multilingual` | **Verified**: mmBERT-base 307M + head (322M), Apache-2.0, 100+ languages incl. Hindi, 1,024-token default context (256 for options), ships uncalibrated (over-confident). ~650 MB download from the Hugging Face Hub, cached on first load. `vega` (Qwen3.5-0.8B reader + 14.3M engine, Apache-2.0) is selectable. |
 | Ollama models / embeddings | — | **Not used** (user decision, ADR-0007). Embeddings deferred. |
-| Sarvam STT / TTS | `""` | Verify in S7 (key is in `.env`). |
+| Sarvam STT | `saaras:v4` | **Verified** (docs.sarvam.ai 2026-12-04 + live calls S7). Realtime WS `/speech-to-text-realtime/ws`, REST `/speech-to-text` (≤ 30 s). |
+| Sarvam TTS | `bulbul:v3` (speakers `shubh`, `priya`, `rahul`, … lower-case) | **Verified** live S7. `bulbul:v4-flash` (cheaper, persona speaker names) not adopted yet. |
 | WhisperKit model | `""` | S7 (only if the user wants a local STT fallback). |
 
 ### OpenRouter API facts used (docs checked 2026-12-04)
@@ -80,9 +81,18 @@ Rule (PRD §0.4.2, §13): versions and model names are pinned here only after ch
 - **Laya engine for targets** (247 verified target decisions from the Phase 2 gate run, replayed offline):
   multilingual 156/247 (63.2%), p50 26 ms; vega 140/247 (56.7%), p50 109 ms → multilingual stays the default.
 
+### Sarvam facts used (docs.sarvam.ai, read 2026-12-04; ADR-0009)
+- Auth header `api-subscription-key` (REST) / `API-Subscription-Key` (WebSocket); key never in a query string.
+- Realtime STT `wss://api.sarvam.ai/speech-to-text-realtime/ws?language_code=&model=saaras:v4&stream_type=fast|balanced&mode=transcribe|codemix|translit&endpointing=vad|manual&encoding=linear16&sample_rate=16000`. Client: `{"event":"audio_input","audio":b64}` (~100 ms chunks; `chunk_too_large` at 16,000 bytes), `speech_start`/`speech_end`/`flush` (manual), `end`. Server: `session.begin`, `transcript.partial`, `transcript.final` (`language`, `language_confidence`), `vad.*`, `error` (`is_fatal`), `session.end`. 60 s inactivity → close 1008; close 1003 = rate/quota/key. Realtime uses `language_code=auto`, REST uses `unknown`.
+- REST STT multipart `file`, `model`, `mode`, `language_code`; response `transcript`, `language_code`, `language_probability`.
+- TTS `POST /text-to-speech` JSON `text` (≤ 2,500), `language_code`, `model`, `speaker`, `pace`, `speech_sample_rate`, `output_audio_codec` → `audios[]` base64.
+- Pricing (₹, excl. GST, PAYG): STT ₹0.49/min; TTS bulbul:v3 ₹3 / 1,000 chars (v4-flash ₹2). ₹100 free credit on signup. Documented 150 req/min; **this key was rate-limited earlier** during batch runs (S7): pace 0.8 s + backoff.
+- SDK `sarvamai` 0.1.50 (PyPI, 2026-11-27) not used: its README shows retired names.
+- **Measured (S7):** TTS ≈ 0.9 s for a short sentence; REST STT p50 ≈ 230 ms; realtime final 130–490 ms after key-up for control words, 161 ms for a 1.45 s command through the real app; pinned hi-IN partials can precede the end of speech; auto mode garbles short-word partials and sometimes detects Gujarati.
+
 ## Pending checks by phase
 - **S5/S6 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
-- **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS; WhisperKit package + models; AVSpeech Hindi voices.
+- **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS done (above). WhisperKit dropped (user, ADR-0009). AVSpeech Hindi voice availability on the user's Mac: check in S8.
 - **S11 (Phase 5):** Playwright CDP, ScreenCaptureKit exclusion filters, Vision OCR Hindi support.
 - **S17 (Phase 9):** Next.js, R3F, drei, Motion, GSAP, Lenis (licenses).
 

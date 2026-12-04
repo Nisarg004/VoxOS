@@ -19,7 +19,8 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 | S4 | Phase 1c: T0 + T2 actions, safe paste, secure-field guard, preview-before-act, kill switch, takeover detection, rate limit; verifier with all deterministic postconditions; `core_actions` (≥60) with scripted plans | **Phase 1 gate** |
 | S5 | Phase 2a: provider protocols; OpenRouter planner/VLM (Sonnet 5.5), Laya selector, Jev Router second opinion (ADR-0007: no Ollama, no Local-only, embeddings deferred, keys in `.env`) | provider contract tests ✔ |
 | S6 | Phase 2b: normalizer, router, planner validation, risk/done gates, L1/L2 loops, task state + checkpoints, budgets, modes + degradation; `multi_step` + `safety` suites | **Phase 2 gate** |
-| S7–S8 | Phase 3: push-to-talk, VAD, Sarvam STT, WhisperKit, TTS, earcons, control phrases, barge-in, read-back; audio fixtures + WER | **Phase 3 gate** |
+| S7 | Phase 3a: Sarvam STT (realtime + REST) + Bulbul TTS, L0 voice loop, control phrases, VoxEar (push-to-talk, mic, VAD, playback, earcons, barge-in, AVSpeech fallback), voice in `serve`, synthetic fixtures + WER (ADR-0009: Sarvam only, no WhisperKit) | voice end to end through the real app; WER table (synthetic) |
+| S8 | Phase 3b: voice yes/no confirmations + read-back, hands-free control phrases during runs (+ "ruko" latency test), `hinglish_commands` (≥ 40, audio + text) with an audio executor, human recording tool | **Phase 3 gate** (provisional until human recordings) |
 | S9–S10 | Phase 4: Pulse, target preview, voice bar, Mission Control, trust cards, Console, Onboarding, a11y | **Phase 4 gate** |
 | S11–S12 | Phase 5: Chrome profile + CDP (T3), ScreenCaptureKit + OCR + VLM (T4), escalation policy | **Phase 5 gate** |
 | S13–S14 | Phase 6: recorder, compiler, replay, self-healing, bandits, batch mode | **Phase 6 gate** |

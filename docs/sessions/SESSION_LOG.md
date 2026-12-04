@@ -3,9 +3,9 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S6 — Phase 2b brain core. **Phase 2 gate PASS** (docs/phase-reports/PHASE_2.md; Local-only item n/a, ADR-0007).
-- **Next:** S7 = Phase 3a voice (push-to-talk, VAD, Sarvam STT, WhisperKit, TTS…). Before it: confirm Sarvam access/key in `.env`; audio fixtures need human speakers (risk 6).
-- **CI:** green for S3. S4 pushed (c5679d4). S5 and S6 not pushed yet.
+- **Last completed:** S7 — Phase 3a voice (exit: voice end to end through the real app ✔; WER table on synthetic fixtures ✔). Phase 3 still open (gate in S8).
+- **Next:** S8 = Phase 3b: voice yes/no confirmations + read-back, hands-free control phrases during runs + "ruko" latency test, `hinglish_commands` (≥ 40) with an audio executor, human recording tool; **Phase 3 gate** (provisional until human recordings; no offline item, ADR-0009).
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S7 not pushed yet.
 - **OpenRouter credit:** ≈ $2 left after S6 (Phase 2 agent runs cost ≈ $0.013–0.022 per case; a full gate run ≈ $2.6).
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
@@ -145,3 +145,25 @@ Read this first in every session (CLAUDE.md → Session workflow). Newest entry 
 - The user's real input during runs trips takeover (11 cases re-ran). Tell the user before every screen-driving run.
 
 **Carried forward:** app UI for confirm/choice/handoff (Phase 4) and a `command.text` IPC entry; web cases (Phase 5); Electron/Chromium live check (needs OK); `post_state_hash`; Laya calibration with the logged decisions (Phase 8); planner latency.
+
+## S7 — 2026-12-04 — Phase 3a: voice
+**User decisions (ADR-0009):** Sarvam only for STT (no WhisperKit, so no offline-voice gate item); audio fixtures synthetic now (Sarvam TTS voices), human recordings later; mic permission prompt OK (warn first). Asked when a demo is possible: technical demo after S8, outsider demo after Phase 4 (S9–S10), web flows after Phase 5.
+
+**Done**
+- Schemas: `voice.event` (app→brain), `earcon` (brain→app), `audio.frame.utterance_id`, `speak.{speak_id,audio_b64,audio_format}`; fixtures; `make schemas`.
+- Brain: `providers/sarvam.py` (realtime STT over WebSocket with manual endpointing, REST STT, Bulbul TTS; error mapping), `voice/control.py` (stop/pause/resume/reject/yes/no, both scripts, known mishearings), `voice/loop.py` (L0), `voice/speaker.py` (Sarvam TTS → WAV over IPC, AVSpeech fallback, silent when it adds nothing), `voice/service.py` (in `serve`: commands → `TaskRunner`, stop/pause/resume, earcons). `TaskRunner.interrupt()`, frontmost-app binding (stored in the checkpoint). Config `[voice]`; `stt` Sarvam only; `models.sarvam_stt = saaras:v4`, `sarvam_tts = bulbul:v3`; `whisperkit` retired.
+- App: `VoxEar` — `PushToTalk` (Carbon hotkey ⌥Space), `MicCapture` (16 kHz PCM16, 100 ms chunks, `EnergyVAD`), `SpeechOutput` (WAV / AVSpeech / synthesized earcons, barge-in), `VoiceResponder`; wired in `AppRuntime`; guard `StopReason.voice` (push-to-talk during a run pauses it). `VOXOS_PTT_HOTKEY`, `VOXOS_VOICE_INJECT`.
+- Evals: `evals/audio/utterances.yaml` (60 texts), `voxos-eval audio gen|wer` (synthetic fixtures: 3 voices × quiet/office = 360 clips; WER/CER romanized + folded; pacing/backoff).
+- Tests: brain `test_voice.py` (32), live `test_voice_live.py` (opt-in); VoxEar `AudioMathTests` (6).
+- Docs: ADR-0009, DEPENDENCIES (Sarvam facts + measurements), PLAN (S7/S8 rows), CLAUDE.md.
+
+**Results:** live voice end to end (Sarvam TTS → real app injects as push-to-talk → realtime STT → task on bench): transcript "Category ko company kar do." 161 ms after release, task done, Category = Company. WER (REST, synthetic, 360 clips): auto 0.245 (folded 0.209); **hi-IN pinned 0.224 (folded 0.190), CER 0.124**; by language (pinned): en-IN 0.167, Hinglish 0.190 (folded 0.136), hi-IN 0.338 (inflated by loanword-script references). Control words: final 130–490 ms after key-up. `make check` exit 0.
+
+**Lessons / gotchas**
+- Sarvam auto language detection garbles short words and sometimes outputs Gujarati: pin hi-IN + codemix.
+- The key was rate-limited well below the documented 150/min during batch runs.
+- `attached_app(env=...)` + `VOXOS_VOICE_INJECT` tests voice through the real app without a mic; always pin the task app to the bench.
+
+Streaming WER (realtime WebSocket, hi-IN, 360 clips): **0.225 (folded 0.191), CER 0.125**, same accuracy as REST; final p50 330 / p95 522 ms after the last audio chunk. Reports copied to docs/phase-reports/PHASE_3_wer_*.md.
+
+**Carried forward:** hands-free "ruko" during runs; voice confirmations/read-back; `hinglish_commands`; human recordings; AVSpeech Hindi voice check; captions UI (Phase 4).
