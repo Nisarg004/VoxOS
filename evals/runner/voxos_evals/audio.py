@@ -211,6 +211,95 @@ async def generate(voices: tuple[str, ...] = DEFAULT_VOICES, seed: int = 7) -> P
     return manifest
 
 
+# ----------------------------------------------------------------- hinglish_commands fixtures
+COMMANDS = AUDIO / "commands"
+ANSWERS = COMMANDS / "answers"
+# What the simulated user says to a confirmation / choice / handoff in the audio executor (SYNTHETIC).
+ANSWER_TEXTS = {
+    "yes": "हाँ, कर दो",
+    "no": "नहीं",
+    "done": "हो गया",
+    "first": "पहला वाला",
+    "second": "दूसरा वाला",
+    "third": "तीसरा वाला",
+    "none": "कोई नहीं",
+}
+
+
+async def generate_commands(suite: Path, seed: int = 11) -> Path:
+    """Renders every `input.audio` of a suite (voice and condition from the file name: <id>-<voice>-<cond>)
+    and the answer clips. Office clips mix pink noise and another command as babble at 10 dB SNR."""
+    from .models import load_suite
+
+    s = load_suite(suite)
+    COMMANDS.mkdir(parents=True, exist_ok=True)
+    ANSWERS.mkdir(parents=True, exist_ok=True)
+    speech = SarvamSpeech(default_secrets())
+    rng = random.Random(seed)  # noqa: S311 (reproducible noise)
+    items: list[dict[str, Any]] = []
+    try:
+        clean: dict[str, list[int]] = {}
+        wanted = []
+        for c in s.cases:
+            if not c.input.audio or not c.input.text:
+                continue
+            name = Path(c.input.audio).name
+            stem = name.removesuffix(".wav")
+            fid, voice, cond = stem.rsplit("-", 2)
+            wanted.append((c, name, voice, cond))
+            key = f"{fid}-{voice}"
+            if key not in clean:
+                path = COMMANDS / f"{key}-quiet.wav"
+                if not path.exists():
+                    lang = "en-IN" if c.language == "en-IN" else "hi-IN"
+                    wav = await speech.synthesize(c.input.text, language=lang, speaker=voice, sample_rate=16000)
+                    path.write_bytes(wav)
+                    await asyncio.sleep(PACE_S)
+                clean[key], _ = read_pcm(path.read_bytes())
+        keys = list(clean)
+        for c, name, voice, cond in wanted:
+            key = name.removesuffix(".wav").rsplit("-", 1)[0]
+            path = COMMANDS / name
+            if cond == "office" and not path.exists():
+                other = keys[(keys.index(key) + 5) % len(keys)]
+                write_wav(path, office_mix(clean[key], clean[other], rng))
+            items.append(
+                {
+                    "case": c.id,
+                    "file": name,
+                    "text": c.input.text,
+                    "voice": voice,
+                    "condition": cond,
+                    "source": "synthetic:sarvam-tts",
+                    "sha256": hashlib.sha256(path.read_bytes()).hexdigest()[:16],
+                }
+            )
+        for kind, text in ANSWER_TEXTS.items():
+            path = ANSWERS / f"{kind}.wav"
+            if not path.exists():
+                path.write_bytes(await speech.synthesize(text, language="hi-IN", speaker="shubh", sample_rate=16000))
+                await asyncio.sleep(PACE_S)
+            items.append(
+                {"answer": kind, "file": f"answers/{kind}.wav", "text": text, "source": "synthetic:sarvam-tts"}
+            )
+    finally:
+        await speech.aclose()
+    manifest = COMMANDS / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {"generated": datetime.now().isoformat(timespec="seconds"), "suite": s.suite, "items": items},
+            ensure_ascii=False,
+            indent=1,
+        )
+    )
+    return manifest
+
+
+def main_gen_commands(suite: Path) -> int:
+    print(f"wrote {asyncio.run(generate_commands(suite))}")
+    return 0
+
+
 # ----------------------------------------------------------------- WER report
 # The key's real limit was lower than the documented 150 requests/min (rate-limited in S7): pace and back off.
 PACE_S = 0.8
@@ -316,7 +405,8 @@ def write_report(result: dict[str, Any], out_dir: Path) -> Path:
         f"# STT WER report — Sarvam saaras:v4 ({'realtime stream' if result['stream'] else 'REST'}, "
         f"language {result.get('language', 'auto')}, mode codemix)",
         "",
-        f"- **fixtures:** {result['source']} (SYNTHETIC speech: overstates real-world accuracy)",
+        f"- **fixtures:** {result['source']}"
+        + (" (SYNTHETIC speech: overstates real-world accuracy)" if str(result["source"]).startswith("synth") else ""),
         f"- **generated:** {datetime.now().isoformat(timespec='seconds')}",
         "- WER after romanizing both sides; folded WER also merges romanization variants (see audio.py).",
         "",
@@ -343,8 +433,8 @@ def main_gen(voices: str | None) -> int:
     return 0
 
 
-def main_wer(stream: bool, limit: int | None, out: Path, language: str = "auto") -> int:
-    result = asyncio.run(evaluate(stream=stream, limit=limit, language=language))
+def main_wer(stream: bool, limit: int | None, out: Path, language: str = "auto", folder: Path = SYNTH) -> int:
+    result = asyncio.run(evaluate(stream=stream, limit=limit, language=language, folder=folder))
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     path = write_report(result, out / f"{stamp}-wer-{'stream' if stream else 'rest'}-{language}")
     print(json.dumps(result["summary"].get("all"), ensure_ascii=False))

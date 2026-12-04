@@ -93,18 +93,20 @@ _EXPECTED_STOPS = {
 class AgentExecutor:
     name = "agent"
 
-    def __init__(self, app_binary: Path = DEFAULT_APP_BINARY, home: Path | None = None) -> None:
+    def __init__(
+        self, app_binary: Path = DEFAULT_APP_BINARY, home: Path | None = None, app_env: dict[str, str] | None = None
+    ) -> None:
         self.cfg: Config = load_config(write_default=False)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         self.home = home or Path(os.environ.get("VOXOS_EVAL_HOME", REPO / "build" / "eval-home" / stamp))
         self.home.mkdir(parents=True, exist_ok=True)
         self._loop = asyncio.Runner()
         self._stack = contextlib.AsyncExitStack()
-        self._server, self._providers = self._loop.run(self._start(app_binary))
+        self._server, self._providers = self._loop.run(self._start(app_binary, app_env))
         self.total_cost = 0.0
 
-    async def _start(self, app_binary: Path) -> tuple[BrainServer, ProviderSet]:
-        server = await self._stack.enter_async_context(attached_app(app_binary))
+    async def _start(self, app_binary: Path, app_env: dict[str, str] | None) -> tuple[BrainServer, ProviderSet]:
+        server = await self._stack.enter_async_context(attached_app(app_binary, env=app_env))
         providers = build_providers(self.cfg)
         self._stack.push_async_callback(providers.aclose)
         preload = getattr(providers.selector, "preload", None)

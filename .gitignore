@@ -34,4 +34,6 @@ ipc.json
 
 # Synthetic audio fixtures: regenerate with `voxos-eval audio gen` (the manifest is tracked)
 evals/audio/synthetic/*.wav
-evals/audio/human/*.wav
+evals/audio/human/**/*.wav
+evals/audio/commands/*.wav
+evals/audio/commands/answers/*.wav

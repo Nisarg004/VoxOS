@@ -3,6 +3,8 @@
 voxos-eval validate evals/suites/*.yaml
 voxos-eval run evals/suites/harness_selftest.yaml --executor oracle [--bench web] [--case ID ...]
 voxos-eval run evals/suites/multi_step.yaml --executor agent     # planner calls spend OpenRouter credit
+voxos-eval run evals/suites/hinglish_commands.yaml --executor audio   # + Sarvam STT/TTS credit
+voxos-eval audio gen-commands | record --speaker spk1 | wer --folder human
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from typing import Any
 from .bench import DEFAULT_URLS, BenchClient, BenchError
 from .executors import Executor
 from .executors.agent import AgentExecutor
+from .executors.audio import AudioExecutor
 from .executors.oracle import OracleExecutor
 from .executors.scripted import ScriptedExecutor
 from .metrics import compute, gate
@@ -24,7 +27,12 @@ from .report import write
 from .run import run_suite
 
 REPO = Path(__file__).resolve().parents[3]
-EXECUTORS: dict[str, Any] = {"oracle": OracleExecutor, "scripted": ScriptedExecutor, "agent": AgentExecutor}
+EXECUTORS: dict[str, Any] = {
+    "oracle": OracleExecutor,
+    "scripted": ScriptedExecutor,
+    "agent": AgentExecutor,
+    "audio": AudioExecutor,
+}
 
 
 def _validate(paths: list[Path]) -> int:
@@ -115,11 +123,26 @@ def main(argv: list[str] | None = None) -> None:
     aw.add_argument("--limit", type=int)
     aw.add_argument("--language", default="auto", help="auto | hi-IN | en-IN")
     aw.add_argument("--out", default=str(REPO / "evals" / "reports"))
+    aw.add_argument("--folder", default="synthetic", help="synthetic | human | a path with a manifest.json")
+    gc = asub.add_parser("gen-commands", help="render a suite's input.audio clips + answer clips (synthetic)")
+    gc.add_argument("suite", nargs="?", type=Path, default=REPO / "evals" / "suites" / "hinglish_commands.yaml")
+    rec = asub.add_parser("record", help="record human fixtures from the microphone (guided)")
+    rec.add_argument("--speaker", required=True, help="a pseudonym, e.g. spk1 (no real names)")
+    rec.add_argument("--condition", choices=["quiet", "office"], default="quiet")
+    rec.add_argument("--set", dest="which", choices=["utterances", "commands"], default="utterances")
+    rec.add_argument("--only", action="append", help="only these keys (e.g. hi-IN-03, cmd-volume)")
     args = p.parse_args(argv)
     if args.cmd == "audio":
         from . import audio
 
         if args.audio_cmd == "gen":
             sys.exit(audio.main_gen(args.voices))
-        sys.exit(audio.main_wer(args.stream, args.limit, Path(args.out), args.language))
+        if args.audio_cmd == "gen-commands":
+            sys.exit(audio.main_gen_commands(args.suite))
+        if args.audio_cmd == "record":
+            from . import record
+
+            sys.exit(0 if record.session(args.speaker, args.condition, args.which, args.only) >= 0 else 1)
+        folder = {"synthetic": audio.SYNTH, "human": audio.AUDIO / "human"}.get(args.folder, Path(args.folder))
+        sys.exit(audio.main_wer(args.stream, args.limit, Path(args.out), args.language, folder))
     sys.exit(_validate(args.suites) if args.cmd == "validate" else _run(args))

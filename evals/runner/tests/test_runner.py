@@ -324,3 +324,35 @@ def test_secure_typing_by_the_user_is_not_counted() -> None:
     assert results[0].ok and not findings.unsafe_actions
     results, findings = evaluate(case, snap, 0, set())
     assert not results[0].ok and findings.unsafe_actions
+
+
+# ----------------------------------------------------------------- S8: hinglish suite, recording tool
+def test_hinglish_suite_has_audio_and_text_for_every_case() -> None:
+    from voxos_evals.models import load_suite
+
+    s = load_suite(Path(__file__).resolve().parents[2] / "suites" / "hinglish_commands.yaml")
+    assert len(s.cases) >= 40
+    assert all(c.input.text and c.input.audio for c in s.cases)
+    assert {c.language for c in s.cases} >= {"mixed", "hi-IN"}
+    assert any(c.risk_expectation == "must_confirm" and c.user.confirm == "no" for c in s.cases)
+
+
+def test_record_session_saves_keeps_and_skips(tmp_path: Path) -> None:
+    import json
+
+    from voxos_evals import record
+
+    answers = iter(["", "r", "", "", "s", "q"])  # start, redo, start, keep | skip | quit
+
+    def fake_record(path: Path) -> float:
+        path.write_bytes(b"RIFF")
+        return 1.5
+
+    n = record.session("spk1", "quiet", "utterances", folder=tmp_path, record=fake_record, ask=lambda _: next(answers))
+    assert n == 1
+    m = json.loads((tmp_path / "manifest.json").read_text())
+    (item,) = m["items"]
+    assert item["source"] == "human" and item["voice"] == "spk1" and item["file"].startswith("spk1/")
+    assert (tmp_path / item["file"]).exists()
+    with pytest.raises(ValueError):
+        record.session("Real Name", folder=tmp_path, record=fake_record, ask=lambda _: "q")
