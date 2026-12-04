@@ -93,6 +93,18 @@
         "total"
       ],
       "additionalProperties": false
+    },
+    "summary": {
+      "type": "string",
+      "description": "The final message for the Done card (done / failed / cancelled / paused): what was done, or why it stopped."
+    },
+    "outcome": {
+      "type": "string",
+      "description": "Machine-readable end reason (done, failed, cancelled, refused, handoff, budget, cloud_failed, paused, ...), with the final status."
+    },
+    "started_at_ms": {
+      "type": "integer",
+      "description": "Wall-clock start of the task (Unix ms), for the Mission Control timer."
     }
   },
   "required": [

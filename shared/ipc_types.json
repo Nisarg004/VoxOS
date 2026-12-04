@@ -125,6 +125,21 @@
       "schema": "voice_hold.json",
       "title": "VoiceHold",
       "direction": "brain->app"
+    },
+    "command.text": {
+      "schema": "command_text.json",
+      "title": "CommandText",
+      "direction": "app->brain"
+    },
+    "run.control": {
+      "schema": "run_control.json",
+      "title": "RunControl",
+      "direction": "app->brain"
+    },
+    "request.closed": {
+      "schema": "request_closed.json",
+      "title": "RequestClosed",
+      "direction": "brain->app"
     }
   }
 }

@@ -20,7 +20,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from websockets.asyncio.server import ServerConnection
+
 from voxos_brain.config import Config, support_dir
+from voxos_brain.ipc.codec import Message
 from voxos_brain.ipc.server import BrainServer
 from voxos_brain.loops.conversation import IPCConversation
 from voxos_brain.loops.session import TaskSession, task_session
@@ -30,10 +33,12 @@ from voxos_brain.providers.sarvam import SarvamSpeech
 from voxos_brain.providers.secrets import default_secrets
 from voxos_brain.schemas.generated.common import Language
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceOption, ChoiceRequest
+from voxos_brain.schemas.generated.ipc.command_text import CommandText
 from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest
 from voxos_brain.schemas.generated.ipc.earcon import EarconKind
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
-from voxos_brain.schemas.generated.ipc.task_update import TaskStatus
+from voxos_brain.schemas.generated.ipc.run_control import RunControl, RunControlAction
+from voxos_brain.schemas.generated.ipc.task_update import TaskStatus, TaskUpdate
 from voxos_brain.schemas.generated.ipc.user_response import ResponseVia, UserResponse, UserResponseKind
 from voxos_brain.voice.answers import choice_answer, confirm_answer, handoff_answer
 from voxos_brain.voice.control import ControlKind, ControlMatch
@@ -233,6 +238,8 @@ class VoiceService:
         )
         self.conversation.on_question = self._question
         self.ignored: list[str] = []  # hands-free words that were neither a control phrase nor an answer
+        server.on("command.text", self._on_text)
+        server.on("run.control", self._on_run_control)
 
     @property
     def running(self) -> bool:
@@ -285,23 +292,79 @@ class VoiceService:
         if self.conversation.pending is not None:
             await self.conversation.answer(text)
             return
+        await self._start(text, spoken=True)
+
+    async def _start(self, text: str, *, spoken: bool, bundle_id: str | None = None) -> bool:
         if self.running:
             await self.speaker.say("I'm still working on the last task. Say stop first.", force=True)
-            return
+            return False
         self.paused_task = None
         session = await self._runner()
-        if self.pinned_bundle_id:
-            session.runner._set_app(self.pinned_bundle_id)
+        app = self.pinned_bundle_id or bundle_id
+        if app:
+            session.runner._set_app(app)
         else:
             session.runner._set_app_none()  # each command acts on the app in front at that moment
         self._stop_requested = False
-        self.task = asyncio.create_task(self._run(session, text))
+        self.task = asyncio.create_task(self._run(session, text, spoken=spoken))
+        return True
 
-    async def _run(self, session: TaskSession, text: str) -> TaskResult:
+    # ------------------------------------------------------------------ typed commands + buttons (ADR-0012)
+    async def _on_text(self, msg: Message, conn: ServerConnection) -> None:
+        assert isinstance(msg.payload, CommandText)
+        text = msg.payload.text.strip()
+        if not text:
+            return
+        if self.conversation.pending is not None:
+            # Questions are answered on their card (or by voice); typed text never counts as a yes.
+            await self.speaker.say("Please answer the open question first.", force=True)
+            return
+        await self._start(text, spoken=False, bundle_id=msg.payload.bundle_id)
+
+    async def _on_run_control(self, msg: Message, conn: ServerConnection) -> None:
+        assert isinstance(msg.payload, RunControl)
+        action = msg.payload.action
+        session = self._session
+        log.info("run control", extra={"action": action.value, "running": self.running})
+        if action in (RunControlAction.pause, RunControlAction.stop):
+            if self.running and session is not None:
+                # The app tripped its guard already (the current action is cancelled); stop the step here.
+                self._stop_requested = action == RunControlAction.stop
+                session.runner.interrupt("stop_button")
+            elif action == RunControlAction.stop and self.paused_task:
+                await self._cancel_stored(self.paused_task)
+                self.paused_task = None
+                await self.speaker.earcon(EarconKind.stopped)
+                await self._publish_cancelled(session)
+            return
+        if self.paused_task and session is not None and not self.running:
+            task_id, self.paused_task = self.paused_task, None
+            self.task = asyncio.create_task(self._resume(session, task_id))
+
+    async def _publish_cancelled(self, session: TaskSession | None) -> None:
+        """A paused task cancelled from the UI: tell Mission Control it is over."""
+        if session is None or self.task_id is None:
+            return
+        loaded = session.store.load(self.task_id)
+        if loaded is None:
+            return
+        st = loaded[0]
+        upd = TaskUpdate(
+            title=st.goal[:80],
+            status=TaskStatus.cancelled,
+            trace_id=st.task_id,
+            steps=[],
+            summary="Stopped. Nothing more was changed.",
+            outcome="cancelled",
+        )
+        with contextlib.suppress(Exception):
+            await self.server.broadcast("task.update", upd, task_id=st.task_id)
+
+    async def _run(self, session: TaskSession, text: str, *, spoken: bool = True) -> TaskResult:
         await asyncio.sleep(0)  # self.task is set: listening sees a running task
         await self._listen_for_run()
         try:
-            res = await session.runner.run(text, spoken=True)
+            res = await session.runner.run(text, spoken=spoken)
         finally:
             await self.loop.listen("off")
         return await self._finished(res)

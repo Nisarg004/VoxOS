@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/run_control.json",
+  "title": "RunControl",
+  "description": "App -> brain: the Pause / Resume / Stop buttons (Mission Control, menu bar 'Pause all'). The app trips its guard itself before sending pause or stop, so the current action stops at once; this message tells the brain what to do with the task: pause keeps the checkpoint, stop cancels the task, resume continues a paused task from its checkpoint (ADR-0012).",
+  "type": "object",
+  "properties": {
+    "action": {
+      "title": "RunControlAction",
+      "type": "string",
+      "enum": ["pause", "resume", "stop"]
+    },
+    "task_id": {
+      "type": "string"
+    }
+  },
+  "required": ["action"],
+  "additionalProperties": false
+}

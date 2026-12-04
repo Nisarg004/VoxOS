@@ -70,6 +70,8 @@ class StepResult:
     attempt_errors: list[str] = field(default_factory=list)
     # The state hash the last attempt acted on (baseline for screen_changed).
     baseline_hash: str | None = None
+    # The decision gate's confidence in the target (Mission Control), when a gate ran.
+    confidence: float | None = None
 
 
 @dataclass

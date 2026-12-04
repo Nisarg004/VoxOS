@@ -8,6 +8,7 @@ never yes (confirm_request.json). Evals use a simulated user (evals/runner) and 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from typing import Protocol
 
@@ -18,6 +19,7 @@ from voxos_brain.ipc.server import BrainServer
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceRequest
 from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
+from voxos_brain.schemas.generated.ipc.request_closed import RequestClosed, RequestOutcome
 from voxos_brain.schemas.generated.ipc.speak import Speak
 from voxos_brain.schemas.generated.ipc.user_response import UserResponse, UserResponseKind
 
@@ -63,14 +65,23 @@ class IPCConversation:
     ) -> UserResponse | None:
         fut: asyncio.Future[UserResponse] = asyncio.get_running_loop().create_future()
         self._waiting[request_id] = fut
+        closed = RequestClosed(request_id=request_id, outcome=RequestOutcome.cancelled)
         try:
             await self.server.broadcast(type_, payload, task_id=task_id)
-            return await asyncio.wait_for(fut, timeout)
+            r = await asyncio.wait_for(fut, timeout)
+            closed = RequestClosed(
+                request_id=request_id, outcome=RequestOutcome.answered, kind=r.kind, via=r.via
+            )
+            return r
         except TimeoutError:
             log.info("no answer; treated as cancel", extra={"type": type_})
+            closed = RequestClosed(request_id=request_id, outcome=RequestOutcome.timeout)
             return None
         finally:
             self._waiting.pop(request_id, None)
+            # The app's card closes on this, whoever answered (a spoken answer, a click, nobody).
+            with contextlib.suppress(Exception):
+                await self.server.broadcast("request.closed", closed, task_id=task_id)
 
     async def confirm(self, req: ConfirmRequest, *, task_id: str) -> bool:
         timeout = (req.timeout_ms or self.timeout_s * 1000) / 1000

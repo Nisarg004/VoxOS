@@ -60,3 +60,21 @@ class TaskUpdate(BaseModel):
     steps: list[TaskStepView]
     current_step_id: str | None = None
     batch: Annotated[BatchProgress | None, Field(title="BatchProgress")] = None
+    summary: Annotated[
+        str | None,
+        Field(
+            description="The final message for the Done card (done / failed / cancelled / paused): what was done, or why it stopped."
+        ),
+    ] = None
+    outcome: Annotated[
+        str | None,
+        Field(
+            description="Machine-readable end reason (done, failed, cancelled, refused, handoff, budget, cloud_failed, paused, ...), with the final status."
+        ),
+    ] = None
+    started_at_ms: Annotated[
+        int | None,
+        Field(
+            description="Wall-clock start of the task (Unix ms), for the Mission Control timer."
+        ),
+    ] = None

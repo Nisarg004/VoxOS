@@ -51,6 +51,7 @@ from voxos_brain.schemas.generated.common import (
     ConditionType,
     ElementQuery,
     Risk,
+    Tier,
 )
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceOption, ChoiceRequest
 from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmKind, ConfirmRequest, ReadbackField
@@ -176,6 +177,8 @@ class TaskRunner:
         server.on("user.interrupt", self._on_interrupt)
         self._t0 = time.monotonic()
         self._elapsed_before = 0.0
+        self._running_step: str | None = None
+        self._started_ms: int | None = None
 
     def interrupt(self, reason: str) -> None:
         """Stop the running step at once (voice "ruko", push-to-talk during a run). The task pauses with a
@@ -300,6 +303,8 @@ class TaskRunner:
 
     # ------------------------------------------------------------------ the loop
     def _reset_run(self) -> None:
+        self._started_ms = _now_ms()
+        self._running_step = None
         self.interrupted.clear()
         self.interrupt_reason = None
         self._t0 = time.monotonic()
@@ -355,7 +360,7 @@ class TaskRunner:
             await self._save(st, TaskStatus.failed, "internal error")
             raise
         await self._save(st, res.status, res.message)
-        await self._publish(st, res.status, res)
+        await self._publish(st, res.status, res, final=True)
         try:
             await self.conversation.tell(res.message, task_id=st.task_id)
         except NoClientError:
@@ -391,6 +396,7 @@ class TaskRunner:
         data = self._cp(st)
         data["round"] = int(data.get("round", 0)) + 1
         res.rounds = data["round"]
+        await self._publish(st, TaskStatus.planning, res)
         view = await self._view(st)
         plan = await self._plan(st, res, view)
         reply = plan.reply
@@ -609,7 +615,11 @@ class TaskRunner:
             i = st.current_step
             step = st.plan[i]
             self._last_entry = None
-            r = await self._run_step(st, res, step, i)
+            self._running_step = step.id
+            try:
+                r = await self._run_step(st, res, step, i)
+            finally:
+                self._running_step = None
             res.steps.append(r)
             if r.outcome == Outcome.verified and self._last_entry is not None:
                 entered = [e for e in data.get("entered", []) if e.get("label") != self._last_entry["label"]]
@@ -736,7 +746,10 @@ class TaskRunner:
         step = step.model_copy(update={"risk": risk})
         if risk == Risk.high and not await self._confirm(st, res, step, cand):
             return StepResult(step.id, Outcome.cancelled, attempts=0, error="Okay, I didn't do it.")
+        await self._publish(st, TaskStatus.running, res)
         r = await self.loop.run_step(step, i, len(st.plan), st.task_id)
+        if gate is not None:
+            r.confidence = gate.p
         if r.outcome == Outcome.verified and step.action.value and step.action.type in ENTRY_ACTIONS:
             # Kept (checkpoint, by _run_steps) for the read-back of a later high-risk step (§6.4).
             self._last_entry = {
@@ -927,24 +940,62 @@ class TaskRunner:
         if self.store is not None:
             await asyncio.to_thread(self.store.save, st, status.value, message)
 
-    async def _publish(self, st: TaskState, status: TaskStatus, res: TaskResult) -> None:
+    async def _publish(
+        self, st: TaskState, status: TaskStatus, res: TaskResult, *, final: bool = False
+    ) -> None:
+        """`task.update` for Mission Control (PRD §11.2): verified/failed steps so far, the running step, the
+        rest of the plan. Never running/planning after an interrupt: the app clears its guard's pause on
+        those statuses, so a late one would undo the user's stop (ADR-0012)."""
+        if not final and status in (TaskStatus.running, TaskStatus.planning) and self.interrupted.is_set():
+            return
         views: list[TaskStepView] = []
+        done = self._cp(st).get("done", [])
         for n, r in enumerate(res.steps):
             views.append(
                 TaskStepView(
                     id=f"{r.step_id}.{n}",
-                    goal=next((d.split(" (")[0] for d in self._cp(st).get("done", [])[n : n + 1]), r.step_id),
+                    goal=next((d.split(" (")[0] for d in done[n : n + 1]), r.step_id),
                     status=StepStatus.verified if r.outcome == Outcome.verified else StepStatus.failed,
                     note=r.error,
+                    tier=tier_of(r.method),
+                    confidence=round(r.confidence, 3) if r.confidence is not None else None,
+                    latency_ms=_step_ms(r),
                 )
             )
+        waiting = status == TaskStatus.waiting_user
         for s in st.plan[st.current_step :]:
-            views.append(TaskStepView(id=s.id, goal=s.goal, status=StepStatus.pending))
-        upd = TaskUpdate(title=st.goal[:80], status=status, trace_id=st.task_id, steps=views)
+            st_ = StepStatus.pending
+            if s.id == self._running_step:
+                st_ = StepStatus.waiting_user if waiting else StepStatus.running
+            views.append(TaskStepView(id=s.id, goal=s.goal, status=st_))
+        upd = TaskUpdate(
+            title=st.goal[:80],
+            status=status,
+            trace_id=st.task_id,
+            steps=views,
+            current_step_id=self._running_step,
+            started_at_ms=self._started_ms,
+            summary=(res.message or None) if final else None,
+            outcome=res.outcome if final else None,
+        )
         try:
             await self.server.broadcast("task.update", upd, task_id=st.task_id)
         except Exception:
             log.debug("task.update broadcast failed")
+
+
+def _step_ms(r: StepResult) -> float | None:
+    if not r.latency_ms:
+        return None
+    return round(r.latency_ms.get("step", sum(r.latency_ms.values())), 1)
+
+
+def tier_of(method: str | None) -> Tier | None:
+    """Execution tier of an app-side method (PRD §4.3): workspace opens are T0, everything else today is
+    Accessibility (T2). T1/T3/T4 arrive with skills, the browser tier and vision."""
+    if not method:
+        return None
+    return Tier.T0 if method.startswith("workspace") else Tier.T2
 
 
 def _unsupported(intent: Intent) -> str:

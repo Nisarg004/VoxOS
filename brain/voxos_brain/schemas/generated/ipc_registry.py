@@ -8,6 +8,7 @@ from .ipc.act_preview import ActPreview
 from .ipc.act_result import ActResult
 from .ipc.audio_frame import AudioFrame
 from .ipc.choice_request import ChoiceRequest
+from .ipc.command_text import CommandText
 from .ipc.confirm_request import ConfirmRequest
 from .ipc.earcon import Earcon
 from .ipc.error import ErrorMessage
@@ -17,6 +18,8 @@ from .ipc.health_pong import HealthPong
 from .ipc.perceive_request import PerceiveRequest
 from .ipc.perceive_result import PerceiveResult
 from .ipc.provider_status import ProviderStatus
+from .ipc.request_closed import RequestClosed
+from .ipc.run_control import RunControl
 from .ipc.secrets_provide import SecretsProvide
 from .ipc.speak import Speak
 from .ipc.stt_local import SttLocal
@@ -34,6 +37,7 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "act.result": ActResult,
     "audio.frame": AudioFrame,
     "choice.request": ChoiceRequest,
+    "command.text": CommandText,
     "confirm.request": ConfirmRequest,
     "earcon": Earcon,
     "error": ErrorMessage,
@@ -43,6 +47,8 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "perceive.request": PerceiveRequest,
     "perceive.result": PerceiveResult,
     "provider.status": ProviderStatus,
+    "request.closed": RequestClosed,
+    "run.control": RunControl,
     "secrets.provide": SecretsProvide,
     "speak": Speak,
     "stt.local.final": SttLocal,
@@ -62,6 +68,7 @@ DIRECTIONS: dict[str, str] = {
     "act.result": "app->brain",
     "audio.frame": "app->brain",
     "choice.request": "brain->app",
+    "command.text": "app->brain",
     "confirm.request": "brain->app",
     "earcon": "brain->app",
     "error": "both",
@@ -71,6 +78,8 @@ DIRECTIONS: dict[str, str] = {
     "perceive.request": "brain->app",
     "perceive.result": "app->brain",
     "provider.status": "both",
+    "request.closed": "brain->app",
+    "run.control": "app->brain",
     "secrets.provide": "app->brain",
     "speak": "brain->app",
     "stt.local.final": "app->brain",

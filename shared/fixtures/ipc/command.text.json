@@ -1,0 +1,9 @@
+{
+  "id": "00000000-0000-4000-8000-000000000026",
+  "type": "command.text",
+  "ts": 1764745200026,
+  "payload": {
+    "text": "Category ko Company kar do",
+    "bundle_id": "com.voxos.bench"
+  }
+}

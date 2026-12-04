@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/command_text.json",
+  "title": "CommandText",
+  "description": "App -> brain: a typed command (Console, menu bar 'Type a command…', onboarding first command). Handled like a final spoken transcript, except it is not marked spoken (ADR-0012). bundle_id pins the task to an app; absent: the frontmost app when the task starts.",
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "bundle_id": {
+      "type": "string"
+    }
+  },
+  "required": ["text"],
+  "additionalProperties": false
+}
