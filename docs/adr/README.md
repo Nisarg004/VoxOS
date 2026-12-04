@@ -11,3 +11,4 @@ Every deviation from docs/PRD.md is recorded here (CLAUDE.md rule). Format: cont
 | [0005](0005-perception-v1.md) | Perception v1: lexical + spatial scoring until embeddings, rank order, schema additions, `--attach-brain` | Accepted (S3) |
 | [0006](0006-hands-and-guard-v1.md) | Hands and guard v1: locate + path-derived ids, app-enforced guards, no implicit frontmost app, text/press ladders, live-input eval harness | Accepted (S4) |
 | [0007](0007-cloud-providers-openrouter.md) | Cloud providers via OpenRouter (Sonnet 5.5, Jev Router), Laya local, no Ollama / Local-only, keys in `.env` | Accepted (S5) |
+| [0008](0008-brain-core-v1.md) | Brain core v1: per-screen planning, `screen_changed`, rule + planner routing, Laya intent/risk in shadow mode, second opinion for §5.4, reversible PII placeholders | Accepted (S6) |

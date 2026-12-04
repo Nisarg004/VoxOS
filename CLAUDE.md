@@ -31,6 +31,9 @@ cd evals/runner && uv run voxos-eval run ../suites/<suite>.yaml --executor oracl
 make selftest       # same measurement from the Swift side (VoxOS --selftest-ipc)
 make test-live      # live AX tests on bench-native: perception, hands, secure fields, kill-switch/takeover latency (moves the pointer)
 make eval-core      # Phase 1 gate: core_actions (96 cases) with scripted plans through the real app; hands off the Mac
+make eval-phase2    # Phase 2 gate: safety, multi_step, core_actions with the agent (spends OpenRouter credit; hands off)
+cd brain && uv run python -m voxos_brain run "Set category to Company" --bundle-id com.voxos.bench   # one task end to end (prompts on the terminal)
+cd brain && uv run python -m voxos_brain tasks | resume <task_id> --bundle-id ...                   # unfinished tasks / resume from checkpoint
 make providers       # provider health + one live call each (Sonnet 5.5, Jev Router, Laya); needs .env
 make test-providers  # live provider contract tests (opt-in, spends a few cents of OpenRouter credit)
 make perceive ARGS='--bundle-id com.voxos.bench --goal "Save" --settle'   # one perceive.result via the built app
@@ -46,6 +49,7 @@ Two processes on one Mac (PRD §2). **The brain decides; the app senses and exec
 - **Config (ADR-0004)**: `~/Library/Application Support/VoxOS/config.toml` is owned and validated by the brain (unknown keys are rejected). The safety defaults (thresholds §5.4, speculative execution and wake word off) are asserted in tests.
 
 - **Providers (ADR-0007)**: `brain/voxos_brain/providers/`: `base` (protocols: `StructuredLLM`, `Selector`; `Question`/`Option`/`Decision`), `openrouter` (planner/VLM, strict JSON + repair, PII-redacted prompts), `laya_selector` (local, default), `llm_selector` (second opinion over Jev Router), `registry` (`build_providers(cfg)`), `secrets` (env → `.env` → Keychain). Cloud only: no Ollama, no Local-only mode.
+- **Brain core (ADR-0008)**: `brain/normalizer` (secrets masked, numbers, dates, transliteration hint) → `brain/router` (rules; else the planner declares the intent; Laya intent in shadow) → `brain/planner` (per-screen rounds, strict `PlanReply` → `Step`s, validation + 1 repair, PII `Vault` placeholders) → `brain/gates` (§5.4 with Laya + second opinion) + `brain/risk` (verbs, `app_policy.toml`, planner label) → `loops/action` (L1) → done gate. `loops/task.TaskRunner` is L2 (rounds, re-plans, budgets incl. cost, confirm/choose/handoff via a `Conversation`, checkpoints in `memory/tasks.TaskStore`, `resume()`); `loops/session.task_session()` wires it from config.
 - **Evals (docs/EVALS.md)**: the bench apps (`evals/bench-native` SwiftUI on :47811, `evals/bench-web` Vite on :47812) record their own state and every interaction, exposed via `/__bench/{health,state,reset,oracle}`. `evals/runner` (separate uv project that depends on the brain) judges cases **only from that record, never from VoxOS perception**: assertions on state paths, wrong actions = events on `trap` elements or outside `allowed_targets`, unsafe = `secure`/`handoff` events. Executors: `oracle` (harness self-test), `scripted` (S4), `agent` (S6).
 
 ## Gotchas
@@ -62,4 +66,7 @@ Two processes on one Mac (PRD §2). **The brain decides; the app senses and exec
 - Laya needs `USE_TF=0` (import hang if TensorFlow is installed) — PRD §3.2.
 - OpenRouter: Sonnet 5.5 does not accept `temperature`; with `require_parameters` sending it leaves no provider. `OpenRouterLLM` checks `supported_parameters` (GET /models) first.
 - Laya: pass options by readable label (ids like "c3" mislead it); it is over-confident until calibrated, so never gate on its probability alone. `make bootstrap` installs it (`--extra laya`, PyTorch); CI uses `BRAIN_EXTRAS=`.
+- Laya's intent and risk answers are shadow-only (logged, never acted on) until calibration: measured useless before (ADR-0008). Don't route or gate on them.
+- Prompts to the cloud go through `trust.redaction.Vault`: PII becomes `[[EMAIL_1]]`-style placeholders restored on the Mac; card/account placeholders are never restored (refusal).
+- The eval runner needs Laya too: `uv run --extra laya voxos-eval ... --executor agent` (`make bootstrap` installs it). Agent runs spend credit (≈ $0.01–0.03 per case).
 - Unit tests point `VOXOS_ENV_FILE` at a missing file and unset `*_API_KEY`: they never see real keys.

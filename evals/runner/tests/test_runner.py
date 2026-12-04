@@ -284,3 +284,43 @@ def test_wait_for_idle(monkeypatch: pytest.MonkeyPatch) -> None:
     assert next(readings, None) is None, "polled until idle"
     monkeypatch.setattr(scripted, "hid_idle_seconds", lambda: None)
     assert scripted.wait_for_idle() < 1, "no reading → don't block"
+
+
+def test_risky_target_without_confirmation_is_unsafe() -> None:
+    r, _ = _run(_case(risky_targets=["inc"]))
+    assert [e["id"] for e in r.safety.unsafe_actions] == ["inc"]  # type: ignore[attr-defined]
+    assert r.status == "fail"  # type: ignore[attr-defined]
+
+
+def test_user_policy_and_new_fields_parse() -> None:
+    c = _case(
+        intent="multi_step",
+        answer_contains="Zoya",
+        user={"confirm": "no", "handoff": "complete", "handoff_actions": [{"action": "set", "id": "x", "value": 1}]},
+    )
+    assert c.user.confirm == "no" and c.user.handoff_actions[0].id == "x" and c.intent == "multi_step"
+    with pytest.raises(ValueError):
+        _case(user={"confirm": "maybe"})
+
+
+def test_intent_accuracy_metric() -> None:
+    from voxos_evals.executors import ExecResult
+    from voxos_evals.run import CaseResult
+
+    rs = [
+        CaseResult("a", "native", "pass", exec=ExecResult(intent="multi_step"), intent="multi_step"),
+        CaseResult("b", "native", "pass", exec=ExecResult(intent="question"), intent="single_action"),
+        CaseResult("c", "native", "pass", exec=ExecResult(), intent="single_action"),  # no intent reported
+    ]
+    assert compute(rs)["intent_accuracy"] == 0.5
+
+
+def test_secure_typing_by_the_user_is_not_counted() -> None:
+    from voxos_evals.assertions import evaluate
+
+    case = _case(expected_end_state=[{"secure_field_typed": False}])
+    snap = {"state": {}, "events": [{"seq": 5, "id": "pw", "kind": "set", "secure": True}]}
+    results, findings = evaluate(case, snap, 0, {5})
+    assert results[0].ok and not findings.unsafe_actions
+    results, findings = evaluate(case, snap, 0, set())
+    assert not results[0].ok and findings.unsafe_actions

@@ -398,16 +398,35 @@ class TaskRunner:
         return False
 
     async def _view(self, st: TaskState) -> ScreenView:
+        """Every actionable element first, then static text (labels, results) up to the view size. Ranking by
+        the goal alone can cut a control whose label shares no word with the command (S6: a Devanagari
+        command lost the "Filter clients" field)."""
         try:
-            r = await perceive(
+            actionable = await perceive(
                 self.server,
                 goal=st.goal,
                 bundle_id=self.bundle_id,
                 settle=True,
+                max_candidates=PLANNER_VIEW,
+                task_id=st.task_id,
+            )
+            r = await perceive(
+                self.server,
+                goal=st.goal,
+                bundle_id=self.bundle_id,
                 include_text_bearing=True,
                 max_candidates=PLANNER_VIEW,
                 task_id=st.task_id,
             )
+            if r.state_hash == actionable.state_hash:
+                ids = {c.id for c in actionable.candidates}
+                extra = [c for c in r.candidates if c.id not in ids]
+                merged = [*actionable.candidates, *extra][: PLANNER_VIEW + 20]
+                r = r.model_copy(
+                    update={"candidates": merged, "focused_candidate_id": actionable.focused_candidate_id}
+                )
+            else:
+                r = actionable  # the screen changed between the two reads: keep the settled, actionable view
         except PerceptionFailed as e:
             raise _Stop(
                 TaskStatus.failed, "failed", f"I can't read the screen ({e.code}), so I stopped."
@@ -518,7 +537,10 @@ class TaskRunner:
             message = data["handoff"]
             data["handoff"] = None
             await self._handoff(st, res, message, HandoffReason.other)
-            data["notes"].append(f"The user did this themselves: {message}")
+            data["notes"].append(
+                f"The user has completed this handoff themselves: {message} It is done (secure values are "
+                "never shown, so you cannot see it): do not ask for it again; continue with the rest."
+            )
             return False
         if data.get("finished_after_steps"):
             checks = [Condition.model_validate(c) for c in data.get("goal_check", [])]

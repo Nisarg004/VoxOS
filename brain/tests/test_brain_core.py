@@ -329,3 +329,16 @@ async def test_planner_restores_placeholders_and_refuses_cards() -> None:
     ctx2 = PlanContext(command="Command: card 4111 1111 1111 1111 daalo", intent="x", app_bundle_id="com.x")
     refused = await Planner(ScriptedLLM([card])).plan(ctx2, V)
     assert refused.reply.status == "refuse" and not refused.steps
+
+
+def test_focusing_a_secure_field_ends_the_plan_with_a_handoff() -> None:
+    p = plan_of(
+        reply(
+            steps=[
+                step("focus", "c2", check("focused_element_is", "c2")),
+                step("click", "c3", check("element_exists", text="Saved")),
+            ],
+            goal_check=[check("element_exists", text="Saved")],
+        )
+    )
+    assert p.valid and len(p.steps) == 1 and p.handoff_reason

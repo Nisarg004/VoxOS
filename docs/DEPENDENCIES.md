@@ -64,6 +64,20 @@ Rule (PRD §0.4.2, §13): versions and model names are pinned here only after ch
 | Laya multilingual | right option, p 0.97, margin 0.95 | 332 ms (cold MPS) | local |
 `make test-providers`: 5/5 passed (Sonnet 5.5 + Jev Router structured output, second-opinion decision, bad key → `auth`, Laya).
 
+### S6 facts and measurements (2026-12-04)
+- **Prompt caching** (OpenRouter docs, prompt-caching page, read 2026-12-04): Claude via `cache_control:
+  {"type": "ephemeral"}` on a content block (≤ 4 breakpoints) or at the request root (automatic breakpoint);
+  minimum 512 tokens for Sonnet 5.5; TTL 5 min (or `"ttl": "1h"`); writes 1.25× (1 h: 2×), reads 0.1×;
+  usage in `usage.prompt_tokens_details.cached_tokens` / `cache_write_tokens`. **Measured** with strict
+  `json_schema` + `require_parameters`: the block marker alone gave no hit; adding the root marker did — repeat
+  call 3,798 of 3,802 prompt tokens cached, $0.010483 → $0.001368. `OpenRouterLLM` sends both for `anthropic/*`.
+- Planner prompt size: system prompt + strict `PlanReply` schema ≈ 3.8k input tokens before the command/screen;
+  with a 60-candidate bench screen ≈ 5.5k; replies 100–900 output tokens.
+- **Laya as router** (12 labelled commands, `brain/voxos_brain/brain/router.py` intents): multilingual 5/12, vega
+  4/12 (short labels 6/12), often confidently wrong. **Laya risk score:** 57/57 pilot steps "medium". Both are
+  shadow-only until calibration (ADR-0008). Vega's first load fell back to reference PyTorch kernels
+  (`causal_conv1d`, `flash-linear-attention` not installed) and took minutes.
+
 ## Pending checks by phase
 - **S5 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS; WhisperKit package + models; AVSpeech Hindi voices.
