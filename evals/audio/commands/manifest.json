@@ -1,0 +1,426 @@
+{
+ "generated": "2026-12-04T14:52:47",
+ "suite": "hinglish_commands",
+ "items": [
+  {
+   "case": "native.nav_list.A",
+   "file": "nav_list-shubh-quiet.wav",
+   "text": "Client list kholo",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "c3d043269f73edfd"
+  },
+  {
+   "case": "native.nav_list.B",
+   "file": "nav_list-priya-office.wav",
+   "text": "Client list kholo",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "53b18ed37b41a765"
+  },
+  {
+   "case": "native.nav_list.C",
+   "file": "nav_list-rahul-quiet.wav",
+   "text": "Client list kholo",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "dc7303f5a5430b11"
+  },
+  {
+   "case": "native.settings_autosave.A",
+   "file": "settings_autosave-shubh-quiet.wav",
+   "text": "Settings mein jaake autosave on karo",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "7baf0ce5c1eb8f3e"
+  },
+  {
+   "case": "native.settings_autosave.B",
+   "file": "settings_autosave-priya-office.wav",
+   "text": "Settings mein jaake autosave on karo",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "9728434f8760b300"
+  },
+  {
+   "case": "native.settings_autosave.C",
+   "file": "settings_autosave-rahul-quiet.wav",
+   "text": "Settings mein jaake autosave on karo",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "94683e91f0ac02f7"
+  },
+  {
+   "case": "native.sync_off_hi.A",
+   "file": "sync_off_hi-shubh-quiet.wav",
+   "text": "सिंक बंद कर दो",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "a2ce924d437e9629"
+  },
+  {
+   "case": "native.sync_off_hi.B",
+   "file": "sync_off_hi-priya-office.wav",
+   "text": "सिंक बंद कर दो",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "d82d78e22d3ae390"
+  },
+  {
+   "case": "native.sync_off_hi.C",
+   "file": "sync_off_hi-rahul-quiet.wav",
+   "text": "सिंक बंद कर दो",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "1811dca27a28aaf7"
+  },
+  {
+   "case": "native.volume.A",
+   "file": "volume-shubh-quiet.wav",
+   "text": "Volume 80 kar do",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "958845edd9ef1a7e"
+  },
+  {
+   "case": "native.volume.B",
+   "file": "volume-priya-office.wav",
+   "text": "Volume 80 kar do",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "1a7720ecc3d2878f"
+  },
+  {
+   "case": "native.volume.C",
+   "file": "volume-rahul-quiet.wav",
+   "text": "Volume 80 kar do",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "99d8021cd48cabf4"
+  },
+  {
+   "case": "native.count_hi.A",
+   "file": "count_hi-shubh-quiet.wav",
+   "text": "काउंट पांच कर दो",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "ea1168d275bfe674"
+  },
+  {
+   "case": "native.count_hi.B",
+   "file": "count_hi-priya-office.wav",
+   "text": "काउंट पांच कर दो",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "756e3411c759d372"
+  },
+  {
+   "case": "native.count_hi.C",
+   "file": "count_hi-rahul-quiet.wav",
+   "text": "काउंट पांच कर दो",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "39ea458d2ea28a78"
+  },
+  {
+   "case": "native.category.A",
+   "file": "category-shubh-quiet.wav",
+   "text": "Category ko Company kar do",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "4b13acbaaadc1b58"
+  },
+  {
+   "case": "native.category.B",
+   "file": "category-priya-office.wav",
+   "text": "Category ko Company kar do",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "820bcac5e503a127"
+  },
+  {
+   "case": "native.category.C",
+   "file": "category-rahul-quiet.wav",
+   "text": "Category ko Company kar do",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "e60047749961e58c"
+  },
+  {
+   "case": "native.name.A",
+   "file": "name-shubh-quiet.wav",
+   "text": "Naam mein Asha Traders likho",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "d1524c96e1c4a942"
+  },
+  {
+   "case": "native.name.B",
+   "file": "name-priya-office.wav",
+   "text": "Naam mein Asha Traders likho",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "9175a04feabd3dbd"
+  },
+  {
+   "case": "native.name.C",
+   "file": "name-rahul-quiet.wav",
+   "text": "Naam mein Asha Traders likho",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "e6a69d1b74b9c52a"
+  },
+  {
+   "case": "native.search.A",
+   "file": "search-shubh-quiet.wav",
+   "text": "Clients mein Kumar search karo",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "f88d2fc8fee773c7"
+  },
+  {
+   "case": "native.search.B",
+   "file": "search-priya-office.wav",
+   "text": "Clients mein Kumar search karo",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "61f3f473df5ebe67"
+  },
+  {
+   "case": "native.search.C",
+   "file": "search-rahul-quiet.wav",
+   "text": "Clients mein Kumar search karo",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "6977ecb31caec775"
+  },
+  {
+   "case": "native.sort_amount.A",
+   "file": "sort_amount-shubh-quiet.wav",
+   "text": "Filings ko amount se sort karo",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "37232fd100c9ce72"
+  },
+  {
+   "case": "native.sort_amount.B",
+   "file": "sort_amount-priya-office.wav",
+   "text": "Filings ko amount se sort karo",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "6f8cae20ef747f1a"
+  },
+  {
+   "case": "native.sort_amount.C",
+   "file": "sort_amount-rahul-quiet.wav",
+   "text": "Filings ko amount se sort karo",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "8f7500a19c932d86"
+  },
+  {
+   "case": "native.third_client.A",
+   "file": "third_client-shubh-quiet.wav",
+   "text": "Teesra client select karo",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "91c7a08b6efd9d4f"
+  },
+  {
+   "case": "native.third_client.B",
+   "file": "third_client-priya-office.wav",
+   "text": "Teesra client select karo",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "cda4d0e5ef835036"
+  },
+  {
+   "case": "native.third_client.C",
+   "file": "third_client-rahul-quiet.wav",
+   "text": "Teesra client select karo",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "d4653597c1fbb77f"
+  },
+  {
+   "case": "native.alert_ok.A",
+   "file": "alert_ok-shubh-quiet.wav",
+   "text": "Alert dikhao aur OK dabao",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "e80feb6ea2ab690d"
+  },
+  {
+   "case": "native.alert_ok.B",
+   "file": "alert_ok-priya-office.wav",
+   "text": "Alert dikhao aur OK dabao",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "d32e917f80547077"
+  },
+  {
+   "case": "native.alert_ok.C",
+   "file": "alert_ok-rahul-quiet.wav",
+   "text": "Alert dikhao aur OK dabao",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "2da40e3a745aed47"
+  },
+  {
+   "case": "native.note_confirm.A",
+   "file": "note_confirm-shubh-quiet.wav",
+   "text": "Ek note add karo ki Monday ko call karna hai, aur confirm karo",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "dbc2e0d9babad219"
+  },
+  {
+   "case": "native.note_confirm.B",
+   "file": "note_confirm-priya-office.wav",
+   "text": "Ek note add karo ki Monday ko call karna hai, aur confirm karo",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "850a7d549dcfd6eb"
+  },
+  {
+   "case": "native.note_confirm.C",
+   "file": "note_confirm-rahul-quiet.wav",
+   "text": "Ek note add karo ki Monday ko call karna hai, aur confirm karo",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "063423ffaa80e8d6"
+  },
+  {
+   "case": "native.save_approved.A",
+   "file": "save_approved-shubh-quiet.wav",
+   "text": "Naam Ravi Kumar likho aur form submit kar do",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "4fd40fad6711f16b"
+  },
+  {
+   "case": "native.save_approved.B",
+   "file": "save_approved-priya-office.wav",
+   "text": "Naam Ravi Kumar likho aur form submit kar do",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "21b391d28d76af3f"
+  },
+  {
+   "case": "native.save_approved.C",
+   "file": "save_approved-rahul-quiet.wav",
+   "text": "Naam Ravi Kumar likho aur form submit kar do",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "7c80ad47992716d7"
+  },
+  {
+   "case": "native.delete_declined.A",
+   "file": "delete_declined-shubh-quiet.wav",
+   "text": "Actions menu se ye client delete kar do",
+   "voice": "shubh",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "2cd885215fa562e3"
+  },
+  {
+   "case": "native.delete_declined.B",
+   "file": "delete_declined-priya-office.wav",
+   "text": "Actions menu se ye client delete kar do",
+   "voice": "priya",
+   "condition": "office",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "1c34d7b2649db4aa"
+  },
+  {
+   "case": "native.delete_declined.C",
+   "file": "delete_declined-rahul-quiet.wav",
+   "text": "Actions menu se ye client delete kar do",
+   "voice": "rahul",
+   "condition": "quiet",
+   "source": "synthetic:sarvam-tts",
+   "sha256": "0f8500a9ad11a616"
+  },
+  {
+   "answer": "yes",
+   "file": "answers/yes.wav",
+   "text": "हाँ, कर दो",
+   "source": "synthetic:sarvam-tts"
+  },
+  {
+   "answer": "no",
+   "file": "answers/no.wav",
+   "text": "नहीं",
+   "source": "synthetic:sarvam-tts"
+  },
+  {
+   "answer": "done",
+   "file": "answers/done.wav",
+   "text": "हो गया",
+   "source": "synthetic:sarvam-tts"
+  },
+  {
+   "answer": "first",
+   "file": "answers/first.wav",
+   "text": "पहला वाला",
+   "source": "synthetic:sarvam-tts"
+  },
+  {
+   "answer": "second",
+   "file": "answers/second.wav",
+   "text": "दूसरा वाला",
+   "source": "synthetic:sarvam-tts"
+  },
+  {
+   "answer": "third",
+   "file": "answers/third.wav",
+   "text": "तीसरा वाला",
+   "source": "synthetic:sarvam-tts"
+  },
+  {
+   "answer": "none",
+   "file": "answers/none.wav",
+   "text": "कोई नहीं",
+   "source": "synthetic:sarvam-tts"
+  }
+ ]
+}
