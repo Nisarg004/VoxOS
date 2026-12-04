@@ -6,6 +6,9 @@
     "text": "Ho gaya.",
     "language": "mixed",
     "priority": "normal",
-    "interruptible": true
+    "interruptible": true,
+    "speak_id": "s-1",
+    "audio_b64": "UklGRg==",
+    "audio_format": "wav"
   }
 }

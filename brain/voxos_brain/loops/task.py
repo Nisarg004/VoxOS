@@ -173,6 +173,30 @@ class TaskRunner:
         self._t0 = time.monotonic()
         self._elapsed_before = 0.0
 
+    def interrupt(self, reason: str) -> None:
+        """Stop the running step at once (voice "ruko", push-to-talk during a run). The task pauses with a
+        checkpoint; the caller decides whether it is resumed or cancelled."""
+        self.interrupt_reason = reason
+        self.interrupted.set()
+
+    async def _bind_app(self) -> None:
+        """No app given (real use): the task's app is the frontmost app other than VoxOS, fixed at the start
+        so later steps never drift to whatever becomes frontmost (ADR-0006)."""
+        if self.bundle_id is not None:
+            return
+        try:
+            r = await perceive(self.server, settle=False, max_candidates=1)
+        except (PerceptionFailed, TimeoutError, NoClientError):
+            return
+        if r.app.bundle_id:
+            self._set_app(r.app.bundle_id)
+
+    def _set_app(self, bundle_id: str) -> None:
+        self.bundle_id = bundle_id
+        self.loop.bundle_id = bundle_id
+        self.loop.verifier.bundle_id = bundle_id
+        self.verifier.bundle_id = bundle_id
+
     async def _on_interrupt(self, msg: Message, conn: ServerConnection) -> None:
         assert isinstance(msg.payload, UserInterrupt)
         self.interrupt_reason = msg.payload.reason.value
@@ -194,6 +218,7 @@ class TaskRunner:
             return res
         if route.intent in UNSUPPORTED:
             return await self._finish_early(res, TaskStatus.failed, "unsupported", _unsupported(route.intent))
+        await self._bind_app()
         st = TaskState(
             task_id=task_id,
             trace_id=task_id,
@@ -214,6 +239,7 @@ class TaskRunner:
             checkpoint=Checkpoint(step=0, ts=_now_ms(), data=self._data(cmd, route)),
             mode=BrainMode(self.cfg.mode),
         )
+        self._cp(st)["bundle_id"] = self.bundle_id
         return await self._drive(st, res)
 
     async def resume(self, task_id: str) -> TaskResult:
@@ -233,6 +259,8 @@ class TaskRunner:
         res.rounds = int(data.get("round", 0))
         res.failure_replans = int(data.get("failure_replans", 0))
         res.cost_usd = float(st.budget.cost_used_usd or 0.0)
+        if self.bundle_id is None and data.get("bundle_id"):
+            self._set_app(str(data["bundle_id"]))
         data.setdefault("notes", []).append(
             "Resumed after an interruption: re-check the screen before acting."
         )

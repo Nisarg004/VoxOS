@@ -42,7 +42,9 @@ class _Section(BaseModel):
 class Providers(_Section):
     """Which implementation serves each capability (ADR-0007: cloud via OpenRouter, Laya local)."""
 
-    stt: Literal["sarvam", "whisperkit"] = "sarvam"
+    # Speech: Sarvam only, no on-device STT (user decision S7, ADR-0009). AVSpeech (built into macOS) is the
+    # instant TTS fallback.
+    stt: Literal["sarvam"] = "sarvam"
     tts: Literal["sarvam", "avspeech"] = "sarvam"
     planner: Literal["openrouter"] = "openrouter"
     vlm: Literal["openrouter"] = "openrouter"
@@ -59,9 +61,9 @@ class Models(_Section):
     # Jev Router: TypeSafe's Jev picks the model and effort per request (ADR-0007).
     second_opinion: str = "typesafe/jev-router"
     laya_checkpoint: str = "convaiinnovations/laya-multilingual"
-    sarvam_stt: str = ""
-    sarvam_tts: str = ""
-    whisperkit: str = ""
+    # Sarvam model ids (docs.sarvam.ai, checked 2026-12-04; docs/DEPENDENCIES.md).
+    sarvam_stt: str = "saaras:v4"
+    sarvam_tts: str = "bulbul:v3"
 
 
 class OpenRouter(_Section):
@@ -71,6 +73,24 @@ class OpenRouter(_Section):
     # Restrict to zero-data-retention endpoints (`provider.zdr`). Off by default: it narrows availability.
     zdr: bool = False
     max_output_tokens: int = Field(default=4096, ge=16)
+
+
+class Voice(_Section):
+    """PRD §6. Push-to-talk is the default input (offices are noisy); the wake word ships off (flags)."""
+
+    ptt_hotkey: str = "option+space"
+    # "auto" detects among hi-IN / en-IN (mixed = Hinglish); or pin one.
+    language: Literal["auto", "hi-IN", "en-IN"] = "auto"
+    # Sarvam realtime STT: fast | balanced | simulated (latency vs accuracy; measured in S7).
+    stt_stream_type: Literal["fast", "balanced"] = "fast"
+    # Sarvam STT mode: codemix keeps English words in Latin and Hindi words in Devanagari.
+    stt_mode: Literal["transcribe", "codemix", "translit"] = "codemix"
+    tts_speaker: str = "shubh"
+    tts_pace: float = Field(default=1.0, ge=0.5, le=2.0)
+    earcons: bool = True
+    # Speak only when it adds information (PRD §6.2); "never" = earcons and captions only.
+    speak: Literal["auto", "never"] = "auto"
+    stt_timeout_s: float = 8.0
 
 
 class Laya(_Section):
@@ -124,6 +144,7 @@ class Config(_Section):
     models: Models = Models()
     openrouter: OpenRouter = OpenRouter()
     laya: Laya = Laya()
+    voice: Voice = Voice()
     thresholds: Thresholds = Thresholds()
     timeouts: Timeouts = Timeouts()
     budgets: Budgets = Budgets()
@@ -148,7 +169,15 @@ RETIRED: dict[str, frozenset[str]] = {
     "": frozenset({"ollama"}),
     "providers": frozenset({"embeddings", "jev_enabled"}),
     "models": frozenset(
-        {"anthropic_planner", "anthropic_vlm", "ollama_planner", "ollama_vlm", "ollama_embeddings", "jev"}
+        {
+            "anthropic_planner",
+            "anthropic_vlm",
+            "ollama_planner",
+            "ollama_vlm",
+            "ollama_embeddings",
+            "jev",
+            "whisperkit",
+        }
     ),
 }
 # Values an older VoxOS wrote that are no longer valid, mapped to today's default.
@@ -156,6 +185,7 @@ RETIRED_VALUES: dict[tuple[str, str], frozenset[str]] = {
     ("providers", "planner"): frozenset({"anthropic", "ollama"}),
     ("providers", "vlm"): frozenset({"anthropic", "ollama"}),
     ("providers", "selector"): frozenset({"ollama"}),
+    ("providers", "stt"): frozenset({"whisperkit"}),
 }
 
 

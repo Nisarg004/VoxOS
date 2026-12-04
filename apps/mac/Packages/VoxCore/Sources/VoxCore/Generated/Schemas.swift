@@ -1009,17 +1009,21 @@ public struct AudioFrame: Codable, Equatable, Sendable {
     public let pcm16B64: String
     public let sampleRate: Int
     public let seq: Int
+    /// The push-to-talk utterance this frame belongs to (voice.event ptt_start).
+    public let utteranceID: String?
 
     public enum CodingKeys: String, CodingKey {
         case pcm16B64 = "pcm16_b64"
         case sampleRate = "sample_rate"
         case seq = "seq"
+        case utteranceID = "utterance_id"
     }
 
-    public init(pcm16B64: String, sampleRate: Int, seq: Int) {
+    public init(pcm16B64: String, sampleRate: Int, seq: Int, utteranceID: String?) {
         self.pcm16B64 = pcm16B64
         self.sampleRate = sampleRate
         self.seq = seq
+        self.utteranceID = utteranceID
     }
 }
 
@@ -1128,6 +1132,35 @@ public struct ReadbackField: Codable, Equatable, Sendable {
         self.spoken = spoken
         self.value = value
     }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// A short sound (PRD §6.2: earcons first, speech second).
+// MARK: - Earcon
+public struct Earcon: Codable, Equatable, Sendable {
+    public let kind: EarconKind
+
+    public enum CodingKeys: String, CodingKey {
+        case kind = "kind"
+    }
+
+    public init(kind: EarconKind) {
+        self.kind = kind
+    }
+}
+
+public enum EarconKind: String, Codable, Equatable, Sendable {
+    case done = "done"
+    case error = "error"
+    case heard = "heard"
+    case listening = "listening"
+    case needsYou = "needs_you"
+    case stopped = "stopped"
 }
 
 //
@@ -1576,24 +1609,39 @@ public struct SecretsProvide: Codable, Equatable, Sendable {
 
 // MARK: - Speak
 public struct Speak: Codable, Equatable, Sendable {
+    /// Synthesized speech (cloud TTS). Absent: the app speaks `text` with the local voice
+    /// (AVSpeech).
+    public let audioB64: String?
+    public let audioFormat: SpeakAudioFormat?
     public let interruptible: Bool?
     public let language: Language?
     public let priority: SpeakPriority?
+    public let speakID: String?
     public let text: String
 
     public enum CodingKeys: String, CodingKey {
+        case audioB64 = "audio_b64"
+        case audioFormat = "audio_format"
         case interruptible = "interruptible"
         case language = "language"
         case priority = "priority"
+        case speakID = "speak_id"
         case text = "text"
     }
 
-    public init(interruptible: Bool?, language: Language?, priority: SpeakPriority?, text: String) {
+    public init(audioB64: String?, audioFormat: SpeakAudioFormat?, interruptible: Bool?, language: Language?, priority: SpeakPriority?, speakID: String?, text: String) {
+        self.audioB64 = audioB64
+        self.audioFormat = audioFormat
         self.interruptible = interruptible
         self.language = language
         self.priority = priority
+        self.speakID = speakID
         self.text = text
     }
+}
+
+public enum SpeakAudioFormat: String, Codable, Equatable, Sendable {
+    case wav = "wav"
 }
 
 public enum Language: String, Codable, Equatable, Sendable {
@@ -1866,4 +1914,48 @@ public enum ResponseVia: String, Codable, Equatable, Sendable {
     case click = "click"
     case keyboard = "keyboard"
     case voice = "voice"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App-side voice events (PRD §6.1-6.2). t_ms: app monotonic clock, milliseconds.
+// MARK: - VoiceEvent
+public struct VoiceEvent: Codable, Equatable, Sendable {
+    public let detail: String?
+    public let event: VoiceEventKind
+    public let speakID: String?
+    public let tMS: Double?
+    public let utteranceID: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case detail = "detail"
+        case event = "event"
+        case speakID = "speak_id"
+        case tMS = "t_ms"
+        case utteranceID = "utterance_id"
+    }
+
+    public init(detail: String?, event: VoiceEventKind, speakID: String?, tMS: Double?, utteranceID: String?) {
+        self.detail = detail
+        self.event = event
+        self.speakID = speakID
+        self.tMS = tMS
+        self.utteranceID = utteranceID
+    }
+}
+
+public enum VoiceEventKind: String, Codable, Equatable, Sendable {
+    case micDenied = "mic_denied"
+    case playbackDone = "playback_done"
+    case playbackStarted = "playback_started"
+    case playbackStopped = "playback_stopped"
+    case pttCancel = "ptt_cancel"
+    case pttEnd = "ptt_end"
+    case pttStart = "ptt_start"
+    case speechEnd = "speech_end"
+    case speechStart = "speech_start"
 }

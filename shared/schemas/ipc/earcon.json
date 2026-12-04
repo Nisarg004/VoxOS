@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/earcon.json",
+  "title": "Earcon",
+  "description": "A short sound (PRD §6.2: earcons first, speech second).",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "title": "EarconKind",
+      "type": "string",
+      "enum": [
+        "listening",
+        "heard",
+        "needs_you",
+        "done",
+        "stopped",
+        "error"
+      ]
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "additionalProperties": false
+}

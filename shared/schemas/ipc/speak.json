@@ -21,6 +21,20 @@
     },
     "interruptible": {
       "type": "boolean"
+    },
+    "speak_id": {
+      "type": "string"
+    },
+    "audio_b64": {
+      "type": "string",
+      "description": "Synthesized speech (cloud TTS). Absent: the app speaks `text` with the local voice (AVSpeech)."
+    },
+    "audio_format": {
+      "title": "SpeakAudioFormat",
+      "type": "string",
+      "enum": [
+        "wav"
+      ]
     }
   },
   "required": [

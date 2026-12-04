@@ -5,6 +5,7 @@
   "payload": {
     "seq": 1,
     "sample_rate": 16000,
-    "pcm16_b64": "AAABAAIA"
+    "pcm16_b64": "AAABAAIA",
+    "utterance_id": "u-1"
   }
 }

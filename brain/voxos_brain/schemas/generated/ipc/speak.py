@@ -14,6 +14,10 @@ class SpeakPriority(StrEnum):
     high = "high"
 
 
+class SpeakAudioFormat(StrEnum):
+    wav = "wav"
+
+
 class Speak(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -22,3 +26,13 @@ class Speak(BaseModel):
     language: common.Language | None = None
     priority: Annotated[SpeakPriority | None, Field(title="SpeakPriority")] = None
     interruptible: bool | None = None
+    speak_id: str | None = None
+    audio_b64: Annotated[
+        str | None,
+        Field(
+            description="Synthesized speech (cloud TTS). Absent: the app speaks `text` with the local voice (AVSpeech)."
+        ),
+    ] = None
+    audio_format: Annotated[
+        SpeakAudioFormat | None, Field(title="SpeakAudioFormat")
+    ] = None

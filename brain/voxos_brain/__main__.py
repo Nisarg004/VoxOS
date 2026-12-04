@@ -58,12 +58,18 @@ async def _serve(token: str, watch_stdin: bool) -> None:
             stop.set()
 
         watcher = asyncio.create_task(watch())
+    from voxos_brain.voice.service import VoiceService
+
+    voice = VoiceService(
+        server, cfg
+    )  # push-to-talk → tasks (PRD §6); providers are built at the first command
     port = await server.start()
     print(f"VOXOS_BRAIN_READY {json.dumps({'port': port, 'pid': os.getpid()})}", flush=True)
     log.info("brain ready", extra={"version": __version__, "mode": cfg.mode})
     try:
         await stop.wait()
     finally:
+        await voice.aclose()
         await server.stop()
         decisions.close()
         if watch_stdin:

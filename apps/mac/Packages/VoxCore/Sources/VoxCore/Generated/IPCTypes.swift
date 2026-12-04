@@ -10,6 +10,7 @@ public enum MessageType: String, CaseIterable, Sendable {
     case audioFrame = "audio.frame"
     case choiceRequest = "choice.request"
     case confirmRequest = "confirm.request"
+    case earcon = "earcon"
     case error = "error"
     case handoffRequest = "handoff.request"
     case healthPing = "health.ping"
@@ -25,6 +26,7 @@ public enum MessageType: String, CaseIterable, Sendable {
     case uiState = "ui.state"
     case userInterrupt = "user.interrupt"
     case userResponse = "user.response"
+    case voiceEvent = "voice.event"
 
     /// The Codable payload type for this message type.
     public var payloadType: any (Codable & Sendable).Type {
@@ -35,6 +37,7 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .audioFrame: return AudioFrame.self
         case .choiceRequest: return ChoiceRequest.self
         case .confirmRequest: return ConfirmRequest.self
+        case .earcon: return Earcon.self
         case .error: return ErrorMessage.self
         case .handoffRequest: return HandoffRequest.self
         case .healthPing: return HealthPing.self
@@ -50,6 +53,7 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .uiState: return UIState.self
         case .userInterrupt: return UserInterrupt.self
         case .userResponse: return UserResponse.self
+        case .voiceEvent: return VoiceEvent.self
         }
     }
 
@@ -61,6 +65,7 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .audioFrame: return "app->brain"
         case .choiceRequest: return "brain->app"
         case .confirmRequest: return "brain->app"
+        case .earcon: return "brain->app"
         case .error: return "both"
         case .handoffRequest: return "brain->app"
         case .healthPing: return "both"
@@ -76,6 +81,7 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .uiState: return "brain->app"
         case .userInterrupt: return "app->brain"
         case .userResponse: return "app->brain"
+        case .voiceEvent: return "app->brain"
         }
     }
 }

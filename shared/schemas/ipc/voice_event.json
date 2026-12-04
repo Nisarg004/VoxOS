@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/voice_event.json",
+  "title": "VoiceEvent",
+  "description": "App-side voice events (PRD §6.1-6.2). t_ms: app monotonic clock, milliseconds.",
+  "type": "object",
+  "properties": {
+    "event": {
+      "title": "VoiceEventKind",
+      "type": "string",
+      "enum": [
+        "ptt_start",
+        "ptt_end",
+        "ptt_cancel",
+        "speech_start",
+        "speech_end",
+        "playback_started",
+        "playback_done",
+        "playback_stopped",
+        "mic_denied"
+      ]
+    },
+    "utterance_id": {
+      "type": "string"
+    },
+    "speak_id": {
+      "type": "string"
+    },
+    "t_ms": {
+      "type": "number"
+    },
+    "detail": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "event"
+  ],
+  "additionalProperties": false
+}

@@ -105,6 +105,16 @@
       "schema": "error.json",
       "title": "ErrorMessage",
       "direction": "both"
+    },
+    "voice.event": {
+      "schema": "voice_event.json",
+      "title": "VoiceEvent",
+      "direction": "app->brain"
+    },
+    "earcon": {
+      "schema": "earcon.json",
+      "title": "Earcon",
+      "direction": "brain->app"
     }
   }
 }

@@ -13,6 +13,10 @@
     },
     "pcm16_b64": {
       "type": "string"
+    },
+    "utterance_id": {
+      "type": "string",
+      "description": "The push-to-talk utterance this frame belongs to (voice.event ptt_start)."
     }
   },
   "required": [

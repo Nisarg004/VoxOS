@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Literal
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated, Literal
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class AudioFrame(BaseModel):
@@ -17,3 +17,9 @@ class AudioFrame(BaseModel):
     seq: int
     sample_rate: Literal[16000]
     pcm16_b64: str
+    utterance_id: Annotated[
+        str | None,
+        Field(
+            description="The push-to-talk utterance this frame belongs to (voice.event ptt_start)."
+        ),
+    ] = None

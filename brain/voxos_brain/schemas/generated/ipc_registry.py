@@ -9,6 +9,7 @@ from .ipc.act_result import ActResult
 from .ipc.audio_frame import AudioFrame
 from .ipc.choice_request import ChoiceRequest
 from .ipc.confirm_request import ConfirmRequest
+from .ipc.earcon import Earcon
 from .ipc.error import ErrorMessage
 from .ipc.handoff_request import HandoffRequest
 from .ipc.health_ping import HealthPing
@@ -23,6 +24,7 @@ from .ipc.task_update import TaskUpdate
 from .ipc.ui_state import UIState
 from .ipc.user_interrupt import UserInterrupt
 from .ipc.user_response import UserResponse
+from .ipc.voice_event import VoiceEvent
 
 PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "act.execute": ActExecute,
@@ -31,6 +33,7 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "audio.frame": AudioFrame,
     "choice.request": ChoiceRequest,
     "confirm.request": ConfirmRequest,
+    "earcon": Earcon,
     "error": ErrorMessage,
     "handoff.request": HandoffRequest,
     "health.ping": HealthPing,
@@ -46,6 +49,7 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "ui.state": UIState,
     "user.interrupt": UserInterrupt,
     "user.response": UserResponse,
+    "voice.event": VoiceEvent,
 }
 
 DIRECTIONS: dict[str, str] = {
@@ -55,6 +59,7 @@ DIRECTIONS: dict[str, str] = {
     "audio.frame": "app->brain",
     "choice.request": "brain->app",
     "confirm.request": "brain->app",
+    "earcon": "brain->app",
     "error": "both",
     "handoff.request": "brain->app",
     "health.ping": "both",
@@ -70,4 +75,5 @@ DIRECTIONS: dict[str, str] = {
     "ui.state": "brain->app",
     "user.interrupt": "app->brain",
     "user.response": "app->brain",
+    "voice.event": "app->brain",
 }
