@@ -14,9 +14,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from voxos_brain.config import Config, support_dir
 from voxos_brain.ipc.server import BrainServer
@@ -26,11 +28,14 @@ from voxos_brain.loops.task import TaskResult
 from voxos_brain.providers.registry import ProviderSet, build_providers
 from voxos_brain.providers.sarvam import SarvamSpeech
 from voxos_brain.providers.secrets import default_secrets
-from voxos_brain.schemas.generated.ipc.choice_request import ChoiceRequest
+from voxos_brain.schemas.generated.common import Language
+from voxos_brain.schemas.generated.ipc.choice_request import ChoiceOption, ChoiceRequest
 from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest
 from voxos_brain.schemas.generated.ipc.earcon import EarconKind
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
 from voxos_brain.schemas.generated.ipc.task_update import TaskStatus
+from voxos_brain.schemas.generated.ipc.user_response import ResponseVia, UserResponse, UserResponseKind
+from voxos_brain.voice.answers import choice_answer, confirm_answer, handoff_answer
 from voxos_brain.voice.control import ControlKind, ControlMatch
 from voxos_brain.voice.loop import Utterance, VoiceLoop
 from voxos_brain.voice.speaker import Speaker, language_of
@@ -38,30 +43,154 @@ from voxos_brain.voice.speaker import Speaker, language_of
 log = logging.getLogger("voxos.voice.service")
 
 
+@dataclass
+class Pending:
+    kind: str  # confirm | choice | handoff
+    request_id: str
+    options: list[ChoiceOption] = field(default_factory=list)
+    reprompted: bool = False
+
+
 class VoiceConversation(IPCConversation):
-    """IPC trust moments plus earcons and speech."""
+    """IPC trust moments plus earcons, speech (read-back) and spoken answers (PRD §6.4, §6.6).
+
+    While a question is open, `pending` says what kind of answer is expected; a final transcript (push-to-talk
+    or hands-free) goes to `answer()`, which resolves the same request a click would. Unclear words never
+    count as yes: the question stays open (one spoken re-prompt), and a timeout cancels.
+    """
 
     def __init__(self, server: BrainServer, speaker: Speaker, cfg: Config) -> None:
         super().__init__(server, timeout_s=cfg.timeouts.confirm_ms / 1000)
         self.speaker = speaker
+        self.pending: Pending | None = None
+        self.on_question: Callable[[bool], Awaitable[None]] | None = None  # open / closed (listen mode)
+        self.answers: list[dict[str, Any]] = []  # recent spoken answers (tests, reports)
+
+    def _hindi(self) -> bool:
+        return self.speaker.language != Language.en_IN
+
+    async def _open(self, p: Pending) -> None:
+        self.pending = p
+        if self.on_question is not None:
+            await self.on_question(True)
+
+    async def _close(self) -> None:
+        self.pending = None
+        if self.on_question is not None:
+            await self.on_question(False)
 
     async def confirm(self, req: ConfirmRequest, *, task_id: str) -> bool:
         await self.speaker.earcon(EarconKind.needs_you)
-        await self.speaker.say(req.title, force=True)
-        return await super().confirm(req, task_id=task_id)
+        await self.speaker.say(confirm_speech(req, hindi=self._hindi()), force=True)
+        await self._open(Pending("confirm", req.request_id))
+        try:
+            return await super().confirm(req, task_id=task_id)
+        finally:
+            await self._close()
 
     async def choose(self, req: ChoiceRequest, *, task_id: str) -> str | None:
         await self.speaker.earcon(EarconKind.needs_you)
-        await self.speaker.say(req.question, force=True)
-        return await super().choose(req, task_id=task_id)
+        await self.speaker.say(choice_speech(req, hindi=self._hindi()), force=True)
+        await self._open(Pending("choice", req.request_id, list(req.options)))
+        try:
+            return await super().choose(req, task_id=task_id)
+        finally:
+            await self._close()
 
     async def handoff(self, req: HandoffRequest, *, task_id: str) -> bool:
         await self.speaker.earcon(EarconKind.needs_you)
-        await self.speaker.say(req.message, force=True)
-        return await super().handoff(req, task_id=task_id)
+        tail = " Ho jaye to 'ho gaya' boliye." if self._hindi() else " Say 'done' when you've finished."
+        await self.speaker.say(req.message + tail, force=True)
+        await self._open(Pending("handoff", req.request_id))
+        try:
+            return await super().handoff(req, task_id=task_id)
+        finally:
+            await self._close()
 
     async def tell(self, text: str, *, task_id: str) -> None:
         await self.speaker.say(text)
+
+    async def answer(self, text: str) -> str:
+        """A spoken answer to the open question: resolves it like a click. Returns what it was taken as."""
+        p = self.pending
+        if p is None:
+            return "none"
+        fut = self._waiting.get(p.request_id)
+        if fut is None or fut.done():
+            return "none"
+        resp: UserResponse | None = None
+        if p.kind == "confirm":
+            a = confirm_answer(text)
+            if a.kind == "yes":
+                resp = UserResponse(
+                    request_id=p.request_id, kind=UserResponseKind.confirm, via=ResponseVia.voice
+                )
+            elif a.kind in ("no", "cancel"):
+                resp = UserResponse(
+                    request_id=p.request_id, kind=UserResponseKind.cancel, via=ResponseVia.voice
+                )
+        elif p.kind == "choice":
+            a = choice_answer(text, [o.label for o in p.options])
+            if a.kind == "choice" and a.index is not None:
+                resp = UserResponse(
+                    request_id=p.request_id,
+                    kind=UserResponseKind.choice,
+                    choice_id=p.options[a.index].id,
+                    via=ResponseVia.voice,
+                )
+            elif a.kind == "cancel":
+                resp = UserResponse(
+                    request_id=p.request_id, kind=UserResponseKind.cancel, via=ResponseVia.voice
+                )
+        else:
+            a = handoff_answer(text)
+            if a.kind == "done":
+                resp = UserResponse(
+                    request_id=p.request_id, kind=UserResponseKind.handoff_done, via=ResponseVia.voice
+                )
+            elif a.kind == "cancel":
+                resp = UserResponse(
+                    request_id=p.request_id, kind=UserResponseKind.cancel, via=ResponseVia.voice
+                )
+        self.answers = [
+            *self.answers[-19:],
+            {"kind": p.kind, "text": text, "taken_as": a.kind, "index": a.index},
+        ]
+        if resp is None:
+            if not p.reprompted:
+                p.reprompted = True
+                await self.speaker.say(reprompt(p.kind, hindi=self._hindi()), force=True)
+            return "unclear"
+        fut.set_result(resp)
+        return a.kind
+
+
+def confirm_speech(req: ConfirmRequest, *, hindi: bool) -> str:
+    parts = [req.title.rstrip(".") + "."]
+    for f in req.readback:
+        if f.label in ("Action",):
+            continue
+        parts.append(f"{f.label}: {f.spoken or f.value}.")
+    parts.append("Karun? Haan ya nahi." if hindi else "Shall I? Yes or no.")
+    return " ".join(parts)
+
+
+def choice_speech(req: ChoiceRequest, *, hindi: bool) -> str:
+    opts = [o for o in req.options if o.id != "none"]
+    listed = ", ".join(f"{n}: {o.label}" for n, o in enumerate(opts, 1))
+    return f"{req.question} {listed}." + (" Kaunsa?" if hindi else " Which one?")
+
+
+def reprompt(kind: str, *, hindi: bool) -> str:
+    if kind == "confirm":
+        return "Haan ya nahi?" if hindi else "Yes or no?"
+    if kind == "choice":
+        return (
+            "Number boliye, jaise 'pehla' ya 'doosra'."
+            if hindi
+            else "Say the number, like 'first' or 'second'."
+        )
+    return "Ho jaye to 'ho gaya' boliye." if hindi else "Say 'done' when you've finished."
 
 
 class VoiceService:
@@ -85,6 +214,7 @@ class VoiceService:
         self.speaker = Speaker(server, self.speech, cfg)
         self.conversation = VoiceConversation(server, self.speaker, cfg)
         self._providers = providers
+        self._own_providers = providers is None
         self._session: TaskSession | None = None
         self._session_cm: contextlib.AbstractAsyncContextManager[TaskSession] | None = None
         self.task: asyncio.Task[TaskResult] | None = None
@@ -99,13 +229,18 @@ class VoiceService:
             on_command=self._command,
             on_control=self._control,
             control_kinds=self._kinds,
+            on_hands_free=self._hands_free,
         )
+        self.conversation.on_question = self._question
+        self.ignored: list[str] = []  # hands-free words that were neither a control phrase nor an answer
 
     @property
     def running(self) -> bool:
         return self.task is not None and not self.task.done()
 
     def _kinds(self) -> frozenset[ControlKind]:
+        if self.conversation.pending is not None:
+            return frozenset()  # the words answer the question (stop → cancel is part of the answers)
         if self.running:
             return frozenset({"stop", "pause", "reject"})
         if self.paused_task:
@@ -122,9 +257,34 @@ class VoiceService:
             self._session = await self._session_cm.__aenter__()
         return self._session
 
+    # ------------------------------------------------------------------ listening (ADR-0010)
+    async def _listen_for_run(self) -> None:
+        if self.cfg.voice.hands_free_during_runs and self.running:
+            await self.loop.listen("run", hold_on_speech=True, task_id=self.task_id)
+        else:
+            await self.loop.listen("off")
+
+    async def _question(self, open_: bool) -> None:
+        if open_ and self.cfg.voice.hands_free_answers:
+            await self.loop.listen("answer", task_id=self.task_id)
+        elif not open_:
+            await self._listen_for_run()
+
+    async def _hands_free(self, u: Utterance) -> None:
+        text = (u.final or "").strip()
+        if self.conversation.pending is not None:
+            self.speaker.language = language_of(u.language, text) if text else self.speaker.language
+            await self.conversation.answer(text)
+            return
+        self.ignored = [*self.ignored[-19:], text]
+        log.info("hands-free words ignored (not a control phrase)", extra={"chars": len(text)})
+
     async def _command(self, u: Utterance) -> None:
         text = (u.final or "").strip()
         self.speaker.language = language_of(u.language, text)
+        if self.conversation.pending is not None:
+            await self.conversation.answer(text)
+            return
         if self.running:
             await self.speaker.say("I'm still working on the last task. Say stop first.", force=True)
             return
@@ -138,7 +298,12 @@ class VoiceService:
         self.task = asyncio.create_task(self._run(session, text))
 
     async def _run(self, session: TaskSession, text: str) -> TaskResult:
-        res = await session.runner.run(text)
+        await asyncio.sleep(0)  # self.task is set: listening sees a running task
+        await self._listen_for_run()
+        try:
+            res = await session.runner.run(text)
+        finally:
+            await self.loop.listen("off")
         return await self._finished(res)
 
     async def _finished(self, res: TaskResult) -> TaskResult:
@@ -172,8 +337,11 @@ class VoiceService:
         session = self._session
         if m.kind in ("stop", "pause") and self.running and session is not None:
             self._stop_requested = m.kind == "stop"
+            # The app's guard pauses at once (a held action is refused), then the runner stops its step.
+            await self.loop.hold("pause", u, f"voice {m.kind}: {m.phrase}", force=True)
             session.runner.interrupt("voice")
             return
+        await self.loop.hold("release", u, f"{m.kind} not applicable now")
         if m.kind == "resume" and self.paused_task and session is not None and not self.running:
             task_id, self.paused_task = self.paused_task, None
             self.task = asyncio.create_task(self._resume(session, task_id))
@@ -185,7 +353,12 @@ class VoiceService:
 
     async def _resume(self, session: TaskSession, task_id: str) -> TaskResult:
         self._stop_requested = False
-        res = await session.runner.resume(task_id)
+        await asyncio.sleep(0)
+        await self._listen_for_run()
+        try:
+            res = await session.runner.resume(task_id)
+        finally:
+            await self.loop.listen("off")
         return await self._finished(res)
 
     async def aclose(self) -> None:
@@ -196,7 +369,8 @@ class VoiceService:
         if self._session_cm is not None:
             with contextlib.suppress(Exception):
                 await self._session_cm.__aexit__(None, None, None)
-        elif self._providers is not None:
+        # The session never closes providers it was given; close them only if this service built them.
+        if self._providers is not None and self._own_providers:
             await self._providers.aclose()
         await self.speech.aclose()
 

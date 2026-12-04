@@ -59,6 +59,8 @@ class BrainServer:
         self._ipc_file = ipc_file
         self._mode = mode
         self._server: Server | None = None
+        # Dev/test only (ipc/attach.py): the pid of an app attached to this brain, e.g. to signal it.
+        self.attached_pid: int | None = None
         self._started = time.monotonic()
         self._handlers: dict[str, Handler] = {}
         self.connections: set[ServerConnection] = set()

@@ -38,6 +38,7 @@ async def attached_app(
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.DEVNULL,
     )
+    server.attached_pid = proc.pid
     try:
         try:
             await server.wait_for_client(connect_timeout)

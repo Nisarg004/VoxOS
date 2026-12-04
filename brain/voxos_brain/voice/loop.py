@@ -10,6 +10,12 @@ streams them, and on key-up flushes and waits for the final transcript.
 - The final transcript goes to the voice bar (`ui.state.caption`) and then to `on_control` (a control
   phrase allowed right now) or `on_command`.
 - Timings (key-up → final, key-up → control) are kept per utterance for the latency report.
+
+Hands-free utterances (ADR-0010) arrive as `speech_start` (hands_free, held) … `speech_end` while the brain
+has listening on. They never start a task: their final transcript goes to `on_hands_free`, which answers a
+pending question, acts on a control phrase, or ignores the words. Every held utterance gets a verdict
+(`voice.hold`): pause for stop/pause phrases (also on partials, before the final), release otherwise, pause
+when the speech couldn't be transcribed (it might have been "ruko"). Several utterances may be in flight.
 """
 
 from __future__ import annotations
@@ -34,6 +40,8 @@ from voxos_brain.schemas.generated.ipc.audio_frame import AudioFrame
 from voxos_brain.schemas.generated.ipc.earcon import Earcon, EarconKind
 from voxos_brain.schemas.generated.ipc.ui_state import UIState
 from voxos_brain.schemas.generated.ipc.voice_event import VoiceEvent, VoiceEventKind
+from voxos_brain.schemas.generated.ipc.voice_hold import HoldAction, VoiceHold
+from voxos_brain.schemas.generated.ipc.voice_listen import ListenMode, VoiceListen
 from voxos_brain.voice.control import ControlKind, ControlMatch, match
 
 log = logging.getLogger("voxos.voice.loop")
@@ -53,6 +61,11 @@ class Utterance:
     final_at: float | None = None
     error: str | None = None
     audio_bytes: int = 0
+    hands_free: bool = False
+    held: bool = False
+    start_t_ms: float | None = None  # app clock at speech start (hands-free) / key-down
+    end_t_ms: float | None = None  # app clock at speech end / key-up
+    verdict: str | None = None  # held utterances: "release" | "pause"
 
     def timings(self) -> dict[str, float | None]:
         def ms(t: float | None) -> float | None:
@@ -62,6 +75,7 @@ class Utterance:
 
 
 CommandHandler = Callable[[Utterance], Awaitable[None]]
+HandsFreeHandler = Callable[[Utterance], Awaitable[None]]
 ControlHandler = Callable[[Utterance, ControlMatch], Awaitable[None]]
 KindsProvider = Callable[[], frozenset[ControlKind]]
 
@@ -76,15 +90,17 @@ class VoiceLoop:
         on_command: CommandHandler,
         on_control: ControlHandler,
         control_kinds: KindsProvider,
+        on_hands_free: HandsFreeHandler | None = None,
     ) -> None:
         self.server = server
         self.speech = speech
         self.cfg = cfg
         self.on_command = on_command
         self.on_control = on_control
+        self.on_hands_free = on_hands_free
         self.control_kinds = control_kinds
-        self.current: Utterance | None = None
-        self._task: asyncio.Task[None] | None = None
+        self.current: Utterance | None = None  # the latest utterance
+        self.active: dict[str, tuple[Utterance, asyncio.Task[None]]] = {}
         self.history: list[Utterance] = []  # recent utterances (timings, tests)
         server.on("voice.event", self._on_event)
         server.on("audio.frame", self._on_frame)
@@ -92,45 +108,105 @@ class VoiceLoop:
     # ------------------------------------------------------------------ IPC
     async def _on_event(self, msg: Message, conn: ServerConnection) -> None:
         assert isinstance(msg.payload, VoiceEvent)
-        ev = msg.payload
+        await self.accept_event(msg.payload)
+
+    async def accept_event(self, ev: VoiceEvent) -> None:
+        """A voice event from the app (or from an eval that feeds audio the way the app sends it)."""
         if ev.event == VoiceEventKind.ptt_start:
-            await self._cancel_current()
-            u = Utterance(ev.utterance_id or f"u-{time.monotonic_ns()}")
-            self.current = u
-            self._task = asyncio.create_task(self._run(u))
-        elif ev.event == VoiceEventKind.ptt_end:
-            cur = self.current
-            if cur is not None and (ev.utterance_id in (None, cur.id)) and cur.ended_at is None:
+            await self._cancel_all()
+            self._begin(Utterance(ev.utterance_id or f"u-{time.monotonic_ns()}", start_t_ms=ev.t_ms))
+        elif ev.event == VoiceEventKind.speech_start and ev.hands_free:
+            u = Utterance(
+                ev.utterance_id or f"h-{time.monotonic_ns()}",
+                hands_free=True,
+                held=bool(ev.held),
+                start_t_ms=ev.t_ms,
+            )
+            self._begin(u)
+        elif ev.event in (VoiceEventKind.ptt_end, VoiceEventKind.speech_end):
+            if ev.event == VoiceEventKind.speech_end and not ev.hands_free:
+                return
+            cur = self._find(ev.utterance_id)
+            if cur is not None and cur.ended_at is None:
                 cur.ended_at = time.monotonic()
+                cur.end_t_ms = ev.t_ms
                 cur.frames.put_nowait(None)
         elif ev.event == VoiceEventKind.ptt_cancel:
-            await self._cancel_current()
+            await self._cancel_all()
             await self._ui(PulseState.idle)
         elif ev.event == VoiceEventKind.mic_denied:
             await self._ui(
                 PulseState.needs_you, hint="Microphone access is off: System Settings → Privacy → Microphone."
             )
 
+    def _begin(self, u: Utterance) -> None:
+        self.current = u
+        self.active[u.id] = (u, asyncio.create_task(self._run_guarded(u)))
+
+    def _find(self, utterance_id: str | None) -> Utterance | None:
+        if utterance_id is not None:
+            hit = self.active.get(utterance_id)
+            return hit[0] if hit else None
+        return self.current
+
     async def _on_frame(self, msg: Message, conn: ServerConnection) -> None:
         assert isinstance(msg.payload, AudioFrame)
-        f = msg.payload
-        u = self.current
-        if u is None or u.ended_at is not None or (f.utterance_id and f.utterance_id != u.id):
+        await self.accept_frame(msg.payload)
+
+    async def accept_frame(self, f: AudioFrame) -> None:
+        u = self._find(f.utterance_id or None)
+        if u is None or u.ended_at is not None:
             return
         pcm = base64.b64decode(f.pcm16_b64)
         u.audio_bytes += len(pcm)
         u.frames.put_nowait(pcm)
 
-    async def _cancel_current(self) -> None:
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self._task
-        self._task, self.current = None, None
+    async def _cancel_all(self) -> None:
+        for u, task in list(self.active.values()):
+            if not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await task
+            if u.held and u.verdict is None:
+                await self.hold("pause", u, "cancelled")  # never leave a hold unresolved
+        self.active.clear()
+        self.current = None
+
+    async def hold(self, action: str, u: Utterance, reason: str, *, force: bool = False) -> None:
+        """The verdict on a held utterance (once). `force`: send a pause even if nothing was held (a stop
+        phrase while the guard wasn't armed, e.g. during planning)."""
+        if (not u.held and not force) or u.verdict is not None:
+            return
+        u.verdict = action
+        with contextlib.suppress(Exception):
+            await self.server.broadcast(
+                "voice.hold", VoiceHold(action=HoldAction(action), utterance_id=u.id, reason=reason)
+            )
+
+    async def listen(self, mode: str, *, hold_on_speech: bool = False, task_id: str | None = None) -> None:
+        msg = VoiceListen(
+            mode=ListenMode(mode),
+            hold_on_speech=hold_on_speech,
+            max_utterance_ms=self.cfg.voice.hands_free_max_utterance_ms,
+            task_id=task_id,
+        )
+        with contextlib.suppress(Exception):
+            await self.server.broadcast("voice.listen", msg)
 
     # ------------------------------------------------------------------ one utterance
+    async def _run_guarded(self, u: Utterance) -> None:
+        try:
+            await self._run(u)
+        finally:
+            if u.held and u.verdict is None and not asyncio.current_task().cancelling():  # type: ignore[union-attr]
+                await self.hold("release", u, "no control phrase")
+            hit = self.active.get(u.id)
+            if hit is not None and hit[0] is u:
+                del self.active[u.id]
+
     async def _run(self, u: Utterance) -> None:
-        await self._ui(PulseState.listening)
+        if not u.hands_free:
+            await self._ui(PulseState.listening)
         try:
             async with self.speech.stream(
                 language=self.cfg.voice.language,
@@ -150,6 +226,9 @@ class VoiceLoop:
             u.error = f"{e.kind.value}: {e.message}"
             log.warning("speech-to-text failed", extra={"kind": e.kind.value})
         self.history = [*self.history[-19:], u]
+        if u.hands_free:
+            await self._hands_free_final(u)
+            return
         if u.error and u.final is None:
             await self._earcon(EarconKind.error)
             await self._ui(PulseState.idle, hint=_stt_hint(u.error))
@@ -168,6 +247,27 @@ class VoiceLoop:
             return
         await self._earcon(EarconKind.heard)
         await self.on_command(u)
+
+    async def _hands_free_final(self, u: Utterance) -> None:
+        if u.control is not None:
+            return  # acted on a partial (the hold verdict went with it)
+        text = (u.final or "").strip()
+        if u.error and not text:
+            # Couldn't transcribe: it might have been "ruko". Safe direction: pause (then "continue").
+            await self.hold("pause", u, "speech not understood")
+            if u.held:
+                await self._ui(PulseState.needs_you, hint=_stt_hint(u.error))
+            return
+        if text:
+            await self._ui(PulseState.listening, caption=text)
+        kinds = self.control_kinds()
+        m = match(text, allow=kinds, max_extra_words=_extra(kinds)) if kinds and text else None
+        if m is not None:
+            u.control, u.control_at = m, time.monotonic()
+            await self.on_control(u, m)
+            return
+        if self.on_hands_free is not None and text:
+            await self.on_hands_free(u)
 
     async def _pump(self, u: Utterance, stream: SttStream) -> None:
         while True:

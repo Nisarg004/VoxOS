@@ -92,6 +92,11 @@ class Voice(_Section):
     # Speak only when it adds information (PRD §6.2); "never" = earcons and captions only.
     speak: Literal["auto", "never"] = "auto"
     stt_timeout_s: float = 8.0
+    # Hands-free listening (ADR-0010): mic on only while a task runs (control phrases; speech holds the next
+    # action until the words are known) and while a question waits for a spoken answer (yes/no, choice, done).
+    hands_free_during_runs: bool = True
+    hands_free_answers: bool = True
+    hands_free_max_utterance_ms: int = Field(default=8000, ge=1000, le=30000)
 
 
 class Laya(_Section):

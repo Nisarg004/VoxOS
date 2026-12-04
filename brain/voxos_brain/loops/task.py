@@ -64,6 +64,7 @@ from voxos_brain.schemas.generated.ipc.provider_status import (
 from voxos_brain.schemas.generated.ipc.task_update import StepStatus, TaskStatus, TaskStepView, TaskUpdate
 from voxos_brain.schemas.generated.ipc.user_interrupt import UserInterrupt
 from voxos_brain.schemas.generated.task_state import Budget, Checkpoint, HistoryEntry
+from voxos_brain.voice.readback import spoken
 
 log = logging.getLogger("voxos.loop.task")
 
@@ -72,6 +73,7 @@ MAX_ROUNDS = 12
 MAX_CLARIFICATIONS = 2
 PLANNER_VIEW = 60
 TEXT_ACTIONS = {ActionType.set_value, ActionType.type_text}
+ENTRY_ACTIONS = {ActionType.set_value, ActionType.type_text, ActionType.select_option}
 NONE_OPTION = "none"
 
 
@@ -159,6 +161,7 @@ class TaskRunner:
         self.risk = risk_gate or RiskGate()
         self.tz = tz
         self.interrupted = asyncio.Event()
+        self._last_entry: dict[str, str] | None = None
         self.interrupt_reason: str | None = None
         self.loop = ActionLoop(
             server,
@@ -597,8 +600,12 @@ class TaskRunner:
             self._check_budget(st, res)
             i = st.current_step
             step = st.plan[i]
+            self._last_entry = None
             r = await self._run_step(st, res, step, i)
             res.steps.append(r)
+            if r.outcome == Outcome.verified and self._last_entry is not None:
+                entered = [e for e in data.get("entered", []) if e.get("label") != self._last_entry["label"]]
+                data["entered"] = [*entered[-7:], self._last_entry]
             st.budget.steps_used = (st.budget.steps_used or 0) + 1
             st.budget.retries_used = (st.budget.retries_used or 0) + max(0, r.attempts - 1)
             st.history = [
@@ -722,6 +729,12 @@ class TaskRunner:
         if risk == Risk.high and not await self._confirm(st, res, step, cand):
             return StepResult(step.id, Outcome.cancelled, attempts=0, error="Okay, I didn't do it.")
         r = await self.loop.run_step(step, i, len(st.plan), st.task_id)
+        if r.outcome == Outcome.verified and step.action.value and step.action.type in ENTRY_ACTIONS:
+            # Kept (checkpoint, by _run_steps) for the read-back of a later high-risk step (§6.4).
+            self._last_entry = {
+                "label": candidate_label(cand) if cand is not None else step.goal,
+                "value": step.action.value,
+            }
         if self.decisions is not None and gate is not None:
             outcome = "pass" if r.outcome == Outcome.verified else "fail"
             for did in gate.decision_ids:
@@ -761,15 +774,26 @@ class TaskRunner:
 
     # ------------------------------------------------------------------ L3 conversation
     async def _confirm(self, st: TaskState, res: TaskResult, step: Step, cand: Candidate | None) -> bool:
+        hindi = self.cfg.voice.language == "hi-IN"
         readback = [ReadbackField(label="Action", value=step.goal)]
         if cand is not None:
             readback.append(ReadbackField(label="On", value=candidate_label(cand)))
-        if step.action.value and step.action.type in (
-            ActionType.set_value,
-            ActionType.type_text,
-            ActionType.select_option,
-        ):
-            readback.append(ReadbackField(label="Value", value=step.action.value))
+        if step.action.value and step.action.type in ENTRY_ACTIONS:
+            readback.append(
+                ReadbackField(
+                    label="Value",
+                    value=step.action.value,
+                    spoken=spoken("value", step.action.value, hindi=hindi),
+                )
+            )
+        else:
+            # A submit/delete/pay step: read back the key values this task entered (PRD §6.4).
+            for e in self._cp(st).get("entered", [])[-6:]:
+                readback.append(
+                    ReadbackField(
+                        label=e["label"], value=e["value"], spoken=spoken(e["label"], e["value"], hindi=hindi)
+                    )
+                )
         req = ConfirmRequest(
             request_id=f"cf-{uuid.uuid4().hex[:8]}",
             title=step.goal,
