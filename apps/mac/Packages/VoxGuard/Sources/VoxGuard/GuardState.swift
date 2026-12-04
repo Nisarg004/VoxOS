@@ -12,6 +12,8 @@ public enum StopReason: String, Sendable, Equatable {
     case takeover
     case screenLocked = "screen_locked"
     case rateLimit = "rate_limit"
+    /// Push-to-talk pressed during a run (the spoken words decide stop / pause / resume).
+    case voice
 
     public var interrupt: InterruptReason {
         switch self {
@@ -20,6 +22,7 @@ public enum StopReason: String, Sendable, Equatable {
         case .takeover: .takeover
         case .screenLocked: .screenLocked
         case .rateLimit: .rateLimit
+        case .voice: .voice
         }
     }
 }

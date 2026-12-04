@@ -24,7 +24,7 @@ DEFAULT_APP_BINARY = REPO / "build" / "VoxOS.app" / "Contents" / "MacOS" / "VoxO
 
 @asynccontextmanager
 async def attached_app(
-    app_binary: Path = DEFAULT_APP_BINARY, connect_timeout: float = 15.0
+    app_binary: Path = DEFAULT_APP_BINARY, connect_timeout: float = 15.0, env: dict[str, str] | None = None
 ) -> AsyncIterator[BrainServer]:
     if not os.path.exists(app_binary):  # noqa: ASYNC240 (dev tool, one stat before anything starts)
         raise FileNotFoundError(f"{app_binary} not found: run `make app` first")
@@ -34,7 +34,7 @@ async def attached_app(
     proc = await asyncio.create_subprocess_exec(
         str(app_binary),
         "--attach-brain",
-        env={**os.environ, "VOXOS_HOME": str(home)},
+        env={**os.environ, **(env or {}), "VOXOS_HOME": str(home)},
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.DEVNULL,
     )

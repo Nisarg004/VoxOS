@@ -16,6 +16,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from voxos_brain.config import Config, support_dir
 from voxos_brain.ipc.server import BrainServer
@@ -64,8 +65,19 @@ class VoiceConversation(IPCConversation):
 
 
 class VoiceService:
-    def __init__(self, server: BrainServer, cfg: Config, *, providers: ProviderSet | None = None) -> None:
+    def __init__(
+        self,
+        server: BrainServer,
+        cfg: Config,
+        *,
+        providers: ProviderSet | None = None,
+        bundle_id: str | None = None,
+        home: Path | None = None,
+    ) -> None:
         self.server = server
+        # Tests and evals pin the task's app; in real use each command acts on the app in front.
+        self.pinned_bundle_id = bundle_id
+        self.home = home
         self.cfg = cfg
         self.speech = SarvamSpeech(
             default_secrets(), stt_model=cfg.models.sarvam_stt, tts_model=cfg.models.sarvam_tts
@@ -105,7 +117,7 @@ class VoiceService:
             providers = self._providers or build_providers(self.cfg)
             self._providers = providers
             self._session_cm = task_session(
-                self.server, self.cfg, self.conversation, home=support_dir(), providers=providers
+                self.server, self.cfg, self.conversation, home=self.home or support_dir(), providers=providers
             )
             self._session = await self._session_cm.__aenter__()
         return self._session
@@ -118,7 +130,10 @@ class VoiceService:
             return
         self.paused_task = None
         session = await self._runner()
-        session.runner.bundle_id = None  # each command acts on the app in front at that moment
+        if self.pinned_bundle_id:
+            session.runner._set_app(self.pinned_bundle_id)
+        else:
+            session.runner._set_app_none()  # each command acts on the app in front at that moment
         self._stop_requested = False
         self.task = asyncio.create_task(self._run(session, text))
 

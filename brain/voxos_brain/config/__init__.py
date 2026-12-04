@@ -79,8 +79,9 @@ class Voice(_Section):
     """PRD §6. Push-to-talk is the default input (offices are noisy); the wake word ships off (flags)."""
 
     ptt_hotkey: str = "option+space"
-    # "auto" detects among hi-IN / en-IN (mixed = Hinglish); or pin one.
-    language: Literal["auto", "hi-IN", "en-IN"] = "auto"
+    # hi-IN + codemix (default): Hindi in Devanagari, English words in Latin. Measured better than "auto" for
+    # Hindi, English and Hinglish alike; auto sometimes picked Gujarati for short Hindi words (ADR-0009).
+    language: Literal["auto", "hi-IN", "en-IN"] = "hi-IN"
     # Sarvam realtime STT: fast | balanced | simulated (latency vs accuracy; measured in S7).
     stt_stream_type: Literal["fast", "balanced"] = "fast"
     # Sarvam STT mode: codemix keeps English words in Latin and Hindi words in Devanagari.

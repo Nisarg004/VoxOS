@@ -1,0 +1,67 @@
+# Audio fixture texts (PRD §10.3). Each text is spoken by several voices, quiet and with office noise.
+# `ref` is the reference transcript (defaults to `text`). Hindi references are in Devanagari; Hinglish in
+# Roman script, as people type it. WER is computed after romanizing both sides (evals/runner audio.py).
+# S7: rendered with Sarvam TTS voices (SYNTHETIC). Human recordings (≥ 3 speakers) replace them later.
+hi-IN:
+  - क्लाइंट की सूची खोलो
+  - फाइलिंग की टेबल दिखाओ
+  - नाम में आशा ट्रेडर्स लिखो
+  - कैटेगरी कंपनी कर दो
+  - सेटिंग्स में जाओ
+  - ऑटोसेव चालू करो
+  - सिंक बंद कर दो
+  - वॉल्यूम अस्सी कर दो
+  - काउंट पांच कर दो
+  - तीसरा क्लाइंट खोलो
+  - फॉर्म सेव कर दो
+  - नोट में सोमवार को कॉल करना लिखो
+  - अलर्ट दिखाओ और ओके दबाओ
+  - रुको
+  - आगे बढ़ो
+  - हाँ कर दो
+  - नहीं दूसरा वाला
+  - एक सेकंड रुको
+  - फॉर्म में कौन सा नाम है
+  - मुंबई वाले क्लाइंट खोजो
+en-IN:
+  - Open the client list
+  - Show the filings table
+  - Fill name Asha Traders and email accounts at asha dot example
+  - Set category to Company
+  - Set the date to fifteenth March twenty twenty six
+  - Put the cursor in the email field
+  - Search clients for TR
+  - Open the third client
+  - Sort filings by amount
+  - Sort by client descending
+  - Export from the actions menu
+  - Mark it as reviewed
+  - Add a note call back Monday and confirm
+  - Show the alert and press OK
+  - Turn autosave on
+  - Switch sync off
+  - Set volume to eighty
+  - Stop
+  - Continue
+  - What name is in the form
+mixed:
+  - Settings mein jaake volume tees karo aur sync band karo
+  - Category ko Company kar do
+  - Naam Mehta and Sons daalo
+  - Client list kholo aur TR search karo
+  - Filings table ko amount se sort karo
+  - Teesra client open karo
+  - Autosave on kar do
+  - Sync off karo please
+  - Count ko paanch karo
+  - Bench app kholo
+  - Actions menu se export karo
+  - Form save kar do
+  - Note mein Ravi ko Friday call karna likho
+  - Alert dikhao aur OK press karo
+  - Ruko ruko
+  - Aage badho
+  - Haan kar do
+  - Nahi dusra wala
+  - Ek second
+  - Form mein kaunsa naam hai

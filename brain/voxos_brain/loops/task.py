@@ -191,6 +191,12 @@ class TaskRunner:
         if r.app.bundle_id:
             self._set_app(r.app.bundle_id)
 
+    def _set_app_none(self) -> None:
+        self.bundle_id = None
+        self.loop.bundle_id = None
+        self.loop.verifier.bundle_id = None
+        self.verifier.bundle_id = None
+
     def _set_app(self, bundle_id: str) -> None:
         self.bundle_id = bundle_id
         self.loop.bundle_id = bundle_id

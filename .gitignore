@@ -31,3 +31,7 @@ ipc.json
 
 # Claude Code local
 .claude/settings.local.json
+
+# Synthetic audio fixtures: regenerate with `voxos-eval audio gen` (the manifest is tracked)
+evals/audio/synthetic/*.wav
+evals/audio/human/*.wav

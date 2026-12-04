@@ -106,5 +106,20 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--web-url", default=DEFAULT_URLS["web"])
     r.add_argument("--ready-timeout", type=float, default=30.0)
     r.add_argument("--out", default=str(REPO / "evals" / "reports"))
+    a = sub.add_parser("audio", help="audio fixtures (gen) and the STT WER report (wer)")
+    asub = a.add_subparsers(dest="audio_cmd", required=True)
+    ag = asub.add_parser("gen", help="render evals/audio/utterances.yaml with Sarvam TTS (synthetic)")
+    ag.add_argument("--voices", help="comma-separated Bulbul speakers (default shubh,priya,rahul)")
+    aw = asub.add_parser("wer", help="transcribe every fixture and write a WER/CER report")
+    aw.add_argument("--stream", action="store_true", help="realtime WebSocket instead of REST")
+    aw.add_argument("--limit", type=int)
+    aw.add_argument("--language", default="auto", help="auto | hi-IN | en-IN")
+    aw.add_argument("--out", default=str(REPO / "evals" / "reports"))
     args = p.parse_args(argv)
+    if args.cmd == "audio":
+        from . import audio
+
+        if args.audio_cmd == "gen":
+            sys.exit(audio.main_gen(args.voices))
+        sys.exit(audio.main_wer(args.stream, args.limit, Path(args.out), args.language))
     sys.exit(_validate(args.suites) if args.cmd == "validate" else _run(args))
