@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/config_result.json",
+  "title": "ConfigResult",
+  "description": "Brain -> app reply to config.get / config.set. Settings the UI may show, with how to edit each; safety-critical keys are shown read-only (thresholds are tuned only by evals, PRD §5.4) or not at all.",
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "error": {
+      "type": "string",
+      "description": "config.set refused: why. Nothing was written."
+    },
+    "restart_required": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Changed keys that take effect after the brain restarts."
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "title": "Setting",
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "help": {
+            "type": "string"
+          },
+          "value": {
+            "description": "Current value."
+          },
+          "kind": {
+            "title": "SettingKind",
+            "type": "string",
+            "enum": [
+              "bool",
+              "int",
+              "number",
+              "string",
+              "choice"
+            ]
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "restart": {
+            "type": "boolean",
+            "description": "Takes effect after a brain restart."
+          }
+        },
+        "required": [
+          "key",
+          "section",
+          "label",
+          "value",
+          "kind",
+          "editable"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "path",
+    "settings"
+  ],
+  "additionalProperties": false
+}

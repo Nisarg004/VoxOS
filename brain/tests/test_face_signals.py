@@ -138,9 +138,10 @@ class FakeRunner:
 class FakeStore:
     def __init__(self) -> None:
         self.saved: list[tuple[str, str]] = []
+        self.status: dict[str, str] = {}
 
     def load(self, task_id: str) -> Any:
-        return (SimpleNamespace(goal="Fill name", task_id=task_id), None)
+        return (SimpleNamespace(goal="Fill name", task_id=task_id), self.status.get(task_id, "paused"), None)
 
     def save(self, st: Any, status: str, message: str | None = None) -> None:
         self.saved.append((st.task_id, status))
@@ -212,3 +213,14 @@ async def test_typed_text_never_answers_an_open_question() -> None:
     await _msg(srv, "command.text", CommandText(text="haan"))
     assert not any(c[0] == "run" for c in fr.calls)
     assert "answer the open question" in srv.of("speak")[-1].text
+
+
+async def test_resume_a_given_task_only_when_it_is_paused() -> None:
+    srv, svc, fr, fs = _service()
+    fs.status["t-done"] = "done"
+    await _msg(srv, "run.control", RunControl(action=RunControlAction.resume, task_id="t-done"))
+    assert svc.task is None  # a finished task is never resumed
+    await _msg(srv, "run.control", RunControl(action=RunControlAction.resume, task_id="t-9"))
+    assert svc.task is not None
+    await svc.task
+    assert ("resume", "t-9") in fr.calls

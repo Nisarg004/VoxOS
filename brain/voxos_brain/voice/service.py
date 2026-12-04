@@ -337,9 +337,19 @@ class VoiceService:
                 await self.speaker.earcon(EarconKind.stopped)
                 await self._publish_cancelled(session)
             return
-        if self.paused_task and session is not None and not self.running:
-            task_id, self.paused_task = self.paused_task, None
-            self.task = asyncio.create_task(self._resume(session, task_id))
+        if self.running:
+            return
+        # Resume: the given task (Console inbox) or the one paused in this session.
+        task_id = msg.payload.task_id or self.paused_task
+        if task_id is None:
+            return
+        session = session or await self._runner()
+        loaded = session.store.load(task_id)
+        if loaded is None or loaded[1] not in ("paused", "waiting_user"):
+            log.info("resume ignored: not paused", extra={"task_id": task_id})
+            return
+        self.paused_task = None
+        self.task = asyncio.create_task(self._resume(session, task_id))
 
     async def _publish_cancelled(self, session: TaskSession | None) -> None:
         """A paused task cancelled from the UI: tell Mission Control it is over."""

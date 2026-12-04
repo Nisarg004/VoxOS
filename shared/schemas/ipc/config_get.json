@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/config_get.json",
+  "title": "ConfigGet",
+  "description": "App -> brain request (Settings): the brain's config as a flat list of settings. Reply: config.result.",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

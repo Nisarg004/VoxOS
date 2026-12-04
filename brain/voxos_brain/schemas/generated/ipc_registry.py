@@ -9,6 +9,9 @@ from .ipc.act_result import ActResult
 from .ipc.audio_frame import AudioFrame
 from .ipc.choice_request import ChoiceRequest
 from .ipc.command_text import CommandText
+from .ipc.config_get import ConfigGet
+from .ipc.config_result import ConfigResult
+from .ipc.config_set import ConfigSet
 from .ipc.confirm_request import ConfirmRequest
 from .ipc.earcon import Earcon
 from .ipc.error import ErrorMessage
@@ -18,8 +21,11 @@ from .ipc.health_pong import HealthPong
 from .ipc.perceive_request import PerceiveRequest
 from .ipc.perceive_result import PerceiveResult
 from .ipc.provider_status import ProviderStatus
+from .ipc.providers_check import ProvidersCheck
 from .ipc.request_closed import RequestClosed
 from .ipc.run_control import RunControl
+from .ipc.runs_query import RunsQuery
+from .ipc.runs_result import RunsResult
 from .ipc.secrets_provide import SecretsProvide
 from .ipc.speak import Speak
 from .ipc.stt_local import SttLocal
@@ -38,6 +44,9 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "audio.frame": AudioFrame,
     "choice.request": ChoiceRequest,
     "command.text": CommandText,
+    "config.get": ConfigGet,
+    "config.result": ConfigResult,
+    "config.set": ConfigSet,
     "confirm.request": ConfirmRequest,
     "earcon": Earcon,
     "error": ErrorMessage,
@@ -47,8 +56,11 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "perceive.request": PerceiveRequest,
     "perceive.result": PerceiveResult,
     "provider.status": ProviderStatus,
+    "providers.check": ProvidersCheck,
     "request.closed": RequestClosed,
     "run.control": RunControl,
+    "runs.query": RunsQuery,
+    "runs.result": RunsResult,
     "secrets.provide": SecretsProvide,
     "speak": Speak,
     "stt.local.final": SttLocal,
@@ -69,6 +81,9 @@ DIRECTIONS: dict[str, str] = {
     "audio.frame": "app->brain",
     "choice.request": "brain->app",
     "command.text": "app->brain",
+    "config.get": "app->brain",
+    "config.result": "brain->app",
+    "config.set": "app->brain",
     "confirm.request": "brain->app",
     "earcon": "brain->app",
     "error": "both",
@@ -78,8 +93,11 @@ DIRECTIONS: dict[str, str] = {
     "perceive.request": "brain->app",
     "perceive.result": "app->brain",
     "provider.status": "both",
+    "providers.check": "app->brain",
     "request.closed": "brain->app",
     "run.control": "app->brain",
+    "runs.query": "app->brain",
+    "runs.result": "brain->app",
     "secrets.provide": "app->brain",
     "speak": "brain->app",
     "stt.local.final": "app->brain",

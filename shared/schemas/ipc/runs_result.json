@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/runs_result.json",
+  "title": "RunsResult",
+  "description": "Brain -> app reply to runs.query. Only measured numbers: nothing is estimated (no 'hours saved' until it can be measured).",
+  "type": "object",
+  "properties": {
+    "runs": {
+      "type": "array",
+      "items": {
+        "title": "RunRow",
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "Task status as stored (planning, running, paused, waiting_user, done, failed, cancelled)."
+          },
+          "message": {
+            "type": "string"
+          },
+          "created_ms": {
+            "type": "integer"
+          },
+          "updated_ms": {
+            "type": "integer"
+          },
+          "verified_steps": {
+            "type": "integer"
+          },
+          "intent": {
+            "type": "string"
+          },
+          "bundle_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "title",
+          "status",
+          "created_ms",
+          "updated_ms"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "stats": {
+      "title": "RunStats",
+      "type": "object",
+      "properties": {
+        "today": {
+          "type": "integer",
+          "description": "Tasks started since local midnight."
+        },
+        "week_total": {
+          "type": "integer"
+        },
+        "week_done": {
+          "type": "integer"
+        },
+        "week_failed": {
+          "type": "integer"
+        },
+        "week_cancelled": {
+          "type": "integer"
+        },
+        "week_success_rate": {
+          "type": "number",
+          "description": "done / (done + failed + cancelled) over the last 7 days; absent when no task ended."
+        },
+        "week_median_done_s": {
+          "type": "number",
+          "description": "Median wall time of tasks that ended done (last 7 days)."
+        },
+        "needs_you": {
+          "type": "integer",
+          "description": "Tasks paused or waiting for the user."
+        }
+      },
+      "required": [
+        "today",
+        "week_total",
+        "week_done",
+        "week_failed",
+        "week_cancelled",
+        "needs_you"
+      ],
+      "additionalProperties": false
+    },
+    "detail": {
+      "title": "RunDetail",
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What was done, in order, as checkpointed (verified steps and steps done by the user)."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "steps_used": {
+          "type": "integer"
+        },
+        "retries_used": {
+          "type": "integer"
+        },
+        "elapsed_s": {
+          "type": "number"
+        },
+        "cost_used_usd": {
+          "type": "number"
+        },
+        "bundle_id": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "goal",
+        "status",
+        "steps"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "runs",
+    "stats"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/config_set.json",
+  "title": "ConfigSet",
+  "description": "App -> brain request: change settings. All or nothing: the brain validates every change (only editable keys, value in range) before writing config.toml (ADR-0004). Reply: config.result (error set and nothing written on a refusal).",
+  "type": "object",
+  "properties": {
+    "changes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "title": "ConfigChange",
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Dotted key, e.g. voice.language."
+          },
+          "value": {
+            "description": "New value (bool, number or string)."
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "changes"
+  ],
+  "additionalProperties": false
+}

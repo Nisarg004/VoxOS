@@ -140,6 +140,36 @@
       "schema": "request_closed.json",
       "title": "RequestClosed",
       "direction": "brain->app"
+    },
+    "runs.query": {
+      "schema": "runs_query.json",
+      "title": "RunsQuery",
+      "direction": "app->brain"
+    },
+    "runs.result": {
+      "schema": "runs_result.json",
+      "title": "RunsResult",
+      "direction": "brain->app"
+    },
+    "config.get": {
+      "schema": "config_get.json",
+      "title": "ConfigGet",
+      "direction": "app->brain"
+    },
+    "config.set": {
+      "schema": "config_set.json",
+      "title": "ConfigSet",
+      "direction": "app->brain"
+    },
+    "config.result": {
+      "schema": "config_result.json",
+      "title": "ConfigResult",
+      "direction": "brain->app"
+    },
+    "providers.check": {
+      "schema": "providers_check.json",
+      "title": "ProvidersCheck",
+      "direction": "app->brain"
     }
   }
 }

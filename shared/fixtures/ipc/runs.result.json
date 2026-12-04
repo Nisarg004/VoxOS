@@ -1,0 +1,47 @@
+{
+  "id": "00000000-0000-4000-8000-000000000030",
+  "type": "runs.result",
+  "ts": 1764745200030,
+  "payload": {
+    "runs": [
+      {
+        "task_id": "t-1",
+        "title": "Set category to Company",
+        "status": "done",
+        "message": "Done.",
+        "created_ms": 1764745100000,
+        "updated_ms": 1764745130000,
+        "verified_steps": 2,
+        "intent": "single_action",
+        "bundle_id": "com.voxos.bench"
+      }
+    ],
+    "stats": {
+      "today": 1,
+      "week_total": 1,
+      "week_done": 1,
+      "week_failed": 0,
+      "week_cancelled": 0,
+      "week_success_rate": 1.0,
+      "week_median_done_s": 30.0,
+      "needs_you": 0
+    },
+    "detail": {
+      "task_id": "t-1",
+      "goal": "Set category to Company",
+      "status": "done",
+      "message": "Done.",
+      "steps": [
+        "Open the Category menu (click) → verified",
+        "Choose Company (click) → verified"
+      ],
+      "notes": [],
+      "steps_used": 2,
+      "retries_used": 0,
+      "elapsed_s": 30.0,
+      "cost_used_usd": 0.012,
+      "bundle_id": "com.voxos.bench",
+      "mode": "hybrid"
+    }
+  }
+}

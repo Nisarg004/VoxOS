@@ -1,0 +1,13 @@
+{
+  "id": "00000000-0000-4000-8000-000000000032",
+  "type": "config.set",
+  "ts": 1764745200032,
+  "payload": {
+    "changes": [
+      {
+        "key": "voice.language",
+        "value": "en-IN"
+      }
+    ]
+  }
+}

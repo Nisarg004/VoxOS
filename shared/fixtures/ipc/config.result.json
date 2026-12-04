@@ -1,0 +1,36 @@
+{
+  "id": "00000000-0000-4000-8000-000000000033",
+  "type": "config.result",
+  "ts": 1764745200033,
+  "payload": {
+    "path": "/Users/x/Library/Application Support/VoxOS/config.toml",
+    "restart_required": [],
+    "settings": [
+      {
+        "key": "voice.language",
+        "section": "Voice",
+        "label": "Language",
+        "help": "What you speak.",
+        "value": "hi-IN",
+        "kind": "choice",
+        "choices": [
+          "auto",
+          "hi-IN",
+          "en-IN"
+        ],
+        "editable": true,
+        "restart": false
+      },
+      {
+        "key": "thresholds.act_direct_p",
+        "section": "Advanced",
+        "label": "Act directly at p ≥",
+        "value": 0.9,
+        "kind": "number",
+        "min": 0,
+        "max": 1,
+        "editable": false
+      }
+    ]
+  }
+}

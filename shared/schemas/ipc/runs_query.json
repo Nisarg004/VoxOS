@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/runs_query.json",
+  "title": "RunsQuery",
+  "description": "App -> brain request (Console Home, Runs, Needs you): recent tasks from the brain's task store and their stats; with task_id, also that task's detail. Reply: runs.result (reply_to = this id).",
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+    }
+  },
+  "additionalProperties": false
+}
