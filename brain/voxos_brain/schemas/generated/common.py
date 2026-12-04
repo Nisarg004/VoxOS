@@ -153,11 +153,12 @@ class ConditionType(StrEnum):
     clipboard_equals = "clipboard_equals"
     ocr_text_contains = "ocr_text_contains"
     vlm_judgement = "vlm_judgement"
+    screen_changed = "screen_changed"
 
 
 class Condition(BaseModel):
     """
-    A pre- or postcondition (PRD 5.2). Deterministic types first; vlm_judgement is last resort.
+    A pre- or postcondition (PRD 5.2). Deterministic types first; vlm_judgement is last resort. screen_changed (ADR-0008): the settled state hash differs from the one the action was decided on; weak, low-risk reversible steps only.
     """
 
     model_config = ConfigDict(

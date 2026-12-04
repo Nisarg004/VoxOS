@@ -116,7 +116,7 @@ class PerceiveResult(BaseModel):
     url: str | None = None
     timestamp: int
     state_hash: str
-    candidates: Annotated[list[Candidate], Field(max_length=15)]
+    candidates: Annotated[list[Candidate], Field(max_length=60)]
     secure_fields_present: bool
     tree_empty: bool | None = None
     settle: Annotated[SettleInfo | None, Field(title="SettleInfo")] = None

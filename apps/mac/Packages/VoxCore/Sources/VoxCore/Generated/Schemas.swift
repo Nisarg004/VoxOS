@@ -260,7 +260,8 @@ public struct Action: Codable, Equatable, Sendable {
 /// For wait_for.
 ///
 /// A pre- or postcondition (PRD 5.2). Deterministic types first; vlm_judgement is last
-/// resort.
+/// resort. screen_changed (ADR-0008): the settled state hash differs from the one the action
+/// was decided on; weak, low-risk reversible steps only.
 // MARK: - Condition
 public struct Condition: Codable, Equatable, Sendable {
     public let bundleID: String?
@@ -405,6 +406,7 @@ public enum ConditionType: String, Codable, Equatable, Sendable {
     case fileExists = "file_exists"
     case focusedElementIs = "focused_element_is"
     case ocrTextContains = "ocr_text_contains"
+    case screenChanged = "screen_changed"
     case urlMatches = "url_matches"
     case vlmJudgement = "vlm_judgement"
     case windowTitleContains = "window_title_contains"
@@ -1249,6 +1251,7 @@ public struct PerceiveRequest: Codable, Equatable, Sendable {
     /// Elements to re-locate (fingerprint, role/title queries). Matches are always included in
     /// the candidates; see perceive.result.located.
     public let locate: [ElementQuery]?
+    /// Default 15 (decisions, PRD 3.2). Up to 60 for the planner's view of the screen (ADR-0008).
     public let maxCandidates: Int?
     public let region: Rect?
     public let scope: PerceiveScope

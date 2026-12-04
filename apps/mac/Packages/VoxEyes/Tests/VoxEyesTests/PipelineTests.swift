@@ -150,7 +150,8 @@ final class PrunerTests: XCTestCase {
         XCTAssertEqual(out.kept.count, 2)
         XCTAssertEqual(out.kept.first?.node.title, "Export")
         XCTAssertTrue(out.kept.contains { $0.node.node.focused }, "focused form_name kept despite the cut")
-        XCTAssertLessThanOrEqual(Pruner(maxCandidates: 99).maxCandidates, 15)
+        XCTAssertEqual(Pruner().maxCandidates, 15)
+        XCTAssertEqual(Pruner(maxCandidates: 99).maxCandidates, Pruner.planningMaxCandidates)
     }
 
     func testOrderingIsDeterministic() {

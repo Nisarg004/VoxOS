@@ -22,7 +22,14 @@ class PerceiveRequest(BaseModel):
     region: common.Rect | None = None
     goal: str | None = None
     include_text_bearing: bool | None = None
-    max_candidates: Annotated[int | None, Field(ge=1, le=15)] = None
+    max_candidates: Annotated[
+        int | None,
+        Field(
+            description="Default 15 (decisions, PRD 3.2). Up to 60 for the planner's view of the screen (ADR-0008).",
+            ge=1,
+            le=60,
+        ),
+    ] = None
     bundle_id: Annotated[
         str | None,
         Field(

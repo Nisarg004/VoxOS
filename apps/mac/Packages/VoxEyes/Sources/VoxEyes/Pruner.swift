@@ -8,14 +8,17 @@ import Foundation
 /// Embedding similarity (also named in rule 3) needs the embeddings provider from Phase 2 (S5); until then the
 /// score is lexical + spatial only.
 public struct Pruner: Sendable {
+    /// Default (and the most a decision model sees, PRD §3.2).
     public static let maxCandidates = 15
+    /// The most a request may ask for: the planner's view of the screen (ADR-0008).
+    public static let planningMaxCandidates = 60
 
     public var includeTextBearing: Bool
     public var maxCandidates: Int
 
     public init(includeTextBearing: Bool = false, maxCandidates: Int = Pruner.maxCandidates) {
         self.includeTextBearing = includeTextBearing
-        self.maxCandidates = max(1, min(maxCandidates, Pruner.maxCandidates))
+        self.maxCandidates = max(1, min(maxCandidates, Pruner.planningMaxCandidates))
     }
 
     public struct Scored: Sendable {

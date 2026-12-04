@@ -125,7 +125,7 @@
         ],
         "additionalProperties": false
       },
-      "maxItems": 15
+      "maxItems": 60
     },
     "secure_fields_present": {
       "type": "boolean"
