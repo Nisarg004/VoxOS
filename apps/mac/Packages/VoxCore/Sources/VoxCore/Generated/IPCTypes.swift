@@ -27,6 +27,8 @@ public enum MessageType: String, CaseIterable, Sendable {
     case userInterrupt = "user.interrupt"
     case userResponse = "user.response"
     case voiceEvent = "voice.event"
+    case voiceHold = "voice.hold"
+    case voiceListen = "voice.listen"
 
     /// The Codable payload type for this message type.
     public var payloadType: any (Codable & Sendable).Type {
@@ -54,6 +56,8 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .userInterrupt: return UserInterrupt.self
         case .userResponse: return UserResponse.self
         case .voiceEvent: return VoiceEvent.self
+        case .voiceHold: return VoiceHold.self
+        case .voiceListen: return VoiceListen.self
         }
     }
 
@@ -82,6 +86,8 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .userInterrupt: return "app->brain"
         case .userResponse: return "app->brain"
         case .voiceEvent: return "app->brain"
+        case .voiceHold: return "brain->app"
+        case .voiceListen: return "brain->app"
         }
     }
 }

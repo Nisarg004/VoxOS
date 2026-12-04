@@ -115,6 +115,16 @@
       "schema": "earcon.json",
       "title": "Earcon",
       "direction": "brain->app"
+    },
+    "voice.listen": {
+      "schema": "voice_listen.json",
+      "title": "VoiceListen",
+      "direction": "brain->app"
+    },
+    "voice.hold": {
+      "schema": "voice_hold.json",
+      "title": "VoiceHold",
+      "direction": "brain->app"
     }
   }
 }

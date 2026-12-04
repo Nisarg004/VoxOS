@@ -107,6 +107,13 @@ public actor ActionExecutor {
                 error: ActError(code: f.code, message: f.message), method: nil, ok: false, postStateHash: nil,
                 value: nil)
         }
+        // Hands-free speech during the run (ADR-0010): wait until the brain says whether it was a control phrase.
+        if let hold = guardState.hold {
+            log.info("hands.held", ["action": request.action.type.rawValue, "utterance": hold.utteranceID])
+            await guardState.waitWhileHeld()
+            log.info(
+                "hands.hold_over", ["waited_ms": String(format: "%.0f", (ContinuousClock.now - started).milliseconds)])
+        }
         if let stop = guardState.paused {
             return fail(ActFailure(.paused, "run is paused (\(stop.reason.rawValue)); waiting for the brain to resume"))
         }

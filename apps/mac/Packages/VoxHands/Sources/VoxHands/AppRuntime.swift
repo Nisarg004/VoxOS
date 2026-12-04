@@ -32,6 +32,19 @@ public final class AppRuntime {
             guard guardState.isArmed() else { return false }
             return guardState.trip(.voice)
         }
+        // Hands-free speech during a run holds the next action at once; the brain's verdict on the words
+        // releases the hold or turns it into a pause (ADR-0010).
+        voice.onSpeechStart = { id in guardState.startHold(utteranceID: id) }
+        let hlog = log.child("guard")
+        voice.onHold = { h in
+            switch h.action {
+            case .release:
+                guardState.releaseHold(utteranceID: h.utteranceID)
+            case .pause:
+                guardState.trip(.voice)
+            }
+            hlog.info("voice.hold", ["action": h.action.rawValue, "reason": h.reason ?? ""])
+        }
     }
 
     /// Starts the input monitors (needs the main run loop) and answers the brain until the stream ends.
@@ -48,6 +61,7 @@ public final class AppRuntime {
         let hotkey = env["VOXOS_PTT_HOTKEY"] ?? "option+space"
         let ear = voice.start(client: client, messages: client.messages(), hotkey: hotkey == "off" ? nil : hotkey)
         if let path = env["VOXOS_VOICE_INJECT"] { injectVoiceFile(path) }
+        if let path = env["VOXOS_HANDSFREE_INJECT"] { injectHandsFreeOnSignal(path) }
         return Task {
             async let eyes: Void = perception.run(client: client, messages: eyesStream)
             async let act: Void = hands.run(client: client, messages: handsStream)
@@ -64,6 +78,22 @@ public final class AppRuntime {
             guard let wav = FileManager.default.contents(atPath: path), wav.count > 44 else { return }
             await voice.injectUtterance(wav.subdata(in: 44..<wav.count))
         }
+    }
+
+    private var signalSource: DispatchSourceSignal?
+
+    /// Dev/test: each SIGUSR1 feeds a 16 kHz mono PCM16 WAV into hands-free listening, as if spoken into the mic
+    /// (`VOXOS_HANDSFREE_INJECT`; the "ruko" latency test sends the signal mid-run).
+    private func injectHandsFreeOnSignal(_ path: String) {
+        signal(SIGUSR1, SIG_IGN)
+        let src = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+        let voice = voice
+        src.setEventHandler {
+            guard let wav = FileManager.default.contents(atPath: path), wav.count > 44 else { return }
+            Task { @MainActor in _ = await voice.injectHandsFree(wav.subdata(in: 44..<wav.count)) }
+        }
+        src.resume()
+        signalSource = src
     }
 
     /// The Stop button (and anything else in the UI that stops a run).

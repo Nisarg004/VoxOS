@@ -52,6 +52,13 @@ public struct EnergyVAD: Sendable {
         return rms > 0 ? 20 * log10(rms) : -120
     }
 
+    /// Ends speech without an event (a segment cut at its maximum length); the next loud frames start anew.
+    public mutating func forceEnd() {
+        inSpeech = false
+        above = 0
+        below = 0
+    }
+
     /// One 20 ms frame. Returns an event when the state changes.
     public mutating func feed(_ frame: ArraySlice<Int16>) -> Event? {
         let level = Self.dbfs(frame)
@@ -77,6 +84,81 @@ public struct EnergyVAD: Sendable {
             }
         }
         return nil
+    }
+}
+
+/// Hands-free speech segmentation (ADR-0010): mic samples in, speech segments out. Keeps the last
+/// `prerollChunks` chunks while nobody speaks, so the start of the first word (before the VAD is sure) isn't
+/// lost. A segment ends after the VAD's silence window or at `maxSamples` (forced).
+public struct SpeechSegmenter: Sendable {
+    public enum Output: Equatable, Sendable {
+        case start(preroll: [Data])
+        case frame(Data)
+        case end(forced: Bool)
+    }
+
+    public var vad = EnergyVAD()
+    public var prerollChunks = 3
+    public var maxSamples = 16_000 * 8
+    public private(set) var inSpeech = false
+    private var chunker = PCMChunker()
+    private var preroll: [Data] = []
+    private var carry: [Int16] = []
+    private var spoken = 0
+
+    public init(maxUtteranceMs: Int = 8000) {
+        maxSamples = 16 * max(1000, maxUtteranceMs)
+    }
+
+    /// 16 kHz mono samples, any count. The VAD runs on 20 ms frames; audio goes out in 100 ms chunks.
+    public mutating func feed(_ samples: [Int16]) -> [Output] {
+        var out: [Output] = []
+        var i = 0
+        carry.append(contentsOf: samples)
+        // Walk 20 ms VAD frames; chunk the audio up to each frame boundary so start/end land in order.
+        while carry.count - i >= 320 {
+            let frame = Array(carry[i..<i + 320])
+            i += 320
+            let event = vad.feed(frame[...])
+            if event == .speechStart, !inSpeech {
+                // The frames that triggered the VAD belong to the speech: push them after the preroll.
+                inSpeech = true
+                spoken = 0
+                out.append(.start(preroll: preroll))
+                preroll.removeAll()
+            }
+            let chunks = chunker.push(Self.bytes(frame))
+            if inSpeech {
+                spoken += 320
+                out += chunks.map { .frame($0) }
+                if event == .speechEnd || spoken >= maxSamples {
+                    if let rest = chunker.flush() { out.append(.frame(rest)) }
+                    out.append(.end(forced: event != .speechEnd))
+                    inSpeech = false
+                    if event != .speechEnd { vad.forceEnd() }
+                }
+            } else {
+                preroll += chunks
+                if preroll.count > prerollChunks { preroll.removeFirst(preroll.count - prerollChunks) }
+            }
+        }
+        carry.removeFirst(i)
+        return out
+    }
+
+    /// Mic off: end a segment in progress and forget the preroll.
+    public mutating func reset() -> [Output] {
+        var out: [Output] = []
+        if inSpeech {
+            if let rest = chunker.flush() { out.append(.frame(rest)) }
+            out.append(.end(forced: true))
+        }
+        self = SpeechSegmenter(maxUtteranceMs: maxSamples / 16)
+        return out
+    }
+
+    static func bytes(_ samples: [Int16]) -> Data {
+        samples.withUnsafeBufferPointer { Data(buffer: $0) }
     }
 }
 

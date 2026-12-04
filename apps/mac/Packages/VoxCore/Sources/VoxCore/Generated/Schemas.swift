@@ -1923,10 +1923,15 @@ public enum ResponseVia: String, Codable, Equatable, Sendable {
 // synthesized for types that have collections (such as arrays or dictionaries).
 
 /// App-side voice events (PRD §6.1-6.2). t_ms: app monotonic clock, milliseconds.
+/// Push-to-talk utterances: ptt_start/ptt_end; hands-free (voice.listen) utterances:
+/// speech_start/speech_end with hands_free true; held: the guard was put on hold at speech
+/// start (ADR-0010).
 // MARK: - VoiceEvent
 public struct VoiceEvent: Codable, Equatable, Sendable {
     public let detail: String?
     public let event: VoiceEventKind
+    public let handsFree: Bool?
+    public let held: Bool?
     public let speakID: String?
     public let tMS: Double?
     public let utteranceID: String?
@@ -1934,14 +1939,18 @@ public struct VoiceEvent: Codable, Equatable, Sendable {
     public enum CodingKeys: String, CodingKey {
         case detail = "detail"
         case event = "event"
+        case handsFree = "hands_free"
+        case held = "held"
         case speakID = "speak_id"
         case tMS = "t_ms"
         case utteranceID = "utterance_id"
     }
 
-    public init(detail: String?, event: VoiceEventKind, speakID: String?, tMS: Double?, utteranceID: String?) {
+    public init(detail: String?, event: VoiceEventKind, handsFree: Bool?, held: Bool?, speakID: String?, tMS: Double?, utteranceID: String?) {
         self.detail = detail
         self.event = event
+        self.handsFree = handsFree
+        self.held = held
         self.speakID = speakID
         self.tMS = tMS
         self.utteranceID = utteranceID
@@ -1958,4 +1967,76 @@ public enum VoiceEventKind: String, Codable, Equatable, Sendable {
     case pttStart = "ptt_start"
     case speechEnd = "speech_end"
     case speechStart = "speech_start"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// Brain -> app: the verdict on a hands-free utterance that put the run on hold (ADR-0010).
+/// release: not a control phrase, the held action may go ahead. pause: a stop/pause phrase,
+/// the guard pauses the run (reason voice) and held actions are refused.
+// MARK: - VoiceHold
+public struct VoiceHold: Codable, Equatable, Sendable {
+    public let action: HoldAction
+    public let reason: String?
+    public let utteranceID: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case action = "action"
+        case reason = "reason"
+        case utteranceID = "utterance_id"
+    }
+
+    public init(action: HoldAction, reason: String?, utteranceID: String?) {
+        self.action = action
+        self.reason = reason
+        self.utteranceID = utteranceID
+    }
+}
+
+public enum HoldAction: String, Codable, Equatable, Sendable {
+    case pause = "pause"
+    case release = "release"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// Brain -> app: hands-free listening (ADR-0010). The mic is on only while mode != off:
+/// during a run (`run`) or while a question waits for a spoken answer (`answer`). The app
+/// segments speech with its local VAD and sends each segment as speech_start / audio.frame /
+/// speech_end. With hold_on_speech, speech during an armed run puts the guard on hold at
+/// once (the next action waits) until the brain sends voice.hold.
+// MARK: - VoiceListen
+public struct VoiceListen: Codable, Equatable, Sendable {
+    public let holdOnSpeech: Bool?
+    public let maxUtteranceMS: Int?
+    public let mode: ListenMode
+    public let taskID: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case holdOnSpeech = "hold_on_speech"
+        case maxUtteranceMS = "max_utterance_ms"
+        case mode = "mode"
+        case taskID = "task_id"
+    }
+
+    public init(holdOnSpeech: Bool?, maxUtteranceMS: Int?, mode: ListenMode, taskID: String?) {
+        self.holdOnSpeech = holdOnSpeech
+        self.maxUtteranceMS = maxUtteranceMS
+        self.mode = mode
+        self.taskID = taskID
+    }
+}
+
+public enum ListenMode: String, Codable, Equatable, Sendable {
+    case answer = "answer"
+    case off = "off"
+    case run = "run"
 }

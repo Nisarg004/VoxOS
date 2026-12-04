@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/voice_hold.json",
+  "title": "VoiceHold",
+  "description": "Brain -> app: the verdict on a hands-free utterance that put the run on hold (ADR-0010). release: not a control phrase, the held action may go ahead. pause: a stop/pause phrase, the guard pauses the run (reason voice) and held actions are refused.",
+  "type": "object",
+  "properties": {
+    "action": {
+      "title": "HoldAction",
+      "type": "string",
+      "enum": ["release", "pause"]
+    },
+    "utterance_id": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    }
+  },
+  "required": ["action"],
+  "additionalProperties": false
+}

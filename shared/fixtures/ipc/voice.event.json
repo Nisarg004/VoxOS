@@ -5,6 +5,8 @@
   "payload": {
     "event": "ptt_start",
     "utterance_id": "u-1",
-    "t_ms": 1234.5
+    "t_ms": 1234.5,
+    "hands_free": false,
+    "held": false
   }
 }

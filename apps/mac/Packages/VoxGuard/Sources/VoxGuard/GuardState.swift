@@ -64,7 +64,12 @@ public final class GuardState: @unchecked Sendable {
     /// A task is running (`task.update` running/planning): armed until `disarm()`.
     public func armUntilDisarmed() { lock.withLock { _armedUntil = .now + .seconds(86_400) } }
 
-    public func disarm() { lock.withLock { _armedUntil = nil } }
+    public func disarm() {
+        lock.withLock {
+            _armedUntil = nil
+            _hold = nil
+        }
+    }
 
     /// Brain said the task (re)started: clear a pause.
     public func resume() { lock.withLock { _paused = nil } }
@@ -74,10 +79,57 @@ public final class GuardState: @unchecked Sendable {
         lock.withLock { observers.append(observer) }
     }
 
+    // MARK: Hold (ADR-0010)
+
+    /// A soft stop: the user started speaking during a run (hands-free). Unlike a pause, a hold doesn't
+    /// cancel anything and isn't refused: the next `act.execute` waits until the brain releases the hold
+    /// (not a control phrase) or turns it into a pause (stop/pause phrase). A hold that is never resolved
+    /// becomes a pause after `maxHold` (safe direction).
+    public struct Hold: Sendable, Equatable {
+        public let utteranceID: String
+        public let at: ContinuousClock.Instant
+    }
+
+    private var _hold: Hold?
+    public static let maxHold: Duration = .seconds(6)
+
+    public var hold: Hold? { lock.withLock { _hold } }
+
+    /// Starts a hold (only while armed and not paused). Returns false if none was started.
+    @discardableResult
+    public func startHold(utteranceID: String, at: ContinuousClock.Instant = .now) -> Bool {
+        lock.withLock {
+            guard _paused == nil, _armedUntil.map({ at < $0 }) ?? false else { return false }
+            if _hold == nil { _hold = Hold(utteranceID: utteranceID, at: at) }
+            return true
+        }
+    }
+
+    /// Ends the hold (any utterance id, or only the given one).
+    public func releaseHold(utteranceID: String? = nil) {
+        lock.withLock {
+            if utteranceID == nil || _hold?.utteranceID == utteranceID { _hold = nil }
+        }
+    }
+
+    /// Waits while a hold is on. Returns when it is released or the run is paused; a hold older than
+    /// `maxHold` trips a pause (reason voice).
+    public func waitWhileHeld(poll: Duration = .milliseconds(10)) async {
+        while let h = hold, paused == nil {
+            if ContinuousClock.now - h.at >= Self.maxHold {
+                trip(.voice)
+                return
+            }
+            try? await Task.sleep(for: poll)
+            if Task.isCancelled { return }
+        }
+    }
+
     /// Stops the run. Returns false if already paused (the first reason wins).
     @discardableResult
     public func trip(_ reason: StopReason, at: ContinuousClock.Instant = .now) -> Bool {
         let (stop, callbacks): (Stop?, [@Sendable (Stop) -> Void]) = lock.withLock {
+            _hold = nil
             guard _paused == nil else { return (nil, []) }
             let s = Stop(reason: reason, at: at)
             _paused = s

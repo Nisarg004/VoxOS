@@ -21,7 +21,7 @@ class VoiceEventKind(StrEnum):
 
 class VoiceEvent(BaseModel):
     """
-    App-side voice events (PRD §6.1-6.2). t_ms: app monotonic clock, milliseconds.
+    App-side voice events (PRD §6.1-6.2). t_ms: app monotonic clock, milliseconds. Push-to-talk utterances: ptt_start/ptt_end; hands-free (voice.listen) utterances: speech_start/speech_end with hands_free true; held: the guard was put on hold at speech start (ADR-0010).
     """
 
     model_config = ConfigDict(
@@ -32,3 +32,5 @@ class VoiceEvent(BaseModel):
     speak_id: str | None = None
     t_ms: float | None = None
     detail: str | None = None
+    hands_free: bool | None = None
+    held: bool | None = None

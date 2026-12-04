@@ -66,3 +66,38 @@ final class OSAllocatedUnfairLockBox: @unchecked Sendable {
     func append(_ r: StopReason) { lock.withLock { _values.append(r) } }
     var values: [StopReason] { lock.withLock { _values } }
 }
+
+// MARK: hold (ADR-0010)
+
+extension GuardStateTests {
+    func testHoldNeedsAnArmedRunAndReleases() async {
+        let g = GuardState()
+        XCTAssertFalse(g.startHold(utteranceID: "h1"))  // not armed: no hold
+        g.armUntilDisarmed()
+        XCTAssertTrue(g.startHold(utteranceID: "h1"))
+        XCTAssertEqual(g.hold?.utteranceID, "h1")
+        g.releaseHold(utteranceID: "other")
+        XCTAssertNotNil(g.hold)  // only its own release ends it
+        let waiter = Task { await g.waitWhileHeld(poll: .milliseconds(2)) }
+        try? await Task.sleep(for: .milliseconds(30))
+        g.releaseHold(utteranceID: "h1")
+        await waiter.value
+        XCTAssertNil(g.hold)
+        XCTAssertNil(g.paused)
+    }
+
+    func testPauseEndsTheHoldAndAStaleHoldBecomesAPause() async {
+        let g = GuardState()
+        g.armUntilDisarmed()
+        XCTAssertTrue(g.startHold(utteranceID: "h1"))
+        g.trip(.voice)
+        XCTAssertNil(g.hold)
+        XCTAssertEqual(g.paused?.reason, .voice)
+
+        let g2 = GuardState()
+        g2.armUntilDisarmed()
+        XCTAssertTrue(g2.startHold(utteranceID: "h2", at: .now - GuardState.maxHold))
+        await g2.waitWhileHeld(poll: .milliseconds(1))
+        XCTAssertEqual(g2.paused?.reason, .voice)  // never resolved → safe direction
+    }
+}

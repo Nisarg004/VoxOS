@@ -25,6 +25,8 @@ from .ipc.ui_state import UIState
 from .ipc.user_interrupt import UserInterrupt
 from .ipc.user_response import UserResponse
 from .ipc.voice_event import VoiceEvent
+from .ipc.voice_hold import VoiceHold
+from .ipc.voice_listen import VoiceListen
 
 PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "act.execute": ActExecute,
@@ -50,6 +52,8 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "user.interrupt": UserInterrupt,
     "user.response": UserResponse,
     "voice.event": VoiceEvent,
+    "voice.hold": VoiceHold,
+    "voice.listen": VoiceListen,
 }
 
 DIRECTIONS: dict[str, str] = {
@@ -76,4 +80,6 @@ DIRECTIONS: dict[str, str] = {
     "user.interrupt": "app->brain",
     "user.response": "app->brain",
     "voice.event": "app->brain",
+    "voice.hold": "brain->app",
+    "voice.listen": "brain->app",
 }

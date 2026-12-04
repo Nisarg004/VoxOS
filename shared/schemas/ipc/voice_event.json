@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "ipc/voice_event.json",
   "title": "VoiceEvent",
-  "description": "App-side voice events (PRD §6.1-6.2). t_ms: app monotonic clock, milliseconds.",
+  "description": "App-side voice events (PRD §6.1-6.2). t_ms: app monotonic clock, milliseconds. Push-to-talk utterances: ptt_start/ptt_end; hands-free (voice.listen) utterances: speech_start/speech_end with hands_free true; held: the guard was put on hold at speech start (ADR-0010).",
   "type": "object",
   "properties": {
     "event": {
@@ -31,6 +31,12 @@
     },
     "detail": {
       "type": "string"
+    },
+    "hands_free": {
+      "type": "boolean"
+    },
+    "held": {
+      "type": "boolean"
     }
   },
   "required": [

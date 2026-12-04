@@ -1,0 +1,11 @@
+{
+  "id": "00000000-0000-4000-8000-000000000024",
+  "type": "voice.listen",
+  "ts": 1764745200024,
+  "payload": {
+    "mode": "run",
+    "hold_on_speech": true,
+    "max_utterance_ms": 8000,
+    "task_id": "t-1"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/voice_listen.json",
+  "title": "VoiceListen",
+  "description": "Brain -> app: hands-free listening (ADR-0010). The mic is on only while mode != off: during a run (`run`) or while a question waits for a spoken answer (`answer`). The app segments speech with its local VAD and sends each segment as speech_start / audio.frame / speech_end. With hold_on_speech, speech during an armed run puts the guard on hold at once (the next action waits) until the brain sends voice.hold.",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "title": "ListenMode",
+      "type": "string",
+      "enum": ["off", "run", "answer"]
+    },
+    "hold_on_speech": {
+      "type": "boolean"
+    },
+    "max_utterance_ms": {
+      "type": "integer",
+      "minimum": 1000
+    },
+    "task_id": {
+      "type": "string"
+    }
+  },
+  "required": ["mode"],
+  "additionalProperties": false
+}

@@ -57,4 +57,69 @@ final class AudioMathTests: XCTestCase {
         XCTAssertNil(PushToTalk.parse("option"))
         XCTAssertNil(PushToTalk.parse("hyper+space"))
     }
+
+    // MARK: hands-free segmentation (ADR-0010)
+
+    private func samples(_ amplitude: Double, ms: Int) -> [Int16] {
+        (0..<(16 * ms)).map { i in Int16(amplitude * 32767 * sin(Double(i) * 0.3)) }
+    }
+
+    func testSegmenterStartsWithPrerollAndEnds() {
+        var seg = SpeechSegmenter(maxUtteranceMs: 8000)
+        var out = seg.feed(samples(0.001, ms: 1000))  // quiet: fills the preroll only
+        XCTAssertTrue(out.isEmpty)
+        out = seg.feed(samples(0.3, ms: 500))
+        guard case .start(let preroll) = out.first else { return XCTFail("no start: \(out)") }
+        XCTAssertEqual(preroll.count, 3)  // 300 ms before the VAD was sure
+        XCTAssertTrue(seg.inSpeech)
+        out += seg.feed(samples(0.001, ms: 600))
+        XCTAssertEqual(out.last, .end(forced: false))
+        XCTAssertFalse(seg.inSpeech)
+        // Speech audio = preroll + every frame: nothing between start and end is lost.
+        let frameBytes = out.reduce(0) { n, o in if case .frame(let d) = o { return n + d.count } else { return n } }
+        XCTAssertGreaterThanOrEqual(frameBytes, 500 * 32)
+    }
+
+    func testSegmenterCutsAtMaxLength() {
+        var seg = SpeechSegmenter(maxUtteranceMs: 1000)
+        _ = seg.feed(samples(0.001, ms: 500))
+        let out = seg.feed(samples(0.3, ms: 2500))
+        XCTAssertEqual(out.filter { $0 == .end(forced: true) }.count, 2)  // two 1 s segments, then a third starts
+    }
+
+    func testHandsFreeListenerHoldsOnlyDuringRuns() {
+        let l = HandsFreeListener()
+        final class Box: @unchecked Sendable {
+            var holds: [String] = []
+            var emits: [String] = []
+        }
+        let box = Box()
+        l.onSpeechStart = { id in
+            box.holds.append(id)
+            return true
+        }
+        l.emit = { e in
+            switch e {
+            case .start(_, let held, _): box.emits.append("start:\(held)")
+            case .frame: break
+            case .end(_, let forced): box.emits.append("end:\(forced)")
+            }
+        }
+        l.feed(samples(0.3, ms: 300))  // off: ignored
+        XCTAssertTrue(box.emits.isEmpty)
+        l.configure(mode: .answer, holdOnSpeech: true, maxUtteranceMs: nil)  // answers never hold
+        l.feed(samples(0.001, ms: 500))
+        l.feed(samples(0.3, ms: 300))
+        l.feed(samples(0.001, ms: 500))
+        XCTAssertEqual(box.emits, ["start:false", "end:false"])
+        XCTAssertTrue(box.holds.isEmpty)
+        l.configure(mode: .run, holdOnSpeech: true, maxUtteranceMs: nil)
+        l.feed(samples(0.3, ms: 300))
+        XCTAssertEqual(box.holds.count, 1)
+        XCTAssertEqual(box.emits.last, "start:true")
+        l.mute(true)  // VoxOS speaks: the segment ends, nothing is heard
+        XCTAssertEqual(box.emits.last, "end:true")
+        l.feed(samples(0.3, ms: 300))
+        XCTAssertEqual(box.holds.count, 1)
+    }
 }

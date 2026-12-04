@@ -1,7 +1,8 @@
 @preconcurrency import AVFoundation
 import Foundation
 
-/// Microphone → PCM16 16 kHz mono, in 100 ms chunks (PRD §6.1). Runs only while push-to-talk is held.
+/// Microphone → PCM16 16 kHz mono, in 100 ms chunks (PRD §6.1). Runs while push-to-talk is held, or while the
+/// brain has hands-free listening on (a task runs or a question waits for an answer, ADR-0010).
 /// The tap runs on the audio thread; chunks and VAD events are handed to `onChunk` / `onVAD` there.
 public final class MicCapture: @unchecked Sendable {
     public static let sampleRate: Double = 16_000
@@ -17,8 +18,12 @@ public final class MicCapture: @unchecked Sendable {
     private var running = false
     public var onChunk: (@Sendable (Data) -> Void)?
     public var onVAD: (@Sendable (EnergyVAD.Event) -> Void)?
+    /// Every converted buffer (16 kHz mono), for hands-free segmentation (ADR-0010).
+    public var onSamples: (@Sendable ([Int16]) -> Void)?
 
     public init() {}
+
+    public var isRunning: Bool { lock.withLock { running } }
 
     public static var authorization: AVAuthorizationStatus { AVCaptureDevice.authorizationStatus(for: .audio) }
 
@@ -105,6 +110,7 @@ public final class MicCapture: @unchecked Sendable {
             vadCarry.removeFirst(320)
         }
         lock.unlock()
+        onSamples?(samples)
         for c in chunks { onChunk?(c) }
         for e in events { onVAD?(e) }
     }
