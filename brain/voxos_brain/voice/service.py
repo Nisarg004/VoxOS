@@ -331,9 +331,17 @@ class VoiceService:
                 # The app tripped its guard already (the current action is cancelled); stop the step here.
                 self._stop_requested = action == RunControlAction.stop
                 session.runner.interrupt("stop_button")
-            elif action == RunControlAction.stop and self.paused_task:
-                await self._cancel_stored(self.paused_task)
-                self.paused_task = None
+            elif action == RunControlAction.stop and (msg.payload.task_id or self.paused_task):
+                task_id = msg.payload.task_id or self.paused_task
+                assert task_id is not None
+                session = session or await self._runner()
+                loaded = session.store.load(task_id)
+                if loaded is None or loaded[1] not in ("paused", "waiting_user"):
+                    return  # never rewrite a finished task
+                await self._cancel_stored(task_id)
+                if task_id == self.paused_task:
+                    self.paused_task = None
+                self.task_id = task_id
                 await self.speaker.earcon(EarconKind.stopped)
                 await self._publish_cancelled(session)
             return

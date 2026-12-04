@@ -224,3 +224,13 @@ async def test_resume_a_given_task_only_when_it_is_paused() -> None:
     assert svc.task is not None
     await svc.task
     assert ("resume", "t-9") in fr.calls
+
+
+async def test_stop_a_named_paused_task_from_the_inbox() -> None:
+    srv, _svc, _fr, fs = _service()
+    fs.status["t-old"] = "done"
+    await _msg(srv, "run.control", RunControl(action=RunControlAction.stop, task_id="t-old"))
+    assert fs.saved == []  # a finished task is left alone
+    await _msg(srv, "run.control", RunControl(action=RunControlAction.stop, task_id="t-7"))
+    assert fs.saved == [("t-7", "cancelled")]
+    assert srv.of("task.update")[-1].trace_id == "t-7"
