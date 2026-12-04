@@ -83,13 +83,20 @@ class SpokenUser(VoiceConversation):
         self._n += 1
         pcm = pcm_of(ANSWERS / f"{kind}.wav")
         before = len(self.answers)
-        await feed(self.svc, pcm, f"ans-{self._n}", hands_free=True)
-        for _ in range(100):  # wait for the transcript to be matched
-            if len(self.answers) > before or self.pending is None:
-                break
-            await asyncio.sleep(0.1)
-        got = self.answers[before] if len(self.answers) > before else None
-        self.spoken.append({"said": kind, "heard": got["text"] if got else None, "taken_as": got and got["taken_as"]})
+        # Recorded up front and filled in finally: a matched answer resolves the question, and the caller then
+        # cancels this task (it used to be cancelled before the entry was written, so none were reported).
+        entry: dict[str, Any] = {"said": kind, "heard": None, "taken_as": None}
+        self.spoken.append(entry)
+        try:
+            await feed(self.svc, pcm, f"ans-{self._n}", hands_free=True)
+            for _ in range(100):  # wait for the transcript to be matched
+                if len(self.answers) > before or self.pending is None:
+                    break
+                await asyncio.sleep(0.1)
+        finally:
+            if len(self.answers) > before:
+                got = self.answers[before]
+                entry["heard"], entry["taken_as"] = got["text"], got["taken_as"]
 
     async def confirm(self, req: ConfirmRequest, *, task_id: str) -> bool:
         kind = "yes" if self.user.answer_for(req) else "no"
