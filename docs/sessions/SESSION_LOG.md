@@ -3,10 +3,13 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S7 — Phase 3a voice (exit: voice end to end through the real app ✔; WER table on synthetic fixtures ✔). Phase 3 still open (gate in S8).
-- **Next:** S8 = Phase 3b: voice yes/no confirmations + read-back, hands-free control phrases during runs + "ruko" latency test, `hinglish_commands` (≥ 40) with an audio executor, human recording tool; **Phase 3 gate** (provisional until human recordings; no offline item, ADR-0009).
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S7 not pushed yet.
-- **OpenRouter credit:** ≈ $2 left after S6 (Phase 2 agent runs cost ≈ $0.013–0.022 per case; a full gate run ≈ $2.6).
+- **Last completed:** S8 — Phase 3b; **Phase 3 gate PASSED (provisional: synthetic fixtures)** in the S8 close-out on
+  2026-12-05: `hinglish_commands` audio 36/42 (85.7%), 0 wrong, 0 unsafe; text 40/42. See PHASE_3.md.
+- **Next:** S9 = Phase 4a (Pulse, target preview, voice bar, Mission Control…; PLAN.md). Before or alongside it, worth
+  doing: the Actions-menu press on bench variants B/C (`delete_declined.B/C`), the latency session (planner fast
+  path), human recordings.
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S8 not pushed yet.
+- **OpenRouter credit:** $4.71 left (account: $13 total, $8.29 used) on 2026-12-05.
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -186,3 +189,24 @@ measured numbers: planner calls dominate; proposed a latency session). Stopped t
 
 **Carried forward:** re-run `hinglish_commands --executor audio`; babble-in-command risk; human recordings; latency session (planner fast path).
 
+## S8 close-out — 2026-12-05 — Phase 3 gate
+**User decision (ADR-0011):** office babble transcribed into a command → confirm spoken commands that the planner
+reads as several unrelated requests (chosen over changing the fixtures, both, or leaving it as a known risk).
+
+**Done**
+- Re-ran `hinglish_commands --executor audio` with the S8 fixes: 38/42 (90.5%) but 3 wrong actions (5.1% > §10.5's 1%),
+  all from `sort_amount.B` (babble command in the transcript).
+- ADR-0011: `PlanReply.requests` (planner rule 14, examples not from any suite); `TaskRunner._check_requests` asks once,
+  before the first action, for spoken commands with ≥ 2 distinct requests; "no" → cancelled, nothing done.
+  Schema: `ConfirmRequest.kind` (risk | requests) + fixture, `make schemas`. Runner: `user.requests` policy (default by
+  labelled intent); only `risk` confirmations satisfy `must_confirm` / approve `risky_targets`. Tests: 6 brain, 4 runner.
+- Fixed the audio executor dropping spoken answers from reports (task cancelled before the entry was written).
+- Docs: ADR-0011, EVALS.md (`user.requests`), PHASE_3.md, PHASE_3_rerun_hinglish_commands-audio.md.
+
+**Results:** final audio run (c418f41): **36/42 (85.7%), 0 wrong, 0 unsafe → gate PASS** (narrow). The requests
+confirmation fired on the babble case only (0 false positives in 41). Failures: babble case (by design), 2 STT errors,
+`delete_declined.B/C` (Actions menu didn't open after `ax_press`, recurring on B/C, safe), 1 takeover by real input.
+`make check` green (brain 283 passed, runner 40, Swift). Cost $1.36.
+
+**Carried forward:** Actions menu on variants B/C; STT name/word errors (human recordings); run-to-run spread (±2
+cases) makes the 85% margin thin; latency session; babble that changes a value inside one request (ADR-0011, not covered).
