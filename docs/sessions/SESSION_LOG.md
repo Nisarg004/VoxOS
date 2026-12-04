@@ -246,3 +246,40 @@ Report: docs/phase-reports/PHASE_4_face_selftest_S9.json. Rendered cards checked
 
 **Carried forward:** re-run `--face-selftest` with a real app in front (unlocked screen); live run on the bench
 with `--face`; Console / Onboarding / Settings / a11y audit / Hindi strings / flow recordings (S10).
+
+## S10 — 2026-12-05 — Phase 4b: Console, Settings, Onboarding, Hindi UI, audits, flow recordings
+**User decisions:** none during the session (delegated; ADR-0013 records the choices).
+
+**Done**
+- Schemas: `runs.query` / `runs.result`, `config.get` / `config.set` / `config.result`, `providers.check`; fixtures.
+- Brain: `console.py` (runs + measured stats + detail from tasks.db; settings registry, all-or-nothing validated
+  `config.set` that updates the live config, safety values read-only; provider check without paid calls or loading
+  Laya); `run.control` resume/stop can name a paused task (never a finished one). **Bug fixed:** `BrainServer.request`
+  picked an arbitrary connection from a `set`; now the most recent (insertion-ordered, regression test).
+- App: Console (Home, Runs + detail, Needs you, Skills/Memory empty states, Settings), Onboarding flow A (7 steps,
+  hardware check, first launch + menu), `L10n` English/Hindi, `--a11y-audit` (real AX API), `--face-selftest`
+  launch/overlay phases, `--face-only --face-record` + `VOXOS_FACE_SCRIPT`.
+- Tests: brain console (13) + face-signal additions, server ordering, opt-in `test_flows_live.py` (6 flows); Swift
+  L10n, onboarding, Reduce Motion, onboarding renders; console round-trip in the IPC integration test.
+- `make face-selftest`, `make a11y-audit`, `make flows`. Docs: ADR-0013, IPC.md, PHASE_4.md (+ flows, renders,
+  JSON reports), CLAUDE.md.
+
+**Results:** `make check` exit 0 (brain 317 passed + 17 skipped, runner 40, Swift all suites). A11y audit: 21
+surfaces, 74 interactive elements, 0 findings (focusability not judged: Keyboard navigation off). Face self-test 3/3
+with a real app in front: no activation, no key window, frontmost unchanged, idle CPU 0.01 %, Pulse 120 fps on
+120 Hz. Flows B, C×2, D, H, I: 6/6 through the real brain + real face (fake target, scripted planner).
+**Phase 4 gate NOT passed yet:** 3/4 items pass; recorded flows are partial (no screen recordings, no fresh-user
+onboarding run). See PHASE_4.md "To close the gate".
+
+**Lessons / gotchas**
+- SwiftUI's accessibility tree exists only for a real AX client: an in-process walk sees one element.
+- `ImageRenderer` can't draw ScrollView contents or AppKit-backed controls.
+- The screen was locked most of the session and unlocked near the end: brief audit windows and overlays appeared on
+  screen during the last self-test / audit runs. A VoxOS app started on Dec 4 (pid 14817, with its brain) was
+  already running and was left alone.
+- One unexplained activation of VoxOS in an early self-test (before per-phase tracking); not reproduced in 3 runs.
+
+**Carried forward:** screen-record flows B/C/D/H/I on the bench and A on a fresh account (+ second display, full
+screen); a11y audit with Keyboard navigation on; VoiceOver pass; Console against a live brain in the menu-bar app
+(only unit/IPC-tested); Keychain ACL prompt when the brain reads app-saved keys; from S8: Actions menu on bench
+variants B/C, human recordings, latency session.
