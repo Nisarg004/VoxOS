@@ -1,0 +1,14 @@
+{"event":"connected true","pulse":"idle","t_ms":10}
+{"current_step":"","event":"task.update running steps=0 current=-","pulse":"planning","run_status":"running","steps":[],"t_ms":43}
+{"current_step":"","event":"task.update planning steps=0 current=-","pulse":"planning","run_status":"planning","steps":[],"t_ms":83}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["pending:do it"],"t_ms":101}
+{"current_step":"s1","event":"task.update running steps=1 current=s1","pulse":"acting","run_status":"running","steps":["running:do it"],"t_ms":116}
+{"current_step":"s1","event":"act.preview do it","pulse":"acting","run_status":"running","steps":["running:do it"],"t_ms":131}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["verified:do it"],"t_ms":716}
+{"current_step":"","event":"task.update waiting_user steps=1 current=-","pulse":"needs_you","run_status":"waiting_user","steps":["verified:do it"],"t_ms":732}
+{"current_step":"","event":"handoff.request h-bd80ea2e other","prompt":"handoff:h-bd80ea2e","pulse":"needs_you","run_status":"waiting_user","steps":["verified:do it"],"t_ms":745}
+{"current_step":"","event":"answered h-bd80ea2e","pulse":"needs_you","run_status":"waiting_user","steps":["verified:do it"],"t_ms":2318}
+{"current_step":"","event":"request.closed h-bd80ea2e answered","pulse":"needs_you","run_status":"waiting_user","steps":["verified:do it"],"t_ms":2344}
+{"current_step":"","event":"task.update planning steps=1 current=-","pulse":"planning","run_status":"planning","steps":["verified:do it"],"t_ms":2345}
+{"current_step":"","event":"task.update done steps=1 current=-","pulse":"done","run_status":"done","steps":["verified:do it"],"summary":"Name filled; you set the password.","t_ms":2356}
+{"current_step":"","event":"connected false","pulse":"idle","run_status":"done","steps":["verified:do it"],"summary":"Name filled; you set the password.","t_ms":3866}

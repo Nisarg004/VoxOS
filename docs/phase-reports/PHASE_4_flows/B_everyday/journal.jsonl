@@ -1,0 +1,9 @@
+{"event":"connected true","pulse":"idle","t_ms":15}
+{"current_step":"","event":"task.update running steps=0 current=-","pulse":"planning","run_status":"running","steps":[],"t_ms":52}
+{"current_step":"","event":"task.update planning steps=0 current=-","pulse":"planning","run_status":"planning","steps":[],"t_ms":95}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["pending:do it"],"t_ms":111}
+{"current_step":"s1","event":"task.update running steps=1 current=s1","pulse":"acting","run_status":"running","steps":["running:do it"],"t_ms":126}
+{"current_step":"s1","event":"act.preview do it","pulse":"acting","run_status":"running","steps":["running:do it"],"t_ms":141}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["verified:do it"],"t_ms":733}
+{"current_step":"","event":"task.update done steps=1 current=-","pulse":"done","run_status":"done","steps":["verified:do it"],"summary":"Done.","t_ms":749}
+{"current_step":"","event":"connected false","pulse":"idle","run_status":"done","steps":["verified:do it"],"summary":"Done.","t_ms":2251}

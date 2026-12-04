@@ -1,0 +1,6 @@
+{"current_step":"","event":"task.update running steps=0 current=-","pulse":"planning","run_status":"running","steps":[],"t_ms":14}
+{"current_step":"","event":"connected true","pulse":"planning","run_status":"running","steps":[],"t_ms":80}
+{"current_step":"","event":"task.update planning steps=0 current=-","pulse":"planning","run_status":"planning","steps":[],"t_ms":83}
+{"current_step":"","degraded":["planner"],"event":"provider.status hybrid","pulse":"planning","run_status":"planning","steps":[],"t_ms":101}
+{"current_step":"","degraded":["planner"],"event":"task.update failed steps=0 current=-","pulse":"stopped","run_status":"failed","steps":[],"summary":"I stopped safely because the planning service is not reachable. Nothing was changed. You can resume this task later.","t_ms":112}
+{"current_step":"","degraded":["planner"],"event":"connected false","pulse":"stopped","run_status":"failed","steps":[],"summary":"I stopped safely because the planning service is not reachable. Nothing was changed. You can resume this task later.","t_ms":1566}

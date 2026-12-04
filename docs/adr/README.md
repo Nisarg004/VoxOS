@@ -16,3 +16,4 @@ Every deviation from docs/PRD.md is recorded here (CLAUDE.md rule). Format: cont
 | [0010](0010-hands-free-voice.md) | Hands-free voice during runs: local VAD hold + Sarvam words, spoken answers, read-back, audio executor | Accepted (S8) |
 | [0011](0011-spoken-multi-request-confirmation.md) | Spoken commands heard as several unrelated requests are confirmed before acting (`PlanReply.requests`, `ConfirmRequest.kind`) | Accepted (S8) |
 | [0012](0012-face-v1.md) | Face v1: app-derived Pulse, Core Animation overlays, `command.text` / `run.control` / `request.closed`, richer `task.update`, guard ignores input on VoxOS's own windows | Accepted (S9) |
+| [0013](0013-console-settings-onboarding.md) | Console, Settings, Onboarding v1: brain-served data (`runs.query`, `config.get/set`, `providers.check`), settings registry with read-only safety values, L10n table, a11y audit and flow recorder in the real app | Accepted (S10) |

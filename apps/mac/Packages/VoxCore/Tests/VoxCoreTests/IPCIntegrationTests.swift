@@ -74,6 +74,25 @@ final class IPCIntegrationTests: XCTestCase {
         XCTAssertEqual(try reply.decodePayload(as: ErrorMessage.self).code, "unknown_type")
         _ = try await client.ping()
 
+        // Console / Settings queries round-trip through the real brain (ADR-0013); the config is the test home's.
+        let runs = try await client.request(try Envelope.make(.runsQuery, payload: RunsQuery(limit: 5, taskID: nil)))
+        XCTAssertEqual(runs.messageType, .runsResult)
+        XCTAssertEqual(try runs.decodePayload(as: RunsResult.self).runs, [])
+        let cfg = try await client.request(try Envelope.make(.configGet, payload: ConfigGet()))
+        let settings = try cfg.decodePayload(as: ConfigResult.self).settings
+        XCTAssertEqual(settings.first { $0.key == "thresholds.act_direct_p" }?.editable, false)
+        let set = try await client.request(
+            try Envelope.make(
+                .configSet, payload: ConfigSet(changes: [ConfigChange(key: "voice.speak", value: .string("never"))])))
+        let setResult = try set.decodePayload(as: ConfigResult.self)
+        XCTAssertNil(setResult.error)
+        XCTAssertEqual(setResult.settings.first { $0.key == "voice.speak" }?.value, .string("never"))
+        let refused = try await client.request(
+            try Envelope.make(
+                .configSet,
+                payload: ConfigSet(changes: [ConfigChange(key: "thresholds.act_direct_p", value: .number(0.5))])))
+        XCTAssertNotNil(try refused.decodePayload(as: ConfigResult.self).error)
+
         // Wrong token ⇒ rejected during the handshake (401).
         let intruder = IPCClient(log: log)
         do {

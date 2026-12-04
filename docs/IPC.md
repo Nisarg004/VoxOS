@@ -126,10 +126,23 @@ takeover, screen lock) the app sends `user.interrupt {reason}`.
 - The app derives the Pulse from these messages plus its own guard and ear events (ADR-0012); `ui.state` from the
   voice loop adds captions, intent chips and hints.
 
+## Console, Settings, Onboarding (app → brain requests, ADR-0013)
+Each is a request; the brain replies with `reply_to` = the request id.
+- **`runs.query {task_id?, limit?}` → `runs.result {runs[], stats, detail?}`**: recent tasks from tasks.db (newest
+  first), measured stats (today, last 7 days: total / done / failed / cancelled, success rate, median done time;
+  tasks needing the user), and with `task_id` that task's checkpointed steps, notes and usage.
+- **`config.get {}` / `config.set {changes[]}` → `config.result {path, settings[], error?, restart_required?}`**:
+  settings as a flat typed list. `config.set` is all-or-nothing: a key outside the registry, a read-only key, a
+  wrong type or an out-of-range value sets `error` and writes nothing.
+- **`providers.check {}` → `provider.status`**: planner and second opinion via OpenRouter `GET /key` (free), Sarvam
+  key presence for STT/TTS, the local selector as loaded / "loads on the first command".
+- The brain sends requests to its **most recent** connection (insertion-ordered since S10).
+
 ## Dev/test: attach mode
 `VoxOS --attach-brain` (no window, no supervisor; a background NSApplication so the guard's event monitors and the
 preview overlay work; `--no-preview-overlay` hides the outline; `--face` shows the whole face: Pulse, voice bar,
-Mission Control, trust cards) connects to the brain described by `$VOXOS_HOME/ipc.json`, answers its
+Mission Control, trust cards; `--face-only` shows only the face and answers nothing, `--face-record <dir>` writes the
+face's journal and frames, `VOXOS_FACE_SCRIPT` answers cards like a click (flow recordings)) connects to the brain described by `$VOXOS_HOME/ipc.json`, answers its
 requests and exits when the brain goes away. `python -m voxos_brain perceive [--bundle-id X --goal … --settle]`
 starts an in-process brain in a temporary `VOXOS_HOME`, attaches `build/VoxOS.app`, prints one `perceive.result`,
 and stops both (ADR-0005).

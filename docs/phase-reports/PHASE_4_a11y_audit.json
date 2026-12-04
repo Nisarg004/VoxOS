@@ -1,0 +1,198 @@
+{
+  "findings" : 0,
+  "fullKeyboardAccess" : false,
+  "interactive" : 74,
+  "pass" : true,
+  "surfaces" : [
+    {
+      "elements" : 44,
+      "findings" : [
+
+      ],
+      "focusable" : 1,
+      "interactive" : 3,
+      "surface" : "console.home"
+    },
+    {
+      "elements" : 35,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 1,
+      "surface" : "console.runs"
+    },
+    {
+      "elements" : 32,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 1,
+      "surface" : "console.skills"
+    },
+    {
+      "elements" : 32,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 1,
+      "surface" : "console.inbox"
+    },
+    {
+      "elements" : 32,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 1,
+      "surface" : "console.memory"
+    },
+    {
+      "elements" : 95,
+      "findings" : [
+
+      ],
+      "focusable" : 4,
+      "interactive" : 19,
+      "surface" : "console.settings"
+    },
+    {
+      "elements" : 14,
+      "findings" : [
+
+      ],
+      "focusable" : 2,
+      "interactive" : 3,
+      "surface" : "onboarding.0"
+    },
+    {
+      "elements" : 27,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 4,
+      "surface" : "onboarding.1"
+    },
+    {
+      "elements" : 44,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 8,
+      "surface" : "onboarding.2"
+    },
+    {
+      "elements" : 15,
+      "findings" : [
+
+      ],
+      "focusable" : 2,
+      "interactive" : 7,
+      "surface" : "onboarding.3"
+    },
+    {
+      "elements" : 13,
+      "findings" : [
+
+      ],
+      "focusable" : 1,
+      "interactive" : 4,
+      "surface" : "onboarding.4"
+    },
+    {
+      "elements" : 10,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 3,
+      "surface" : "onboarding.5"
+    },
+    {
+      "elements" : 13,
+      "findings" : [
+
+      ],
+      "focusable" : 1,
+      "interactive" : 4,
+      "surface" : "onboarding.6"
+    },
+    {
+      "elements" : 14,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 3,
+      "surface" : "mission_control"
+    },
+    {
+      "elements" : 6,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 1,
+      "surface" : "mission_control.pill"
+    },
+    {
+      "elements" : 4,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 0,
+      "surface" : "voice_bar"
+    },
+    {
+      "elements" : 12,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 2,
+      "surface" : "card.confirm"
+    },
+    {
+      "elements" : 9,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 3,
+      "surface" : "card.choice"
+    },
+    {
+      "elements" : 9,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 2,
+      "surface" : "card.handoff"
+    },
+    {
+      "elements" : 16,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 3,
+      "surface" : "mission_control.handoff"
+    },
+    {
+      "elements" : 9,
+      "findings" : [
+
+      ],
+      "focusable" : 0,
+      "interactive" : 1,
+      "surface" : "card.done"
+    }
+  ],
+  "trusted" : true
+}

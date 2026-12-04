@@ -1,0 +1,10 @@
+{"current_step":"","event":"task.update running steps=0 current=-","pulse":"planning","run_status":"running","steps":[],"t_ms":13}
+{"current_step":"","event":"connected true","pulse":"planning","run_status":"running","steps":[],"t_ms":78}
+{"current_step":"","event":"task.update planning steps=0 current=-","pulse":"planning","run_status":"planning","steps":[],"t_ms":83}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["pending:Delete the client"],"t_ms":99}
+{"current_step":"s1","event":"task.update waiting_user steps=1 current=s1","pulse":"needs_you","run_status":"waiting_user","steps":["waiting_user:Delete the client"],"t_ms":116}
+{"current_step":"s1","event":"confirm.request cf-3197d8cf","prompt":"confirm:cf-3197d8cf","pulse":"needs_you","run_status":"waiting_user","steps":["waiting_user:Delete the client"],"t_ms":131}
+{"current_step":"s1","event":"answered cf-3197d8cf","pulse":"needs_you","run_status":"waiting_user","steps":["waiting_user:Delete the client"],"t_ms":1356}
+{"current_step":"s1","event":"request.closed cf-3197d8cf answered","pulse":"needs_you","run_status":"waiting_user","steps":["waiting_user:Delete the client"],"t_ms":1373}
+{"current_step":"","event":"task.update cancelled steps=2 current=-","pulse":"stopped","run_status":"cancelled","steps":["failed:s1","pending:Delete the client"],"summary":"Okay, I didn't do it. Nothing was changed.","t_ms":1373}
+{"current_step":"","event":"connected false","pulse":"stopped","run_status":"cancelled","steps":["failed:s1","pending:Delete the client"],"summary":"Okay, I didn't do it. Nothing was changed.","t_ms":2893}

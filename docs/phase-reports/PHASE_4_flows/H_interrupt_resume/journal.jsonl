@@ -1,0 +1,14 @@
+{"current_step":"","event":"task.update running steps=0 current=-","pulse":"planning","run_status":"running","steps":[],"t_ms":11}
+{"current_step":"","event":"task.update planning steps=0 current=-","pulse":"planning","run_status":"planning","steps":[],"t_ms":80}
+{"current_step":"","event":"connected true","pulse":"planning","run_status":"planning","steps":[],"t_ms":93}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["pending:do it"],"t_ms":97}
+{"current_step":"s1","event":"task.update running steps=1 current=s1","pulse":"acting","run_status":"running","steps":["running:do it"],"t_ms":113}
+{"current_step":"s1","event":"act.preview do it","pulse":"acting","run_status":"running","steps":["running:do it"],"t_ms":128}
+{"current_step":"s1","event":"guard.stop stop_button","pulse":"acting","run_status":"running","steps":["running:do it"],"t_ms":235}
+{"current_step":"","event":"task.update paused steps=2 current=-","pulse":"stopped","run_status":"paused","steps":["failed:s1","pending:do it"],"summary":"Paused (stop_button). Nothing was changed.","t_ms":717}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["pending:do it"],"summary":"Paused (stop_button). Nothing was changed.","t_ms":2325}
+{"current_step":"s1","event":"task.update running steps=1 current=s1","pulse":"acting","run_status":"running","steps":["running:do it"],"summary":"Paused (stop_button). Nothing was changed.","t_ms":2347}
+{"current_step":"s1","event":"act.preview do it","pulse":"acting","run_status":"running","steps":["running:do it"],"summary":"Paused (stop_button). Nothing was changed.","t_ms":2361}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["verified:do it"],"summary":"Paused (stop_button). Nothing was changed.","t_ms":3029}
+{"current_step":"","event":"task.update done steps=1 current=-","pulse":"done","run_status":"done","steps":["verified:do it"],"summary":"Done.","t_ms":3046}
+{"current_step":"","event":"connected false","pulse":"idle","run_status":"done","steps":["verified:do it"],"summary":"Done.","t_ms":4581}

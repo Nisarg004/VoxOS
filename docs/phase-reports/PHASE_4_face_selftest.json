@@ -1,0 +1,32 @@
+{
+  "activations" : [
+
+  ],
+  "activeBeforeOverlays" : false,
+  "displayFrames" : {
+    "idle" : 374,
+    "needs_you" : 373,
+    "planning" : 370
+  },
+  "displayHz" : 119.8,
+  "fontsRegistered" : [
+    "Inter",
+    "JetBrains Mono",
+    "Noto Sans Devanagari",
+    "Space Grotesk"
+  ],
+  "fps" : {
+    "idle" : 0.3,
+    "needs_you" : 119.8,
+    "planning" : 120.3
+  },
+  "frontmostAfter" : "com.google.antigravity-ide",
+  "frontmostBefore" : "com.google.antigravity-ide",
+  "idleCPUPercent" : 0.01,
+  "idleSeconds" : 15,
+  "keyWindowTaken" : false,
+  "panelsShown" : 5,
+  "pass" : true,
+  "reduceMotion" : false,
+  "voxosActivated" : false
+}
