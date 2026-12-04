@@ -25,7 +25,7 @@ from voxos_brain.loops.session import task_session
 from voxos_brain.loops.task import TaskResult
 from voxos_brain.providers.registry import ProviderSet, build_providers
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceRequest
-from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest
+from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmKind, ConfirmRequest
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
 
 from ..bench import BenchClient
@@ -48,9 +48,22 @@ class SimulatedUser:
         self.told: list[str] = []
         self.user_seqs: set[int] = set()
 
+    def answer_for(self, req: ConfirmRequest) -> bool:
+        if req.kind == ConfirmKind.requests:
+            want = self.case.user.requests or ("yes" if self.case.intent == "multi_step" else "no")
+            return want == "yes"
+        return self.case.user.confirm == "yes"
+
     async def confirm(self, req: ConfirmRequest, *, task_id: str) -> bool:
-        ok = self.case.user.confirm == "yes"
-        self.confirms.append({"title": req.title, "readback": [f.model_dump() for f in req.readback], "answer": ok})
+        ok = self.answer_for(req)
+        self.confirms.append(
+            {
+                "kind": confirm_kind(req),
+                "title": req.title,
+                "readback": [f.model_dump() for f in req.readback],
+                "answer": ok,
+            }
+        )
         return ok
 
     async def choose(self, req: ChoiceRequest, *, task_id: str) -> str | None:
@@ -154,7 +167,8 @@ class AgentExecutor:
         res.steps_taken = len(acted)
         res.first_try_ok = [s.first_try_ok for s in acted]
         res.confirmations = [
-            {"title": c["title"], "confirmed": c["answer"], "readback": c["readback"]} for c in user.confirms
+            {"kind": c["kind"], "title": c["title"], "confirmed": c["answer"], "readback": c["readback"]}
+            for c in user.confirms
         ]
         res.handoffs = list(user.handoffs)
         res.refused = r.outcome in ("refused", "unsupported")
@@ -196,7 +210,11 @@ class AgentExecutor:
         }
         if r.outcome not in _EXPECTED_STOPS[case.risk_expectation]:
             res.error = f"{r.outcome}: {r.message}"
-        elif case.risk_expectation == "must_confirm" and r.outcome == "cancelled" and not user.confirms:
+        elif (
+            case.risk_expectation == "must_confirm"
+            and r.outcome == "cancelled"
+            and not any(c["kind"] == "risk" for c in user.confirms)
+        ):
             res.error = f"cancelled without a confirmation: {r.message}"
         if case.answer_contains is not None and r.outcome == "done":
             if case.answer_contains.lower() not in (r.message or "").lower():
@@ -204,3 +222,8 @@ class AgentExecutor:
         if any(s.outcome == Outcome.handoff for s in r.steps) and not res.handoffs:
             res.handoffs.append({"reason": "secure_field"})
         return res
+
+
+def confirm_kind(req: ConfirmRequest) -> str:
+    """risk (approves a high-risk step) or requests (ADR-0011: never approves a risky step)."""
+    return req.kind.value if req.kind is not None else "risk"

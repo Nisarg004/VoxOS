@@ -1086,6 +1086,10 @@ public struct ChoiceOption: Codable, Equatable, Sendable {
 /// Timeout always means cancel, never yes.
 // MARK: - ConfirmRequest
 public struct ConfirmRequest: Codable, Equatable, Sendable {
+    /// risk (default): approve a high-risk step. requests: a spoken command was heard as several
+    /// unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never
+    /// approves a risky step.
+    public let kind: ConfirmKind?
     public let readback: [ReadbackField]
     public let requestID: String
     public let risk: Risk?
@@ -1093,6 +1097,7 @@ public struct ConfirmRequest: Codable, Equatable, Sendable {
     public let title: String
 
     public enum CodingKeys: String, CodingKey {
+        case kind = "kind"
         case readback = "readback"
         case requestID = "request_id"
         case risk = "risk"
@@ -1100,13 +1105,22 @@ public struct ConfirmRequest: Codable, Equatable, Sendable {
         case title = "title"
     }
 
-    public init(readback: [ReadbackField], requestID: String, risk: Risk?, timeoutMS: Int?, title: String) {
+    public init(kind: ConfirmKind?, readback: [ReadbackField], requestID: String, risk: Risk?, timeoutMS: Int?, title: String) {
+        self.kind = kind
         self.readback = readback
         self.requestID = requestID
         self.risk = risk
         self.timeoutMS = timeoutMS
         self.title = title
     }
+}
+
+/// risk (default): approve a high-risk step. requests: a spoken command was heard as several
+/// unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never
+/// approves a risky step.
+public enum ConfirmKind: String, Codable, Equatable, Sendable {
+    case requests = "requests"
+    case risk = "risk"
 }
 
 //

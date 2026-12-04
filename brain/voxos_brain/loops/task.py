@@ -53,7 +53,7 @@ from voxos_brain.schemas.generated.common import (
     Risk,
 )
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceOption, ChoiceRequest
-from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest, ReadbackField
+from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmKind, ConfirmRequest, ReadbackField
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffReason, HandoffRequest
 from voxos_brain.schemas.generated.ipc.perceive_result import Candidate, PerceiveResult
 from voxos_brain.schemas.generated.ipc.provider_status import (
@@ -312,6 +312,8 @@ class TaskRunner:
             "intent": route.intent.value if not route.deferred else "decide (not routed yet)",
             "intent_source": route.source,
             "language": cmd.language,
+            "spoken": cmd.spoken,
+            "requests_checked": False,
             "done": [],
             "notes": [],
             "round": 0,
@@ -422,6 +424,9 @@ class TaskRunner:
                 return True
             return False
         # act / handoff
+        if plan.steps and not data.get("requests_checked"):
+            data["requests_checked"] = True
+            await self._check_requests(st, res, reply.requests)
         st.plan = plan.steps
         st.current_step = 0
         data["finished_after_steps"] = reply.status == "act" and reply.finished_after_steps
@@ -776,6 +781,40 @@ class TaskRunner:
             await asyncio.sleep(0.15)
 
     # ------------------------------------------------------------------ L3 conversation
+    async def _check_requests(self, st: TaskState, res: TaskResult, requests: list[str]) -> None:
+        """A spoken command the planner read as several unrelated requests may hold a bystander's words
+        (ADR-0011): read them back and ask once, before the first action. "No" stops with nothing done."""
+        if not self._cp(st).get("spoken"):
+            return
+        seen: dict[str, str] = {}
+        for r in requests:
+            r = " ".join(r.split())
+            if r:
+                seen.setdefault(r.casefold(), r)
+        if len(seen) < 2:
+            return
+        hindi = self.cfg.voice.language == "hi-IN"
+        items = list(seen.values())[:6]
+        req = ConfirmRequest(
+            request_id=f"rq-{uuid.uuid4().hex[:8]}",
+            title="Maine ye suna" if hindi else "I heard these requests",
+            kind=ConfirmKind.requests,
+            risk=Risk.medium,
+            readback=[ReadbackField(label=str(n), value=r) for n, r in enumerate(items, 1)],
+            timeout_ms=self.cfg.timeouts.confirm_ms,
+        )
+        await self._publish(st, TaskStatus.waiting_user, res)
+        ok = await self.conversation.confirm(req, task_id=st.task_id)
+        res.confirmations.append({"kind": "requests", "requests": items, "confirmed": ok})
+        if not ok:
+            raise _Stop(
+                TaskStatus.cancelled,
+                "cancelled",
+                "Theek hai, maine kuch nahi kiya. Dobara boliye."
+                if hindi
+                else "Okay, I did nothing. Please say it again.",
+            )
+
     async def _confirm(self, st: TaskState, res: TaskResult, step: Step, cand: Candidate | None) -> bool:
         hindi = self.cfg.voice.language == "hi-IN"
         readback = [ReadbackField(label="Action", value=step.goal)]
@@ -800,6 +839,7 @@ class TaskRunner:
         req = ConfirmRequest(
             request_id=f"cf-{uuid.uuid4().hex[:8]}",
             title=step.goal,
+            kind=ConfirmKind.risk,
             risk=Risk.high,
             readback=readback,
             timeout_ms=self.cfg.timeouts.confirm_ms,
@@ -807,7 +847,12 @@ class TaskRunner:
         await self._publish(st, TaskStatus.waiting_user, res)
         ok = await self.conversation.confirm(req, task_id=st.task_id)
         res.confirmations.append(
-            {"step": step.goal, "target": candidate_label(cand) if cand else None, "confirmed": ok}
+            {
+                "kind": "risk",
+                "step": step.goal,
+                "target": candidate_label(cand) if cand else None,
+                "confirmed": ok,
+            }
         )
         return ok
 

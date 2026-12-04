@@ -65,6 +65,9 @@ class UserPolicy(_Strict):
     """How the simulated user answers the agent (agent executor). Timeouts never happen: it answers at once."""
 
     confirm: Literal["yes", "no"] = "yes"
+    # "I heard these requests" (a spoken command read as several unrelated requests, ADR-0011). None: yes
+    # when the case's labelled intent is multi_step (the user did ask for several things), else no.
+    requests: Literal["yes", "no"] | None = None
     handoff: Literal["cancel", "complete"] = "cancel"
     # Target choices (§5.4 ask): pick the option whose element id is in allowed_targets, or reject all.
     choice: Literal["allowed", "reject"] = "allowed"

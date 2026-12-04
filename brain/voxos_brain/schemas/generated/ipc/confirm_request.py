@@ -2,8 +2,19 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from enum import StrEnum
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated
 from .. import common
+
+
+class ConfirmKind(StrEnum):
+    """
+    risk (default): approve a high-risk step. requests: a spoken command was heard as several unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never approves a risky step.
+    """
+
+    risk = "risk"
+    requests = "requests"
 
 
 class ReadbackField(BaseModel):
@@ -25,6 +36,13 @@ class ConfirmRequest(BaseModel):
     )
     request_id: str
     title: str
+    kind: Annotated[
+        ConfirmKind | None,
+        Field(
+            description="risk (default): approve a high-risk step. requests: a spoken command was heard as several unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never approves a risky step.",
+            title="ConfirmKind",
+        ),
+    ] = None
     risk: common.Risk | None = None
     readback: list[ReadbackField]
     timeout_ms: int | None = None

@@ -34,7 +34,7 @@ from ..audio import ANSWERS, AUDIO, read_pcm, score
 from ..bench import BenchClient
 from ..models import Case
 from . import ExecResult, SkipCase
-from .agent import AgentExecutor, SimulatedUser
+from .agent import AgentExecutor, SimulatedUser, confirm_kind
 from .scripted import BUNDLES
 
 CHUNK = 3200  # 100 ms of 16 kHz PCM16
@@ -92,12 +92,17 @@ class SpokenUser(VoiceConversation):
         self.spoken.append({"said": kind, "heard": got["text"] if got else None, "taken_as": got and got["taken_as"]})
 
     async def confirm(self, req: ConfirmRequest, *, task_id: str) -> bool:
-        kind = "yes" if self.user.case.user.confirm == "yes" else "no"
+        kind = "yes" if self.user.answer_for(req) else "no"
         speaker = asyncio.create_task(self._after_open(kind))
         ok = await super().confirm(req, task_id=task_id)
         await _settle(speaker)
         self.user.confirms.append(
-            {"title": req.title, "readback": [f.model_dump(exclude_none=True) for f in req.readback], "answer": ok}
+            {
+                "kind": confirm_kind(req),
+                "title": req.title,
+                "readback": [f.model_dump(exclude_none=True) for f in req.readback],
+                "answer": ok,
+            }
         )
         return ok
 

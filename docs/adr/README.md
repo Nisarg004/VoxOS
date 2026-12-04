@@ -14,3 +14,4 @@ Every deviation from docs/PRD.md is recorded here (CLAUDE.md rule). Format: cont
 | [0008](0008-brain-core-v1.md) | Brain core v1: per-screen planning, `screen_changed`, rule + planner routing, Laya intent/risk in shadow mode, second opinion for §5.4, reversible PII placeholders | Accepted (S6) |
 | [0009](0009-voice-v1.md) | Voice v1: Sarvam only (no WhisperKit, no offline item), push-to-talk pauses a run, manual endpointing, hi-IN codemix default, energy VAD, synthetic fixtures | Accepted (S7) |
 | [0010](0010-hands-free-voice.md) | Hands-free voice during runs: local VAD hold + Sarvam words, spoken answers, read-back, audio executor | Accepted (S8) |
+| [0011](0011-spoken-multi-request-confirmation.md) | Spoken commands heard as several unrelated requests are confirmed before acting (`PlanReply.requests`, `ConfirmRequest.kind`) | Accepted (S8) |

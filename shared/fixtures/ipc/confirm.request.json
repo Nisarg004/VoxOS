@@ -5,6 +5,7 @@
   "payload": {
     "request_id": "r2",
     "title": "Send payment reminder to Rahul Sharma?",
+    "kind": "risk",
     "risk": "high",
     "timeout_ms": 30000,
     "readback": [

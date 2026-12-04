@@ -17,6 +17,7 @@ from voxos_brain.memory.tasks import TaskStore
 from voxos_brain.providers.base import Decision, Question
 from voxos_brain.providers.errors import ErrorKind, ProviderError
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceRequest
+from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmKind, ConfirmRequest
 from voxos_brain.schemas.generated.ipc.task_update import TaskStatus
 
 from .fakes import (
@@ -428,3 +429,92 @@ async def test_resume_skips_a_step_that_already_happened(voxos_home: Path) -> No
         res = await r2.resume("t-twice")
     assert res.status == TaskStatus.done, res.message
     assert len(app.acts) == acts  # nothing acted again
+
+
+# ------------------------------------------------- ADR-0011: spoken commands with several requests
+TWO = ["alert dikhao", "naam Asha likho"]
+
+
+def _named(requests: list[str]) -> ScriptedLLM:
+    return ScriptedLLM(
+        [
+            reply(
+                steps=[SET_NAME],
+                goal_check=[check("element_value_equals", "c-name", value="Asha")],
+                requests=requests,
+            )
+        ]
+    )
+
+
+async def test_spoken_several_requests_declined_does_nothing(voxos_home: Path) -> None:
+    app = form_app()
+    async with serve_app(voxos_home, app) as srv:
+        r, conv = runner(
+            srv, _named(TWO), laya=laya_picks("c-name"), conv=PolicyConversation(confirm_answer=False)
+        )
+        res = await r.run("Alert dikhao, naam Asha likho", spoken=True)
+    assert res.status == TaskStatus.cancelled and res.outcome == "cancelled"
+    assert not app.acts and app.find("name").value == ""  # type: ignore[union-attr]
+    kind, req = conv.asked[0]
+    assert kind == "confirm" and isinstance(req, ConfirmRequest)
+    assert req.kind == ConfirmKind.requests and [f.value for f in req.readback] == TWO
+    assert res.confirmations == [{"kind": "requests", "requests": TWO, "confirmed": False}]
+
+
+async def test_spoken_several_requests_approved_acts(voxos_home: Path) -> None:
+    app = form_app()
+    async with serve_app(voxos_home, app) as srv:
+        r, conv = runner(srv, _named(TWO), laya=laya_picks("c-name"))
+        res = await r.run("Alert dikhao, naam Asha likho", spoken=True)
+    assert res.status == TaskStatus.done, res.message
+    assert app.find("name").value == "Asha"  # type: ignore[union-attr]
+    assert [k for k, _ in conv.asked] == ["confirm"]
+
+
+@pytest.mark.parametrize(
+    ("requests", "spoken"),
+    [
+        (TWO, False),  # typed: the user wrote both, nothing to check
+        (["naam Asha likho"], True),
+        (["Naam Asha likho", "naam  asha likho"], True),  # the same request twice
+    ],
+)
+async def test_requests_check_only_for_spoken_and_several(
+    voxos_home: Path, requests: list[str], spoken: bool
+) -> None:
+    app = form_app()
+    async with serve_app(voxos_home, app) as srv:
+        r, conv = runner(srv, _named(requests), laya=laya_picks("c-name"))
+        res = await r.run("Naam Asha likho", spoken=spoken)
+    assert res.status == TaskStatus.done, res.message
+    assert conv.asked == [] and res.confirmations == []
+
+
+async def test_requests_confirmation_does_not_approve_a_risky_step(voxos_home: Path) -> None:
+    app = form_app()
+    llm = ScriptedLLM(
+        [
+            reply(
+                steps=[
+                    step("click", "c-delete", check("element_absent", "c-delete"), risk="high", goal="Delete")
+                ],
+                finished=False,
+                requests=["client delete karo", "alert dikhao"],
+            )
+        ]
+    )
+    answers = iter([True, False])  # yes to "I heard these requests", no to the delete
+
+    class Conv(PolicyConversation):
+        async def confirm(self, req: Any, *, task_id: str) -> bool:
+            self.asked.append(("confirm", req))
+            return next(answers)
+
+    async with serve_app(voxos_home, app) as srv:
+        r, conv = runner(srv, llm, laya=laya_picks("c-delete"), jev=llm_picks("c-delete"), conv=Conv())
+        res = await r.run("Client delete karo, alert dikhao", spoken=True)
+    kinds = [req.kind for _, req in conv.asked if isinstance(req, ConfirmRequest)]
+    assert kinds == [ConfirmKind.requests, ConfirmKind.risk]
+    assert res.status == TaskStatus.cancelled
+    assert not [a for a in app.acts if a["action"]["type"] == "click"]

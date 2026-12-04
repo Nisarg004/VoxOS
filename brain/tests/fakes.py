@@ -304,9 +304,11 @@ def reply(
     message: str | None = None,
     options: list[str] | None = None,
     intent: str = "single_action",
+    requests: list[str] | None = None,
 ) -> dict[str, Any]:
     return {
         "intent": intent,
+        "requests": requests if requests is not None else ["the command"],
         "status": status,
         "message": message,
         "options": options,

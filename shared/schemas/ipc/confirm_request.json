@@ -10,6 +10,15 @@
     "title": {
       "type": "string"
     },
+    "kind": {
+      "title": "ConfirmKind",
+      "type": "string",
+      "enum": [
+        "risk",
+        "requests"
+      ],
+      "description": "risk (default): approve a high-risk step. requests: a spoken command was heard as several unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never approves a risky step."
+    },
     "risk": {
       "$ref": "../common.json#/$defs/Risk"
     },

@@ -124,6 +124,9 @@ IntentName = Literal[
 
 class PlanReply(_Strict):
     intent: IntentName = Field(description="what kind of command this is (router intent, ADR-0008)")
+    requests: list[str] = Field(
+        description="the separate, unrelated things the command asks for, one short phrase each (ADR-0011)"
+    )
     status: Literal["act", "done", "ask_user", "refuse", "handoff"]
     message: str | None = Field(description="question (ask_user), reason (refuse/handoff), or answer (done)")
     options: list[str] | None = Field(description="answer options for ask_user")
@@ -178,6 +181,12 @@ Rules:
     For batch and teach reply status "refuse" with the message that this is not available yet.
 13. Private data appears as placeholders like [[EMAIL_1]] or [[PHONE_1]]. Use them verbatim in values and
     checks; VoxOS puts the real value back on the Mac. Never type [[CARD_n]] or [[ACCOUNT_n]]: refuse.
+14. `requests`: the separate, UNRELATED things the command asks for, one short phrase each, in the user's
+    words and language. Steps that serve one goal are ONE request ("type the address and save it", "go to
+    Preferences and enable dark mode", "open the invoice and print it": one entry each). List two or more
+    only when the command joins goals that have nothing to do with each other (e.g. "mute notifications,
+    rename the project to Atlas"). Spoken commands can contain a bystander's words; VoxOS checks with the
+    user when you list more than one.
 Reply in the user's language for messages (Hindi/Hinglish if they used it)."""
 
 
