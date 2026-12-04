@@ -286,3 +286,22 @@ async def test_verifier_files(rig: tuple[BrainServer, FakeApp], tmp_path: Path) 
     assert (
         await v.check(Condition.model_validate({"type": "file_contains", "path": str(f), "value": "ACK"}))
     ).ok
+
+
+async def test_screen_changed_uses_the_pre_action_hash(rig: tuple[BrainServer, FakeApp]) -> None:
+    srv, app = rig
+    changed = step(SET_NAME, {"type": "screen_changed"})
+    r = await ActionLoop(srv, bundle_id="b", preview_ms=1).run_step(changed)
+    assert r.outcome == Outcome.verified and r.baseline_hash is not None
+    # Same value again: the state hash does not change, so screen_changed fails (and is not retried).
+    loop = ActionLoop(srv, bundle_id="b", preview_ms=1, retry_unverified=False)
+    again = await loop.run_step(step(SET_NAME, {"type": "screen_changed"}, timeout_ms=300))
+    assert again.outcome == Outcome.failed and again.attempts == 1
+    assert "unchanged" in (again.error or "")
+    assert len(app.of("act.execute")) == 2
+
+
+async def test_screen_changed_without_baseline_fails(rig: tuple[BrainServer, FakeApp]) -> None:
+    srv, _ = rig
+    check = await Verifier(srv, "b").check(Condition.model_validate({"type": "screen_changed"}))
+    assert not check.ok

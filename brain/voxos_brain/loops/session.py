@@ -1,0 +1,144 @@
+"""Wiring for running tasks: providers + stores + task runner, and non-IPC conversations.
+
+`task_session()` builds everything a `TaskRunner` needs from config (providers built at a task boundary, so
+config and key changes apply to the next task; PRD §3.4) and closes it afterwards. Used by the CLI
+(`python -m voxos_brain run/resume`), the eval `agent` executor and the live tests.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import sys
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from voxos_brain.brain.planner import Planner
+from voxos_brain.brain.risk import RiskGate
+from voxos_brain.config import Config, support_dir
+from voxos_brain.ipc.server import BrainServer
+from voxos_brain.learning.decision_log import DecisionLog
+from voxos_brain.loops.conversation import Conversation
+from voxos_brain.loops.task import TaskRunner
+from voxos_brain.memory.tasks import TaskStore
+from voxos_brain.providers.registry import ProviderSet, build_providers
+from voxos_brain.schemas.generated.ipc.choice_request import ChoiceRequest
+from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest
+from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
+
+log = logging.getLogger("voxos.loop.session")
+
+
+@dataclass
+class PolicyConversation:
+    """Answers from a fixed policy (CLI `--yes`, evals). Records everything it was asked."""
+
+    confirm_answer: bool = False
+    handoff_answer: bool = False
+    chooser: Callable[[ChoiceRequest], str | None] | None = None
+    asked: list[tuple[str, object]] = field(default_factory=list)
+    told: list[str] = field(default_factory=list)
+
+    async def confirm(self, req: ConfirmRequest, *, task_id: str) -> bool:
+        self.asked.append(("confirm", req))
+        return self.confirm_answer
+
+    async def choose(self, req: ChoiceRequest, *, task_id: str) -> str | None:
+        self.asked.append(("choice", req))
+        return self.chooser(req) if self.chooser else None
+
+    async def handoff(self, req: HandoffRequest, *, task_id: str) -> bool:
+        self.asked.append(("handoff", req))
+        return self.handoff_answer
+
+    async def tell(self, text: str, *, task_id: str) -> None:
+        self.told.append(text)
+
+
+class TTYConversation:
+    """Asks on the terminal (dev CLI). No answer within the timeout = cancel."""
+
+    def __init__(self, timeout_s: float = 60.0) -> None:
+        self.timeout_s = timeout_s
+
+    async def _input(self, prompt: str) -> str | None:
+        try:
+            return (await asyncio.wait_for(asyncio.to_thread(input, prompt), self.timeout_s)).strip()
+        except (TimeoutError, EOFError):
+            return None
+
+    async def confirm(self, req: ConfirmRequest, *, task_id: str) -> bool:
+        print(f"\n⚠️  {req.title}", file=sys.stderr)
+        for f in req.readback:
+            print(f"   {f.label}: {f.value}", file=sys.stderr)
+        return (await self._input("   Do it? [y/N] ") or "").lower() in ("y", "yes", "haan", "ha")
+
+    async def choose(self, req: ChoiceRequest, *, task_id: str) -> str | None:
+        print(f"\n❓ {req.question}", file=sys.stderr)
+        for n, o in enumerate(req.options, 1):
+            print(f"   {n}. {o.label}", file=sys.stderr)
+        ans = await self._input("   Number: ")
+        if ans and ans.isdigit() and 1 <= int(ans) <= len(req.options):
+            return req.options[int(ans) - 1].id
+        return None
+
+    async def handoff(self, req: HandoffRequest, *, task_id: str) -> bool:
+        print(f"\n✋ {req.message}", file=sys.stderr)
+        return (await self._input("   Done? [y/N] ") or "").lower() in ("y", "yes", "done", "haan")
+
+    async def tell(self, text: str, *, task_id: str) -> None:
+        print(f"\n💬 {text}", file=sys.stderr)
+
+
+@dataclass
+class TaskSession:
+    runner: TaskRunner
+    providers: ProviderSet
+    store: TaskStore
+    decisions: DecisionLog
+
+
+@asynccontextmanager
+async def task_session(
+    server: BrainServer,
+    cfg: Config,
+    conversation: Conversation,
+    *,
+    bundle_id: str | None = None,
+    home: Path | None = None,
+    providers: ProviderSet | None = None,
+) -> AsyncIterator[TaskSession]:
+    home = home or support_dir()
+    own = providers is None
+    providers = providers or build_providers(cfg)
+    store = TaskStore(home / "tasks.db")
+    decisions = DecisionLog(home / "voxos.db")
+    if cfg.laya.preload:
+        preload = getattr(providers.selector, "preload", None)
+        if preload is not None:
+            try:
+                await preload()
+            except Exception as e:
+                # A missing selector degrades to the second opinion (gates.py); the task still runs.
+                log.warning("selector preload failed", extra={"error": type(e).__name__})
+    runner = TaskRunner(
+        server,
+        cfg,
+        planner=Planner(providers.planner, step_timeout_ms=cfg.timeouts.step_ms),
+        selector=providers.selector,
+        second_opinion=providers.second_opinion,
+        conversation=conversation,
+        store=store,
+        decisions=decisions,
+        bundle_id=bundle_id,
+        risk_gate=RiskGate.load(home),
+    )
+    try:
+        yield TaskSession(runner, providers, store, decisions)
+    finally:
+        store.close()
+        decisions.close()
+        if own:
+            await providers.aclose()

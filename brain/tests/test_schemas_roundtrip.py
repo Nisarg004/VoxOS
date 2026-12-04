@@ -49,10 +49,13 @@ def test_step_requires_postcondition() -> None:
         Step.model_validate(data)
 
 
-def test_perceive_result_caps_candidates_at_15() -> None:
+def test_perceive_result_caps_candidates_at_60() -> None:
+    """15 by default (decisions); up to 60 for the planner's view (ADR-0008), never more."""
     data = json.loads((FIXTURES / "ipc" / "perceive.result.json").read_text())
     cand = data["payload"]["candidates"][0]
-    data["payload"]["candidates"] = [dict(cand, id=f"c{i}") for i in range(16)]
+    data["payload"]["candidates"] = [dict(cand, id=f"c{i}") for i in range(60)]
+    decode(json.dumps(data))
+    data["payload"]["candidates"] = [dict(cand, id=f"c{i}") for i in range(61)]
     from voxos_brain.ipc.codec import CodecError
 
     with pytest.raises(CodecError) as e:

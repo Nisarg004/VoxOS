@@ -3,6 +3,8 @@
 Deterministic types only in Phase 1. Screen facts come from the app (`perceive.request` with `locate`,
 settled); files are read here; the clipboard is read by the app (`act.execute read` with value "clipboard").
 `ocr_text_contains` and `vlm_judgement` need the vision tier (Phase 5) and always fail until then.
+`screen_changed` (ADR-0008) passes when the settled state hash differs from `baseline`, the hash the action
+was decided on; without a baseline it fails.
 """
 
 from __future__ import annotations
@@ -53,9 +55,15 @@ class Verifier:
             max_candidates=1,
         )
 
-    async def check(self, cond: Condition, *, settle: bool = True) -> Check:
+    async def check(self, cond: Condition, *, settle: bool = True, baseline: str | None = None) -> Check:
         t = cond.type
         try:
+            if t == ConditionType.screen_changed:
+                if baseline is None:
+                    return Check(False, "screen_changed needs the pre-action state hash")
+                r = await self._perceive(None, settle)
+                changed = r.state_hash != baseline
+                return Check(changed, "screen changed" if changed else "screen unchanged", r.state_hash)
             if t in ELEMENT_TYPES:
                 return await self._element(cond, settle)
             if t in (ConditionType.window_title_contains, ConditionType.url_matches):
@@ -120,13 +128,13 @@ class Verifier:
             return Check(False, "could not read the clipboard")
         return Check(reply.payload.value == cond.value, "clipboard read")
 
-    async def wait_until(self, cond: Condition, timeout_s: float) -> Check:
+    async def wait_until(self, cond: Condition, timeout_s: float, *, baseline: str | None = None) -> Check:
         """Poll `check` (settled) until it passes or `timeout_s` runs out. Returns the last check."""
         deadline = time.monotonic() + timeout_s
-        last = await self.check(cond, settle=True)
+        last = await self.check(cond, settle=True, baseline=baseline)
         while not last.ok and time.monotonic() < deadline:
             await asyncio.sleep(POLL_S)
-            last = await self.check(cond, settle=False)
+            last = await self.check(cond, settle=False, baseline=baseline)
         return last
 
 

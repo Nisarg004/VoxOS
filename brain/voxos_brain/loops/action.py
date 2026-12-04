@@ -29,6 +29,7 @@ from voxos_brain.schemas.generated.common import (
     ActionTarget,
     ActionType,
     Condition,
+    ConditionType,
     ElementQuery,
     Fingerprint,
     Tier,
@@ -67,6 +68,8 @@ class StepResult:
     latency_ms: dict[str, float] = field(default_factory=dict)
     # Why each failed attempt failed, in order (the last one is also in `error`).
     attempt_errors: list[str] = field(default_factory=list)
+    # The state hash the last attempt acted on (baseline for screen_changed).
+    baseline_hash: str | None = None
 
 
 @dataclass
@@ -92,12 +95,19 @@ class ActionLoop:
         bundle_id: str | None = None,
         preview_ms: int = 250,
         interrupted: asyncio.Event | None = None,
+        announce_handoff: bool = True,
+        retry_unverified: bool = True,
     ) -> None:
         self.server = server
         self.bundle_id = bundle_id
         self.preview_ms = preview_ms
         self.verifier = Verifier(server, bundle_id)
         self.interrupted = interrupted or asyncio.Event()
+        # False when the caller (the task loop) runs the handoff conversation itself.
+        self.announce_handoff = announce_handoff
+        # False: an action the app performed but whose postcondition failed is not repeated (a second click
+        # on a toggle undoes the first); the step fails and the planner re-plans on fresh state (ADR-0008).
+        self.retry_unverified = retry_unverified
 
     async def run_step(
         self, step: Step, index: int = 0, count: int = 1, task_id: str | None = None
@@ -125,11 +135,13 @@ class ActionLoop:
             if not ok and res.method is None and res.error and res.error.startswith("failed:"):
                 # The app reported a failure, but some actions take effect anyway (e.g. a button whose window
                 # closes mid-press). Check before retrying, so nothing is done twice.
-                if all(c.ok for c in [await self.verifier.check(step.postcondition)]):
+                if all(
+                    c.ok for c in [await self.verifier.check(step.postcondition, baseline=res.baseline_hash)]
+                ):
                     ok = True
             if ok:
                 t0 = time.perf_counter()
-                checks = await self._verify(step, timeout_s)
+                checks = await self._verify(step, timeout_s, res.baseline_hash)
                 res.latency_ms["verify"] = (time.perf_counter() - t0) * 1000
                 failed = [c for c in checks if not c.ok]
                 if not failed:
@@ -139,14 +151,21 @@ class ActionLoop:
                     return res
                 res.error = f"postcondition failed: {failed[0].detail}"
                 res.attempt_errors.append(res.error)
+                if not self.retry_unverified:
+                    break
         res.latency_ms["step"] = (time.perf_counter() - t_step) * 1000
         if step.on_fail.value == "escalate_tier":
             res.error = f"{res.error} (no higher tier before Phase 5)"
         return res
 
-    async def _verify(self, step: Step, timeout_s: float) -> list[Check]:
+    async def _verify(self, step: Step, timeout_s: float, baseline: str | None = None) -> list[Check]:
         conds: list[Condition] = [step.postcondition, *(step.extra_postconditions or [])]
-        return [await self.verifier.wait_until(c, timeout_s) for c in conds]
+        return [await self.verifier.wait_until(c, timeout_s, baseline=baseline) for c in conds]
+
+    @staticmethod
+    def _needs_baseline(step: Step) -> bool:
+        conds = [step.postcondition, *(step.extra_postconditions or [])]
+        return any(c.type == ConditionType.screen_changed for c in conds)
 
     async def _attempt(
         self, step: Step, index: int, count: int, task_id: str | None, res: StepResult
@@ -194,6 +213,15 @@ class ActionLoop:
             cand = next(c for c in r.candidates if c.id == cid)
             target = ActionTarget(candidate_id=cid, fingerprint=action.target.fingerprint)
             frame, state_hash = cand.frame, r.state_hash
+        elif self._needs_baseline(step):
+            try:
+                r = await perceive(self.server, bundle_id=self.bundle_id, settle=True, max_candidates=1)
+            except PerceptionFailed as e:
+                res.error = f"perception failed: {e.code}"
+                return False, False
+            res.baseline_hash = r.state_hash  # baseline only: an untargeted action carries no state hash
+        if state_hash is not None:
+            res.baseline_hash = state_hash
 
         action_id = f"{step.id}-{uuid.uuid4().hex[:8]}"
         tier = Tier.T0 if action.type in T0_ACTIONS else Tier.T2
@@ -244,12 +272,13 @@ class ActionLoop:
         res.error = f"{code.value}: {result.error.message if result.error else ''}"
         if code == ActErrorCode.handoff_required_secure_field:
             res.outcome = Outcome.handoff
-            handoff = HandoffRequest(
-                request_id=f"h-{uuid.uuid4().hex[:8]}",
-                reason=HandoffReason.secure_field,
-                message="This is a password field. Please type it yourself, then say continue.",
-            )
-            await self.server.broadcast("handoff.request", handoff, task_id=task_id, step_id=step.id)
+            if self.announce_handoff:
+                handoff = HandoffRequest(
+                    request_id=f"h-{uuid.uuid4().hex[:8]}",
+                    reason=HandoffReason.secure_field,
+                    message="This is a password field. Please type it yourself, then say continue.",
+                )
+                await self.server.broadcast("handoff.request", handoff, task_id=task_id, step_id=step.id)
             return False, True
         if code in (ActErrorCode.cancelled, ActErrorCode.paused):
             res.outcome = Outcome.cancelled

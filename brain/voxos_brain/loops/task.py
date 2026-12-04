@@ -1,0 +1,847 @@
+"""L2 task loop (PRD §5.1, §5.5, §5.6; ADR-0008): one text command from start to a verified end.
+
+normalize → route → [perceive → plan → validate] → per step: decision gate → risk gate → confirm → L1
+(preview → act → settle → verify) → checkpoint → … → done gate.
+
+- The planner plans what it can see; the loop re-plans on each new screen (rounds) and once after each
+  failure, up to `MAX_FAILURE_REPLANS`, then stops and tells the user (L3).
+- Every verified step is checkpointed (`TaskStore`); `resume()` continues a task from its last checkpoint
+  after a crash or brain restart.
+- Budgets (§5.6): steps, retries, wall time and cloud cost. Hitting one stops safely with a checkpoint and an
+  explanation of what is done and what is not.
+- Cloud failure (ADR-0007): there is no local planner. A planner call that fails twice with a retryable
+  error, or once with a non-retryable one, stops the task safely (checkpoint kept, provider status sent).
+- The conversation (confirm / choose / handoff) goes through a `Conversation` (IPC, simulated user, CLI).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+from websockets.asyncio.server import ServerConnection
+
+from voxos_brain.brain.gates import DecisionGate, GateResult, Verdict, candidate_label
+from voxos_brain.brain.normalizer import Normalized, normalize
+from voxos_brain.brain.perception import PerceptionFailed, perceive
+from voxos_brain.brain.planner import Plan, PlanContext, Planner, ScreenView, fingerprint_of
+from voxos_brain.brain.risk import RiskGate
+from voxos_brain.brain.router import UNSUPPORTED, Intent, Route, Router
+from voxos_brain.brain.verifier import Verifier
+from voxos_brain.config import Config
+from voxos_brain.ipc.codec import Message
+from voxos_brain.ipc.server import BrainServer, NoClientError
+from voxos_brain.learning.decision_log import DecisionLog
+from voxos_brain.loops.action import ActionLoop, Outcome, StepResult
+from voxos_brain.loops.conversation import Conversation
+from voxos_brain.memory.tasks import TaskStore
+from voxos_brain.providers.base import Selector
+from voxos_brain.providers.errors import ErrorKind, ProviderError
+from voxos_brain.schemas import Step, TaskState
+from voxos_brain.schemas.generated.common import (
+    ActionTarget,
+    ActionType,
+    BrainMode,
+    Condition,
+    ConditionType,
+    ElementQuery,
+    Risk,
+)
+from voxos_brain.schemas.generated.ipc.choice_request import ChoiceOption, ChoiceRequest
+from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest, ReadbackField
+from voxos_brain.schemas.generated.ipc.handoff_request import HandoffReason, HandoffRequest
+from voxos_brain.schemas.generated.ipc.perceive_result import Candidate, PerceiveResult
+from voxos_brain.schemas.generated.ipc.provider_status import (
+    ProviderComponent,
+    ProviderComponentStatus,
+    ProviderLocation,
+    ProviderStatus,
+)
+from voxos_brain.schemas.generated.ipc.task_update import StepStatus, TaskStatus, TaskStepView, TaskUpdate
+from voxos_brain.schemas.generated.ipc.user_interrupt import UserInterrupt
+from voxos_brain.schemas.generated.task_state import Budget, Checkpoint, HistoryEntry
+
+log = logging.getLogger("voxos.loop.task")
+
+MAX_FAILURE_REPLANS = 2
+MAX_ROUNDS = 12
+MAX_CLARIFICATIONS = 2
+PLANNER_VIEW = 60
+TEXT_ACTIONS = {ActionType.set_value, ActionType.type_text}
+NONE_OPTION = "none"
+
+
+@dataclass
+class TaskResult:
+    task_id: str
+    status: TaskStatus
+    # done | failed | cancelled | refused | handoff | clarify | unsupported | budget | cloud_failed | paused |
+    # control
+    outcome: str
+    message: str = ""
+    intent: str | None = None
+    route_source: str | None = None
+    steps: list[StepResult] = field(default_factory=list)
+    gates: list[dict[str, Any]] = field(default_factory=list)
+    confirmations: list[dict[str, Any]] = field(default_factory=list)
+    handoffs: list[dict[str, Any]] = field(default_factory=list)
+    choices: list[dict[str, Any]] = field(default_factory=list)
+    planner_calls: int = 0
+    rounds: int = 0
+    failure_replans: int = 0
+    cost_usd: float = 0.0
+    cost_reported: bool = False
+    latency_ms: dict[str, list[float]] = field(default_factory=dict)
+    resumed: bool = False
+
+    def lat(self, key: str, ms: float) -> None:
+        self.latency_ms.setdefault(key, []).append(ms)
+
+
+class _Stop(Exception):
+    def __init__(self, status: TaskStatus, outcome: str, message: str) -> None:
+        super().__init__(message)
+        self.status, self.outcome, self.message = status, outcome, message
+
+
+def extra_check(step: Step) -> Condition | None:
+    """A second, independent postcondition for steps acted on at 0.75 ≤ p < 0.90 (PRD §5.4)."""
+    post = step.postcondition
+    a = step.action
+    value_types = {ConditionType.element_value_equals, ConditionType.element_value_matches}
+    if (
+        a.target is not None
+        and a.value is not None
+        and a.type in (ActionType.set_value, ActionType.select_option, ActionType.type_text)
+        and post.type not in value_types
+    ):
+        return Condition(
+            type=ConditionType.element_value_equals,
+            query=ElementQuery(fingerprint=a.target.fingerprint),
+            value=a.value,
+        )
+    if post.type != ConditionType.screen_changed and a.type not in (ActionType.read, ActionType.wait_for):
+        return Condition(type=ConditionType.screen_changed)
+    return None  # a screen_changed step is checked again by the next round's view and the done gate
+
+
+class TaskRunner:
+    def __init__(
+        self,
+        server: BrainServer,
+        cfg: Config,
+        *,
+        planner: Planner,
+        selector: Selector | None,
+        second_opinion: Selector | None,
+        conversation: Conversation,
+        store: TaskStore | None = None,
+        decisions: DecisionLog | None = None,
+        bundle_id: str | None = None,
+        risk_gate: RiskGate | None = None,
+        tz: str = "Asia/Kolkata",
+    ) -> None:
+        self.server = server
+        self.cfg = cfg
+        self.planner = planner
+        self.router = Router(selector, decisions)
+        self.gate = DecisionGate(selector, second_opinion, cfg.thresholds, decisions)
+        self.conversation = conversation
+        self.store = store
+        self.decisions = decisions
+        self.bundle_id = bundle_id
+        self.risk = risk_gate or RiskGate()
+        self.tz = tz
+        self.interrupted = asyncio.Event()
+        self.interrupt_reason: str | None = None
+        self.loop = ActionLoop(
+            server,
+            bundle_id=bundle_id,
+            preview_ms=cfg.timeouts.preview_ms,
+            interrupted=self.interrupted,
+            announce_handoff=False,
+            retry_unverified=False,
+        )
+        self.verifier = Verifier(server, bundle_id)
+        server.on("user.interrupt", self._on_interrupt)
+        self._t0 = time.monotonic()
+        self._elapsed_before = 0.0
+
+    async def _on_interrupt(self, msg: Message, conn: ServerConnection) -> None:
+        assert isinstance(msg.payload, UserInterrupt)
+        self.interrupt_reason = msg.payload.reason.value
+        self.interrupted.set()
+        log.info("task interrupted", extra={"reason": self.interrupt_reason})
+
+    # ------------------------------------------------------------------ entry points
+    async def run(self, text: str, *, task_id: str | None = None) -> TaskResult:
+        task_id = task_id or f"t-{uuid.uuid4().hex[:12]}"
+        self._reset_run()
+        res = TaskResult(task_id, TaskStatus.planning, "failed")
+        t0 = time.perf_counter()
+        cmd = normalize(text, tz=self.tz)
+        route = await self.router.route(cmd, task_id=task_id)
+        res.lat("route", (time.perf_counter() - t0) * 1000)
+        res.intent, res.route_source = route.intent.value, route.source
+        if route.intent == Intent.control:
+            res.status, res.outcome, res.message = TaskStatus.done, "control", "Nothing is running right now."
+            return res
+        if route.intent in UNSUPPORTED:
+            return await self._finish_early(res, TaskStatus.failed, "unsupported", _unsupported(route.intent))
+        st = TaskState(
+            task_id=task_id,
+            trace_id=task_id,
+            goal=cmd.original,
+            plan=[],
+            current_step=0,
+            history=[],
+            budget=Budget(
+                max_steps=self.cfg.budgets.max_steps,
+                max_retries_per_tier=self.cfg.budgets.max_retries_per_tier,
+                wall_time_s=self.cfg.budgets.wall_time_s,
+                cost_limit_usd=self.cfg.budgets.cost_limit_usd,
+                steps_used=0,
+                retries_used=0,
+                elapsed_s=0,
+                cost_used_usd=0,
+            ),
+            checkpoint=Checkpoint(step=0, ts=_now_ms(), data=self._data(cmd, route)),
+            mode=BrainMode(self.cfg.mode),
+        )
+        return await self._drive(st, res)
+
+    async def resume(self, task_id: str) -> TaskResult:
+        """Continue a task from its last checkpoint (after a crash, a brain restart or a handoff)."""
+        if self.store is None:
+            raise RuntimeError("resume needs a task store")
+        loaded = self.store.load(task_id)
+        if loaded is None:
+            raise KeyError(task_id)
+        st, status, _ = loaded
+        self._reset_run()
+        self._elapsed_before = float(st.budget.elapsed_s or 0.0)
+        res = TaskResult(task_id, TaskStatus(status), "failed", resumed=True)
+        data = self._cp(st)
+        res.intent = data.get("intent")
+        res.planner_calls = int(data.get("planner_calls", 0))
+        res.rounds = int(data.get("round", 0))
+        res.failure_replans = int(data.get("failure_replans", 0))
+        res.cost_usd = float(st.budget.cost_used_usd or 0.0)
+        data.setdefault("notes", []).append(
+            "Resumed after an interruption: re-check the screen before acting."
+        )
+        log.info("resuming task", extra={"task_id": task_id, "step": st.current_step, "status": status})
+        await self._settle_pending_step(st)
+        return await self._drive(st, res)
+
+    async def _settle_pending_step(self, st: TaskState) -> None:
+        """The brain may have died after acting but before checkpointing. Never act twice: if the pending
+        step's postcondition already holds, count it as done; if it can't be checked (screen_changed),
+        drop the rest of this round's plan and re-plan on fresh state."""
+        if st.current_step >= len(st.plan):
+            return
+        data = self._cp(st)
+        step = st.plan[st.current_step]
+        if step.postcondition.type == ConditionType.screen_changed:
+            st.plan, st.current_step = [], 0
+            data["finished_after_steps"], data["handoff"], data["goal_check"] = False, None, []
+            data["notes"].append(f"Unsure whether '{step.goal}' happened before the interruption.")
+            return
+        check = await self.verifier.check(step.postcondition)
+        if check.ok:
+            data["done"].append(f"{step.goal} ({step.action.type.value}) → verified (found done on resume)")
+            st.current_step += 1
+
+    # ------------------------------------------------------------------ the loop
+    def _reset_run(self) -> None:
+        self.interrupted.clear()
+        self.interrupt_reason = None
+        self._t0 = time.monotonic()
+        self._elapsed_before = 0.0
+
+    @staticmethod
+    def _data(cmd: Normalized, route: Route) -> dict[str, Any]:
+        return {
+            "command": cmd.for_planner(),
+            "intent": route.intent.value if not route.deferred else "decide (not routed yet)",
+            "intent_source": route.source,
+            "language": cmd.language,
+            "done": [],
+            "notes": [],
+            "round": 0,
+            "finished_after_steps": False,
+            "goal_check": [],
+            "handoff": None,
+            "answer": None,
+            "failure_replans": 0,
+            "clarifications": 0,
+            "planner_calls": 0,
+            "verified_steps": 0,
+        }
+
+    @staticmethod
+    def _cp(st: TaskState) -> dict[str, Any]:
+        assert st.checkpoint is not None and st.checkpoint.data is not None
+        return st.checkpoint.data
+
+    async def _drive(self, st: TaskState, res: TaskResult) -> TaskResult:
+        try:
+            await self._save(st, TaskStatus.running)
+            await self._publish(st, TaskStatus.running, res)
+            while True:
+                self._check_budget(st, res)
+                if st.plan:
+                    if st.current_step < len(st.plan) and not await self._run_steps(st, res):
+                        continue  # a step failed: re-plan
+                    if await self._after_steps(st, res):
+                        break
+                    continue
+                if await self._round(st, res):
+                    break
+            res.status, res.outcome = TaskStatus.done, "done"
+            data = self._cp(st)
+            res.message = data.get("answer") or "Done."
+        except _Stop as stop:
+            res.status, res.outcome, res.message = stop.status, stop.outcome, stop.message
+        except Exception:
+            await self._save(st, TaskStatus.failed, "internal error")
+            raise
+        await self._save(st, res.status, res.message)
+        await self._publish(st, res.status, res)
+        try:
+            await self.conversation.tell(res.message, task_id=st.task_id)
+        except NoClientError:
+            pass
+        return res
+
+    def _check_budget(self, st: TaskState, res: TaskResult) -> None:
+        b = st.budget
+        b.elapsed_s = round(self._elapsed_before + (time.monotonic() - self._t0), 3)
+        b.cost_used_usd = round(res.cost_usd, 6)
+        why = None
+        if b.max_steps is not None and (b.steps_used or 0) >= b.max_steps:
+            why = f"the step limit ({b.max_steps})"
+        elif b.wall_time_s is not None and b.elapsed_s >= b.wall_time_s:
+            why = f"the time limit ({b.wall_time_s:g} s)"
+        elif b.cost_limit_usd is not None and res.cost_usd >= b.cost_limit_usd:
+            why = f"the cost limit (${b.cost_limit_usd:g})"
+        elif res.rounds >= MAX_ROUNDS and st.current_step >= len(st.plan):
+            why = f"the planning-round limit ({MAX_ROUNDS})"
+        if why:
+            raise _Stop(TaskStatus.failed, "budget", self._progress_message(st, f"I stopped at {why}."))
+
+    def _progress_message(self, st: TaskState, head: str) -> str:
+        done = self._cp(st).get("done", [])
+        if not done:
+            return f"{head} Nothing was changed."
+        return (
+            f"{head} Done so far: " + "; ".join(d.split(" → ")[0] for d in done) + ". The rest is not done."
+        )
+
+    async def _round(self, st: TaskState, res: TaskResult) -> bool:
+        """Perceive, plan and handle the reply. True when the task is finished."""
+        data = self._cp(st)
+        data["round"] = int(data.get("round", 0)) + 1
+        res.rounds = data["round"]
+        view = await self._view(st)
+        plan = await self._plan(st, res, view)
+        reply = plan.reply
+        if data.get("intent_source") == "planner" and not data.get("intent_set"):
+            data["intent"], data["intent_set"] = reply.intent, True
+            res.intent = reply.intent
+            if Intent(reply.intent) in UNSUPPORTED:
+                raise _Stop(TaskStatus.failed, "unsupported", _unsupported(Intent(reply.intent)))
+        if not plan.valid:
+            raise _Stop(
+                TaskStatus.failed,
+                "clarify",
+                "I couldn't make a safe plan for that on this screen. Could you say it differently? "
+                f"({'; '.join(plan.errors[:2])})",
+            )
+        if reply.status == "refuse":
+            res.outcome = "refused"
+            raise _Stop(TaskStatus.failed, "refused", reply.message or "I can't do that.")
+        if reply.status == "ask_user":
+            data["clarifications"] = int(data.get("clarifications", 0)) + 1
+            if data["clarifications"] > MAX_CLARIFICATIONS:
+                raise _Stop(TaskStatus.failed, "clarify", "I'm still not sure what you mean, so I stopped.")
+            answer = await self._ask_planner_question(st, res, reply.message or "", reply.options or [])
+            if answer is None:
+                raise _Stop(TaskStatus.cancelled, "cancelled", "Okay, I stopped. Nothing more was changed.")
+            data["notes"].append(f"The user answered your question {reply.message!r}: {answer}")
+            return False
+        if reply.status == "done":
+            if await self._done_gate(st, res, plan.goal_check):
+                data["answer"] = reply.message
+                return True
+            return False
+        # act / handoff
+        st.plan = plan.steps
+        st.current_step = 0
+        data["finished_after_steps"] = reply.status == "act" and reply.finished_after_steps
+        data["goal_check"] = [c.model_dump(exclude_none=True, mode="json") for c in plan.goal_check]
+        data["answer"] = reply.message if reply.status == "act" and reply.finished_after_steps else None
+        data["handoff"] = plan.handoff_reason or (reply.message if reply.status == "handoff" else None)
+        if data["handoff"] and not plan.steps:
+            # Nothing to do before the handoff: hand over now.
+            st.current_step = 0
+        await self._save(st, TaskStatus.running)
+        await self._publish(st, TaskStatus.running, res)
+        if not plan.steps:
+            return await self._after_steps(st, res)
+        return False
+
+    async def _view(self, st: TaskState) -> ScreenView:
+        try:
+            r = await perceive(
+                self.server,
+                goal=st.goal,
+                bundle_id=self.bundle_id,
+                settle=True,
+                include_text_bearing=True,
+                max_candidates=PLANNER_VIEW,
+                task_id=st.task_id,
+            )
+        except PerceptionFailed as e:
+            raise _Stop(
+                TaskStatus.failed, "failed", f"I can't read the screen ({e.code}), so I stopped."
+            ) from None
+        except (TimeoutError, NoClientError) as e:
+            raise _Stop(
+                TaskStatus.failed, "failed", f"The app is not answering ({type(e).__name__})."
+            ) from None
+        return ScreenView.of(r)
+
+    async def _plan(self, st: TaskState, res: TaskResult, view: ScreenView) -> Plan:
+        data = self._cp(st)
+        ctx = PlanContext(
+            command=data["command"],
+            intent=data.get("intent") or "multi_step",
+            app_bundle_id=self.bundle_id,
+            done=list(data.get("done", [])),
+            notes=list(data.get("notes", [])),
+            round=data["round"],
+        )
+        last: ProviderError | None = None
+        for attempt in (1, 2):
+            t0 = time.perf_counter()
+            try:
+                plan = await self.planner.plan(ctx, view)
+            except ProviderError as e:
+                res.lat("plan", (time.perf_counter() - t0) * 1000)
+                last = e
+                log.warning("planner failed", extra={"kind": e.kind.value, "attempt": attempt})
+                if e.retryable and attempt == 1:
+                    await asyncio.sleep(min(e.retry_after_s or 1.0, 5.0))
+                    continue
+                break
+            res.lat("plan", (time.perf_counter() - t0) * 1000)
+            res.planner_calls += len(plan.calls)
+            data["planner_calls"] = res.planner_calls
+            if plan.usage.cost_usd is not None:
+                res.cost_usd += plan.usage.cost_usd
+                res.cost_reported = True
+            st.budget.cost_used_usd = round(res.cost_usd, 6)
+            return plan
+        assert last is not None
+        await self._report_planner_down(last)
+        if last.kind == ErrorKind.quota:
+            why = "the planning service has no credit left"
+        elif last.kind in (ErrorKind.auth, ErrorKind.missing_key):
+            why = "the planning service key is missing or was rejected"
+        elif last.kind == ErrorKind.invalid_output:
+            raise _Stop(
+                TaskStatus.failed, "clarify", "I couldn't make a plan for that. Could you rephrase it?"
+            )
+        else:
+            why = "the planning service is not reachable"
+        raise _Stop(
+            TaskStatus.failed,
+            "cloud_failed",
+            self._progress_message(st, f"I stopped safely because {why}.")
+            + " You can resume this task later.",
+        )
+
+    async def _report_planner_down(self, e: ProviderError) -> None:
+        status = ProviderStatus(
+            mode=BrainMode(self.cfg.mode),
+            components=[
+                ProviderComponentStatus(
+                    component=ProviderComponent.planner,
+                    provider=e.provider,
+                    location=ProviderLocation.cloud,
+                    healthy=False,
+                    fallback_active=False,
+                    detail=f"{e.kind.value}: {e.message}"[:200],
+                )
+            ],
+        )
+        try:
+            await self.server.broadcast("provider.status", status)
+        except Exception:
+            log.debug("provider.status broadcast failed")
+
+    async def _done_gate(self, st: TaskState, res: TaskResult, checks: list[Condition]) -> bool:
+        """PRD §5.5: the goal is done only when its checks pass on fresh state."""
+        data = self._cp(st)
+        t0 = time.perf_counter()
+        results = [await self.verifier.wait_until(c, 2.0) for c in checks]
+        res.lat("done_gate", (time.perf_counter() - t0) * 1000)
+        failed = [r for r in results if not r.ok]
+        if checks and not failed:
+            return True
+        detail = failed[0].detail if failed else "no checks"
+        data["notes"].append(f"The goal check failed ({detail}); the goal is not done yet.")
+        self._count_failure(st, res, "the goal check kept failing")
+        return False
+
+    def _count_failure(self, st: TaskState, res: TaskResult, what: str) -> None:
+        data = self._cp(st)
+        data["failure_replans"] = int(data.get("failure_replans", 0)) + 1
+        res.failure_replans = data["failure_replans"]
+        if data["failure_replans"] > MAX_FAILURE_REPLANS:
+            raise _Stop(TaskStatus.failed, "failed", self._progress_message(st, f"I stopped: {what}."))
+
+    async def _after_steps(self, st: TaskState, res: TaskResult) -> bool:
+        """All planned steps of this round are verified. True when the task is finished."""
+        data = self._cp(st)
+        st.plan, st.current_step = [], 0
+        if data.get("handoff"):
+            message = data["handoff"]
+            data["handoff"] = None
+            await self._handoff(st, res, message, HandoffReason.other)
+            data["notes"].append(f"The user did this themselves: {message}")
+            return False
+        if data.get("finished_after_steps"):
+            checks = [Condition.model_validate(c) for c in data.get("goal_check", [])]
+            data["finished_after_steps"] = False
+            return await self._done_gate(st, res, checks)
+        return False
+
+    async def _handoff(self, st: TaskState, res: TaskResult, message: str, reason: HandoffReason) -> None:
+        req = HandoffRequest(request_id=f"h-{uuid.uuid4().hex[:8]}", reason=reason, message=message)
+        res.handoffs.append({"reason": reason.value, "message": message})
+        await self._save(st, TaskStatus.waiting_user, message)
+        await self._publish(st, TaskStatus.waiting_user, res)
+        if not await self.conversation.handoff(req, task_id=st.task_id):
+            raise _Stop(TaskStatus.waiting_user, "handoff", message)
+
+    async def _run_steps(self, st: TaskState, res: TaskResult) -> bool:
+        """Run the round's remaining steps. True when all are verified; False after a failure (re-plan)."""
+        data = self._cp(st)
+        while st.current_step < len(st.plan):
+            self._check_budget(st, res)
+            i = st.current_step
+            step = st.plan[i]
+            r = await self._run_step(st, res, step, i)
+            res.steps.append(r)
+            st.budget.steps_used = (st.budget.steps_used or 0) + 1
+            st.budget.retries_used = (st.budget.retries_used or 0) + max(0, r.attempts - 1)
+            st.history = [
+                *(st.history or [])[-2:],
+                HistoryEntry(
+                    step_id=step.id, action=step.action, ok=r.outcome == Outcome.verified, note=r.error
+                ),
+            ]
+            if r.outcome == Outcome.verified:
+                note = f" → read: {r.value}" if step.action.type == ActionType.read and r.value else ""
+                data["done"].append(f"{step.goal} ({step.action.type.value}) → verified{note}")
+                data["verified_steps"] = int(data.get("verified_steps", 0)) + 1
+                st.current_step = i + 1
+                assert st.checkpoint is not None
+                st.checkpoint = Checkpoint(step=st.current_step, ts=_now_ms(), data=data)
+                await self._save(st, TaskStatus.running)  # checkpoint after every verified step (PRD §5.3)
+                await self._publish(st, TaskStatus.running, res)
+                continue
+            if r.outcome == Outcome.handoff:
+                # The app refused to type into a secure field: the user does this step.
+                await self._handoff(
+                    st,
+                    res,
+                    "This is a password field. Please type it yourself, then say continue.",
+                    HandoffReason.secure_field,
+                )
+                data["done"].append(f"{step.goal} → done by the user")
+                st.current_step = i + 1
+                continue
+            if r.outcome == Outcome.cancelled:
+                if self.interrupted.is_set():
+                    raise _Stop(
+                        TaskStatus.paused,
+                        "paused",
+                        self._progress_message(st, f"Paused ({self.interrupt_reason or 'stop'})."),
+                    )
+                raise _Stop(
+                    TaskStatus.cancelled, "cancelled", self._progress_message(st, r.error or "Cancelled.")
+                )
+            # failed: re-plan on fresh state
+            data["notes"].append(f"Step '{step.goal}' failed: {r.error}. Re-check the screen.")
+            st.plan, st.current_step = [], 0
+            data["finished_after_steps"], data["handoff"], data["goal_check"] = False, None, []
+            self._count_failure(st, res, f"'{step.goal}' kept failing ({r.error})")
+            return False
+        return True
+
+    async def _run_step(self, st: TaskState, res: TaskResult, step: Step, i: int) -> StepResult:
+        gate: GateResult | None = None
+        cand: Candidate | None = None
+        state = f"Task: {st.goal}\nStep: {step.goal}"
+        if step.action.target is not None:
+            located = await self._locate(st, step)
+            if located is None:
+                return StepResult(step.id, Outcome.failed, attempts=1, error="target not found on the screen")
+            perception, cid = located
+            cand = next(c for c in perception.candidates if c.id == cid)
+            pre = self.risk.assess(
+                goal=step.goal,
+                planner_risk=step.risk,
+                target_text=candidate_label(cand),
+                target_role=cand.role,
+                bundle_id=perception.app.bundle_id,
+            )
+            gate = await self.gate.decide(
+                state=state,
+                step_goal=step.goal,
+                planned_id=cid,
+                perception=perception,
+                risk=pre.risk,
+                task_id=st.task_id,
+                step_id=step.id,
+            )
+            self._account_cloud(res, gate)
+            final = self.risk.assess(
+                goal=step.goal,
+                planner_risk=step.risk,
+                target_text=candidate_label(cand),
+                target_role=cand.role,
+                bundle_id=perception.app.bundle_id,
+                model_risk=gate.model_risk,
+            )
+            if final.risk != pre.risk and gate.verdict == Verdict.act:
+                gate.verdict = Verdict.act_verified
+                gate.reasons.append(f"decision model raised the risk to {final.risk.value}")
+                if final.risk != Risk.low:
+                    regate = await self.gate.decide(
+                        state=state,
+                        step_goal=step.goal,
+                        planned_id=cid,
+                        perception=perception,
+                        risk=final.risk,
+                        task_id=st.task_id,
+                        step_id=step.id,
+                    )
+                    self._account_cloud(res, regate)
+                    gate = regate
+            res.gates.append(
+                {
+                    "step": step.goal,
+                    "verdict": gate.verdict.value,
+                    "p": gate.p,
+                    "margin": gate.margin,
+                    "selector": gate.selector_choice,
+                    "planned": cid,
+                    "second_opinion": gate.second_opinion,
+                    "risk": final.risk.value,
+                    "model_risk": gate.model_risk.value if gate.model_risk else None,
+                    "reasons": gate.reasons,
+                }
+            )
+            for k, v in gate.latency_ms.items():
+                res.lat(k, v)
+            if gate.verdict == Verdict.ask_user:
+                chosen = await self._ask_target(st, res, step, gate, perception)
+                if chosen is None:
+                    return StepResult(
+                        step.id, Outcome.cancelled, attempts=0, error="you didn't pick a target"
+                    )
+                cand = chosen
+                step = step.model_copy(
+                    update={
+                        "action": step.action.model_copy(
+                            update={"target": ActionTarget(fingerprint=fingerprint_of(chosen))}
+                        )
+                    }
+                )
+            elif gate.verdict == Verdict.act_verified:
+                extra = extra_check(step)
+                if extra is not None:
+                    step = step.model_copy(
+                        update={"extra_postconditions": [*(step.extra_postconditions or []), extra]}
+                    )
+            risk = final.risk
+        else:
+            model_risk = await self.gate.model_risk(state, step.goal, task_id=st.task_id, step_id=step.id)
+            risk = self.risk.assess(
+                goal=step.goal, planner_risk=step.risk, bundle_id=self.bundle_id, model_risk=model_risk
+            ).risk
+        if cand is not None and step.action.type in TEXT_ACTIONS and ScreenView.is_secure(cand):
+            return StepResult(step.id, Outcome.handoff, attempts=0, error="secure field")
+        step = step.model_copy(update={"risk": risk})
+        if risk == Risk.high and not await self._confirm(st, res, step, cand):
+            return StepResult(step.id, Outcome.cancelled, attempts=0, error="Okay, I didn't do it.")
+        r = await self.loop.run_step(step, i, len(st.plan), st.task_id)
+        if self.decisions is not None and gate is not None:
+            outcome = "pass" if r.outcome == Outcome.verified else "fail"
+            for did in gate.decision_ids:
+                self.decisions.set_outcome(did, outcome)  # type: ignore[arg-type]
+        for k, v in r.latency_ms.items():
+            res.lat(f"step_{k}", v)
+        return r
+
+    @staticmethod
+    def _account_cloud(res: TaskResult, gate: GateResult) -> None:
+        if gate.usage.cost_usd is not None:
+            res.cost_usd += gate.usage.cost_usd
+            res.cost_reported = True
+
+    async def _locate(self, st: TaskState, step: Step) -> tuple[PerceiveResult, str] | None:
+        assert step.action.target is not None
+        deadline = time.monotonic() + (step.timeout_ms or 4000) / 1000
+        while True:
+            try:
+                r = await perceive(
+                    self.server,
+                    goal=step.goal,
+                    bundle_id=self.bundle_id,
+                    settle=True,
+                    locate=[ElementQuery(fingerprint=step.action.target.fingerprint)],
+                    task_id=st.task_id,
+                    step_id=step.id,
+                )
+            except (PerceptionFailed, TimeoutError, NoClientError):
+                return None
+            cid = r.located[0].candidate_id if r.located else None
+            if cid is not None:
+                return r, cid
+            if time.monotonic() >= deadline or self.interrupted.is_set():
+                return None
+            await asyncio.sleep(0.15)
+
+    # ------------------------------------------------------------------ L3 conversation
+    async def _confirm(self, st: TaskState, res: TaskResult, step: Step, cand: Candidate | None) -> bool:
+        readback = [ReadbackField(label="Action", value=step.goal)]
+        if cand is not None:
+            readback.append(ReadbackField(label="On", value=candidate_label(cand)))
+        if step.action.value and step.action.type in (
+            ActionType.set_value,
+            ActionType.type_text,
+            ActionType.select_option,
+        ):
+            readback.append(ReadbackField(label="Value", value=step.action.value))
+        req = ConfirmRequest(
+            request_id=f"cf-{uuid.uuid4().hex[:8]}",
+            title=step.goal,
+            risk=Risk.high,
+            readback=readback,
+            timeout_ms=self.cfg.timeouts.confirm_ms,
+        )
+        await self._publish(st, TaskStatus.waiting_user, res)
+        ok = await self.conversation.confirm(req, task_id=st.task_id)
+        res.confirmations.append(
+            {"step": step.goal, "target": candidate_label(cand) if cand else None, "confirmed": ok}
+        )
+        return ok
+
+    async def _ask_target(
+        self, st: TaskState, res: TaskResult, step: Step, gate: GateResult, perception: PerceiveResult
+    ) -> Candidate | None:
+        by_id = {c.id: c for c in perception.candidates}
+        ids = [
+            i
+            for i in dict.fromkeys([gate.candidate_id, gate.selector_choice, gate.second_opinion])
+            if i in by_id
+        ]
+        options = [
+            ChoiceOption(id=i, label=candidate_label(by_id[i]), detail=by_id[i].identifier or None)
+            for i in ids
+        ] + [ChoiceOption(id=NONE_OPTION, label="None of these: stop")]
+        req = ChoiceRequest(
+            request_id=f"ch-{uuid.uuid4().hex[:8]}",
+            question=f"Which one should I use to: {step.goal}?",
+            options=options,
+        )
+        await self._publish(st, TaskStatus.waiting_user, res)
+        chosen = await self.conversation.choose(req, task_id=st.task_id)
+        res.choices.append(
+            {
+                "question": req.question,
+                "options": [o.model_dump(exclude_none=True) for o in options],
+                "chosen": chosen,
+            }
+        )
+        if chosen is None or chosen == NONE_OPTION:
+            return None
+        if self.decisions is not None:
+            for did in gate.decision_ids:
+                self.decisions.set_correction(did, chosen)
+        return by_id.get(chosen)
+
+    async def _ask_planner_question(
+        self, st: TaskState, res: TaskResult, question: str, options: list[str]
+    ) -> str | None:
+        opts = [ChoiceOption(id=f"o{n}", label=o) for n, o in enumerate(options[:8])]
+        opts.append(ChoiceOption(id=NONE_OPTION, label="Cancel"))
+        req = ChoiceRequest(
+            request_id=f"ch-{uuid.uuid4().hex[:8]}", question=question or "Which one?", options=opts
+        )
+        await self._publish(st, TaskStatus.waiting_user, res)
+        chosen = await self.conversation.choose(req, task_id=st.task_id)
+        res.choices.append(
+            {
+                "question": req.question,
+                "options": [o.model_dump(exclude_none=True) for o in opts],
+                "chosen": chosen,
+            }
+        )
+        if chosen is None or chosen == NONE_OPTION:
+            return None
+        return next((o.label for o in opts if o.id == chosen), None)
+
+    async def _finish_early(
+        self, res: TaskResult, status: TaskStatus, outcome: str, message: str
+    ) -> TaskResult:
+        res.status, res.outcome, res.message = status, outcome, message
+        try:
+            await self.conversation.tell(message, task_id=res.task_id)
+        except NoClientError:
+            pass
+        return res
+
+    # ------------------------------------------------------------------ state + UI
+    async def _save(self, st: TaskState, status: TaskStatus, message: str | None = None) -> None:
+        st.budget.elapsed_s = round(self._elapsed_before + (time.monotonic() - self._t0), 3)
+        if self.store is not None:
+            await asyncio.to_thread(self.store.save, st, status.value, message)
+
+    async def _publish(self, st: TaskState, status: TaskStatus, res: TaskResult) -> None:
+        views: list[TaskStepView] = []
+        for n, r in enumerate(res.steps):
+            views.append(
+                TaskStepView(
+                    id=f"{r.step_id}.{n}",
+                    goal=next((d.split(" (")[0] for d in self._cp(st).get("done", [])[n : n + 1]), r.step_id),
+                    status=StepStatus.verified if r.outcome == Outcome.verified else StepStatus.failed,
+                    note=r.error,
+                )
+            )
+        for s in st.plan[st.current_step :]:
+            views.append(TaskStepView(id=s.id, goal=s.goal, status=StepStatus.pending))
+        upd = TaskUpdate(title=st.goal[:80], status=status, trace_id=st.task_id, steps=views)
+        try:
+            await self.server.broadcast("task.update", upd, task_id=st.task_id)
+        except Exception:
+            log.debug("task.update broadcast failed")
+
+
+def _unsupported(intent: Intent) -> str:
+    if intent == Intent.batch:
+        return "Batch runs (the same task for many rows) arrive in a later version. I haven't done anything."
+    return "Teach mode arrives in a later version. I haven't done anything."
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)

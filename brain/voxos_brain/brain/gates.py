@@ -1,0 +1,291 @@
+"""Decision gate (PRD §5.4) for a step's target, and the done gate (§5.5).
+
+The planner names a target on the screen it saw. Before acting, the decision model (Laya, local) chooses
+among the ≤15 candidates of a fresh perception for the step's goal, with the planner's target pinned in. Then
+(ADR-0008):
+
+- Laya agrees, p ≥ 0.90, margin ≥ 0.25, risk low → act.
+- Laya agrees, 0.75 ≤ p (or a small margin), risk low → act with extra verification (two checks).
+- Laya agrees, p ≥ 0.75, risk medium/high → the second opinion (Jev Router) must agree → act verified.
+- Laya agrees but p < 0.75 → no higher tier before Phase 5: second opinion agrees → act verified.
+- Laya disagrees with the planner → second opinion agrees with the planner → act verified.
+- Top two within 0.05 on a medium/high-risk step → ask the user.
+- Selector unavailable → second opinion as the selector: agrees → act verified.
+- Anything else → ask the user.
+
+High risk additionally always needs the user's confirmation (the task loop asks after this gate).
+The second opinion gives no probabilities: it can confirm or veto, never satisfy a threshold alone.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+from voxos_brain.config import Thresholds
+from voxos_brain.learning.decision_log import Decision as LoggedDecision
+from voxos_brain.learning.decision_log import DecisionLog
+from voxos_brain.providers.base import Decision, Option, Question, Selector, Usage
+from voxos_brain.providers.errors import ProviderError
+from voxos_brain.schemas.generated.common import Risk
+from voxos_brain.schemas.generated.ipc.perceive_result import Candidate, PerceiveResult
+
+RISK_LEVELS = ("low", "medium", "high")
+
+
+class Verdict(StrEnum):
+    act = "act"
+    act_verified = "act_verified"  # act, then require two independent postcondition checks
+    ask_user = "ask_user"
+
+
+@dataclass
+class GateResult:
+    verdict: Verdict
+    candidate_id: str  # the target to act on (the planner's pick unless the user chose otherwise)
+    p: float | None = None
+    margin: float | None = None
+    selector_choice: str | None = None
+    second_opinion: str | None = None
+    model_risk: Risk | None = None
+    reasons: list[str] = field(default_factory=list)
+    options: list[Candidate] = field(default_factory=list)  # for ask_user: the candidates to offer
+    decision_ids: list[int] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)  # cloud usage (second opinion)
+    latency_ms: dict[str, float] = field(default_factory=dict)
+
+
+def _has_text(c: Candidate) -> bool:
+    return bool(c.title or c.label or c.placeholder or (c.value and not c.value_redacted))
+
+
+def candidate_label(c: Candidate) -> str:
+    text = c.title or c.label or c.value or c.placeholder or c.identifier or ""
+    role = c.role.removeprefix("AX")
+    return f"{' '.join(text.split())[:60]} ({role})" if text else role
+
+
+def candidate_description(c: Candidate) -> str:
+    bits = []
+    if c.nearby_text:
+        bits.append("near " + ", ".join(c.nearby_text[:3]))
+    if c.value and c.value != c.title and not c.value_redacted:
+        bits.append(f"value {c.value[:40]}")
+    if c.identifier:
+        bits.append(f"id {c.identifier}")
+    return "; ".join(bits)
+
+
+def target_question(step_goal: str, candidates: list[Candidate]) -> Question:
+    return Question(
+        type="choice",
+        instructions=f"Which on-screen element should be used to: {step_goal}?",
+        options=tuple(
+            Option(id=c.id, label=candidate_label(c), description=candidate_description(c))
+            for c in candidates
+        ),
+    )
+
+
+def risk_question(step_goal: str) -> Question:
+    return Question(
+        type="score",
+        instructions=(
+            f"How risky is this computer action: {step_goal}? High means it sends, pays, deletes, submits or "
+            "cannot be undone."
+        ),
+        levels=RISK_LEVELS,
+    )
+
+
+class DecisionGate:
+    def __init__(
+        self,
+        selector: Selector | None,
+        second_opinion: Selector | None,
+        thresholds: Thresholds,
+        decisions: DecisionLog | None = None,
+    ) -> None:
+        self.selector = selector
+        self.second = second_opinion
+        self.t = thresholds
+        self.decisions = decisions
+
+    def _log(
+        self,
+        d: Decision,
+        q: Question,
+        state: str,
+        latency_ms: float,
+        *,
+        task_id: str | None,
+        step_id: str | None,
+        question_type: str,
+    ) -> int | None:
+        if self.decisions is None:
+            return None
+        return self.decisions.record(
+            LoggedDecision(
+                question_type=question_type,  # type: ignore[arg-type]
+                question=q.instructions,
+                options=[o.model_dump() for o in q.options]
+                or [{"id": str(i), "label": lv} for i, lv in enumerate(q.levels)],
+                probabilities=d.probabilities or {},
+                provider=d.provider,
+                chosen=d.choice if d.choice is not None else (str(d.score) if d.score is not None else None),
+                state_summary={"state": state},
+                tier="T2",
+                task_id=task_id,
+                step_id=step_id,
+                latency_ms=latency_ms,
+            )
+        )
+
+    async def model_risk(
+        self, state: str, step_goal: str, *, task_id: str | None, step_id: str | None
+    ) -> Risk | None:
+        """Decision-model risk for a step without a target (PRD §5.5)."""
+        if self.selector is None:
+            return None
+        q = risk_question(step_goal)
+        t0 = time.perf_counter()
+        try:
+            res = await self.selector.decide(state, {"risk": q})
+        except ProviderError:
+            return None
+        d = res.answers["risk"]
+        self._log(
+            d,
+            q,
+            state,
+            (time.perf_counter() - t0) * 1000,
+            task_id=task_id,
+            step_id=step_id,
+            question_type="score",
+        )
+        return Risk(RISK_LEVELS[d.score]) if d.score is not None else None
+
+    async def decide(
+        self,
+        *,
+        state: str,
+        step_goal: str,
+        planned_id: str,
+        perception: PerceiveResult,
+        risk: Risk,
+        task_id: str | None = None,
+        step_id: str | None = None,
+    ) -> GateResult:
+        # Elements with no readable text give a decision model nothing to decide on (measured in S6: Laya
+        # preferred an unnamed "Button"); they are offered only when the planner chose one.
+        named = [c for c in perception.candidates if c.id == planned_id or _has_text(c)]
+        cands = named[: self.t.max_candidates]
+        if not any(c.id == planned_id for c in cands):
+            pinned = next((c for c in perception.candidates if c.id == planned_id), None)
+            if pinned is not None:
+                cands = [pinned, *cands[: self.t.max_candidates - 1]]
+        res = GateResult(Verdict.ask_user, planned_id, options=cands)
+        if len(cands) < 2:
+            # Nothing to choose between: the planner's target is the only eligible element.
+            res.verdict, res.p = Verdict.act, 1.0
+            res.reasons.append("single candidate")
+            if risk == Risk.medium:
+                res.verdict = Verdict.act_verified
+            return res
+        q = target_question(step_goal, cands)
+        rq = risk_question(step_goal)
+        laya: Decision | None = None
+        t0 = time.perf_counter()
+        if self.selector is not None:
+            try:
+                out = await self.selector.decide(state, {"target": q, "risk": rq})
+                laya = out.answers["target"]
+                rd = out.answers.get("risk")
+                if rd is not None and rd.score is not None:
+                    res.model_risk = Risk(RISK_LEVELS[rd.score])
+                    self._log(rd, rq, state, 0.0, task_id=task_id, step_id=step_id, question_type="score")
+            except ProviderError as e:
+                res.reasons.append(f"selector unavailable: {e.kind}")
+        res.latency_ms["selector"] = (time.perf_counter() - t0) * 1000
+        if laya is not None:
+            if (
+                lid := self._log(
+                    laya,
+                    q,
+                    state,
+                    res.latency_ms["selector"],
+                    task_id=task_id,
+                    step_id=step_id,
+                    question_type="choice",
+                )
+            ) is not None:
+                res.decision_ids.append(lid)
+            res.selector_choice = laya.choice
+            probs = laya.probabilities or {}
+            res.p = probs.get(planned_id, 0.0) if probs else laya.answer_confidence
+            ranked = sorted(probs.values(), reverse=True)
+            res.margin = (ranked[0] - ranked[1]) if len(ranked) > 1 else None
+            agree = laya.choice == planned_id
+            top_p = ranked[0] if ranked else (laya.answer_confidence or 0.0)
+            if risk != Risk.low and len(ranked) > 1 and ranked[0] - ranked[1] < self.t.ambiguity_gap:
+                res.reasons.append(
+                    f"two candidates within {self.t.ambiguity_gap} on a {risk.value}-risk step"
+                )
+                return res  # ask_user
+            if (
+                agree
+                and risk == Risk.low
+                and top_p >= self.t.act_direct_p
+                and (res.margin or 0) >= self.t.act_direct_margin
+            ):
+                res.verdict = Verdict.act
+                res.reasons.append(f"selector agrees, p {top_p:.2f}, margin {res.margin or 0:.2f}")
+                return res
+            if agree and risk == Risk.low and top_p >= self.t.act_verified_p:
+                res.verdict = Verdict.act_verified
+                res.reasons.append(
+                    f"selector agrees, p {top_p:.2f} (< {self.t.act_direct_p} or small margin)"
+                )
+                return res
+            if agree and top_p >= self.t.act_verified_p:
+                res.reasons.append(
+                    f"selector agrees, p {top_p:.2f}; {risk.value} risk needs a second opinion"
+                )
+            elif agree:
+                res.reasons.append(f"selector agrees but p {top_p:.2f} < {self.t.act_verified_p}")
+            else:
+                res.reasons.append(f"selector chose {laya.choice}, planner chose {planned_id}")
+        # Second opinion (Jev Router): must agree with the planner's target.
+        if self.second is None:
+            res.reasons.append("no second opinion configured")
+            return res
+        t1 = time.perf_counter()
+        try:
+            out2 = await self.second.decide(state, {"target": q})
+        except ProviderError as e:
+            res.reasons.append(f"second opinion unavailable: {e.kind}")
+            res.latency_ms["second_opinion"] = (time.perf_counter() - t1) * 1000
+            return res
+        res.latency_ms["second_opinion"] = (time.perf_counter() - t1) * 1000
+        res.usage = out2.usage
+        d2 = out2.answers["target"]
+        if (
+            sid := self._log(
+                d2,
+                q,
+                state,
+                res.latency_ms["second_opinion"],
+                task_id=task_id,
+                step_id=step_id,
+                question_type="choice",
+            )
+        ) is not None:
+            res.decision_ids.append(sid)
+        res.second_opinion = d2.choice
+        if d2.choice == planned_id:
+            res.verdict = Verdict.act_verified
+            res.reasons.append("second opinion agrees with the planner")
+        else:
+            res.reasons.append(f"second opinion chose {d2.choice}")
+        return res

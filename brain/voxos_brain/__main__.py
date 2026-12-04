@@ -5,6 +5,9 @@ ping    measure ping/pong RTT (--launch starts a brain the way the app does)
 config  print the config path and effective config
 perceive  dev tool: attach the built VoxOS app to an in-process brain and print one perceive.result
 providers provider health; --live makes one real call per provider (spends a few OpenRouter tokens)
+run     dev: run one text command end to end through the built VoxOS app (planner calls cost credit)
+resume  dev: resume an unfinished task from its checkpoint (`tasks` lists them)
+tasks   list unfinished tasks in tasks.db
 """
 
 from __future__ import annotations
@@ -120,6 +123,61 @@ async def _providers(live: bool) -> int:
     return 0 if healthy and calls_ok else 1
 
 
+def _result_json(res: object) -> str:
+    from dataclasses import asdict
+
+    out = asdict(res)  # type: ignore[call-overload]
+    out["steps"] = [
+        {"id": s["step_id"], "outcome": s["outcome"], "attempts": s["attempts"], "error": s["error"]}
+        for s in out["steps"]
+    ]
+    return json.dumps(out, indent=2, ensure_ascii=False, default=str)
+
+
+async def _run_task(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from voxos_brain.ipc.attach import DEFAULT_APP_BINARY, attached_app
+    from voxos_brain.loops.conversation import Conversation
+    from voxos_brain.loops.session import PolicyConversation, TTYConversation, task_session
+
+    cfg = load_config()
+    binary = Path(args.app) if args.app else DEFAULT_APP_BINARY
+    conv: Conversation = (
+        PolicyConversation(confirm_answer=args.yes, handoff_answer=False)
+        if args.non_interactive
+        else TTYConversation()
+    )
+    async with (
+        attached_app(binary) as server,
+        task_session(server, cfg, conv, bundle_id=args.bundle_id) as ts,
+    ):
+        if args.cmd == "run":
+            print(f"task {args.task_id or '(new)'}", file=sys.stderr, flush=True)
+            res = await ts.runner.run(args.text, task_id=args.task_id)
+        else:
+            res = await ts.runner.resume(args.task_id)
+    print(_result_json(res))
+    return 0 if res.status.value == "done" else 1
+
+
+def _tasks() -> int:
+    from voxos_brain.memory.tasks import TaskStore
+
+    store = TaskStore(support_dir() / "tasks.db")
+    for task_id, status, updated in store.active():
+        loaded = store.load(task_id)
+        goal = loaded[0].goal if loaded else ""
+        print(
+            json.dumps(
+                {"task_id": task_id, "status": status, "updated_ms": updated, "goal": goal},
+                ensure_ascii=False,
+            )
+        )
+    store.close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="voxos-brain")
     p.add_argument("--version", action="version", version=__version__)
@@ -139,6 +197,18 @@ def main(argv: list[str] | None = None) -> None:
     pc.add_argument("--app", help="VoxOS binary (default: build/VoxOS.app/Contents/MacOS/VoxOS)")
     pp = sub.add_parser("providers", help="provider health; --live makes one real call per provider")
     pp.add_argument("--live", action="store_true", help="one planner call + one decision per selector")
+    for name in ("run", "resume"):
+        pr = sub.add_parser(name, help=f"dev: {name} a task through the built VoxOS app")
+        if name == "run":
+            pr.add_argument("text", help="the command, as the user would say it")
+            pr.add_argument("--task-id", help="task id to use (default: generated)")
+        else:
+            pr.add_argument("task_id")
+        pr.add_argument("--bundle-id", help="the task's app (default: the frontmost app other than VoxOS)")
+        pr.add_argument("--non-interactive", action="store_true", help="no prompts: decline choices/handoffs")
+        pr.add_argument("--yes", action="store_true", help="with --non-interactive: confirm high-risk steps")
+        pr.add_argument("--app", help="VoxOS binary (default: build/VoxOS.app/Contents/MacOS/VoxOS)")
+    sub.add_parser("tasks", help="list unfinished tasks")
     args = p.parse_args(argv)
 
     if args.cmd == "serve":
@@ -156,6 +226,11 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "providers":
         setup_logging("warning")
         sys.exit(asyncio.run(_providers(args.live)))
+    elif args.cmd in ("run", "resume"):
+        setup_logging(os.environ.get("VOXOS_LOG_LEVEL", "warning"))
+        sys.exit(asyncio.run(_run_task(args)))
+    elif args.cmd == "tasks":
+        sys.exit(_tasks())
     elif args.cmd == "config":
         cfg = load_config()
         print(f"# {config_path()}")
