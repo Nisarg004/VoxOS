@@ -301,7 +301,7 @@ class VoiceService:
         await asyncio.sleep(0)  # self.task is set: listening sees a running task
         await self._listen_for_run()
         try:
-            res = await session.runner.run(text)
+            res = await session.runner.run(text, spoken=True)
         finally:
             await self.loop.listen("off")
         return await self._finished(res)

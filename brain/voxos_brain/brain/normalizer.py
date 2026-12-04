@@ -304,12 +304,21 @@ class Normalized:
     dates: tuple[DateHint, ...] = ()
     secret_masked: bool = False
     entities: tuple[str, ...] = field(default=())  # Phase 8 (memory)
+    spoken: bool = False  # came from speech-to-text (ADR-0010)
 
     def for_planner(self) -> str:
         lines = [f"Command: {self.original}"]
         if self.text != self.original:
             lines.append(f"Normalized: {self.text}")
-        if self.romanized:
+        if self.romanized and self.spoken:
+            lines.append(f"Romanized: {self.romanized}")
+            lines.append(
+                "This command was SPOKEN: speech-to-text writes Hindi words in Devanagari even when they are "
+                "names or values. Type names and values in the script the screen uses (Latin on an English "
+                "screen, e.g. 'आशा Traders' → 'Asha Traders', 'कुमार' → 'Kumar'), unless the user asked for "
+                "Hindi text."
+            )
+        elif self.romanized:
             lines.append(f"Romanized (hint only, keep literal values from the command): {self.romanized}")
         for d in self.dates:
             lines.append(f'"{d.phrase}" means {d.resolved}')

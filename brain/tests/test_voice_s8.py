@@ -61,6 +61,7 @@ LABELS = ["Company", "Firm", "Individual", "None of these: stop"]
         ("Firm", "choice", 1),
         ("Individual wala", "choice", 2),
         ("koi nahi", "cancel", None),
+        ("कोई नहीं।", "cancel", None),
         ("Ruko.", "cancel", None),
         ("kar do", "unclear", None),  # "do" is not "two"
         ("mausam kaisa hai", "unclear", None),
@@ -315,3 +316,13 @@ async def test_question_toggles_listening() -> None:
     req = ConfirmRequest(request_id="c4", title="Save", risk=Risk.high, readback=[], timeout_ms=3000)
     await asyncio.gather(conv.confirm(req, task_id="t"), _answer_when_pending(conv, "yes"))
     assert seen == [True, False]
+
+
+def test_spoken_devanagari_values_get_a_script_rule() -> None:
+    import dataclasses
+
+    from voxos_brain.brain.normalizer import normalize
+
+    n = normalize("नाम में आशा Traders लिखो")
+    assert "SPOKEN" not in n.for_planner()  # typed text keeps its script
+    assert "Asha Traders" in dataclasses.replace(n, spoken=True).for_planner()

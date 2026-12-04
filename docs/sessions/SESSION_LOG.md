@@ -167,3 +167,22 @@ Read this first in every session (CLAUDE.md → Session workflow). Newest entry 
 Streaming WER (realtime WebSocket, hi-IN, 360 clips): **0.225 (folded 0.191), CER 0.125**, same accuracy as REST; final p50 330 / p95 522 ms after the last audio chunk. Reports copied to docs/phase-reports/PHASE_3_wer_*.md.
 
 **Carried forward:** hands-free "ruko" during runs; voice confirmations/read-back; `hinglish_commands`; human recordings; AVSpeech Hindi voice check; captions UI (Phase 4).
+
+## S8 — 2026-12-04 — Phase 3b: hands-free voice, spoken answers, read-back, hinglish_commands
+**User decisions (ADR-0010):** hands-free = local VAD hold + Sarvam words. Asked why commands take 5–7 s (answered with
+measured numbers: planner calls dominate; proposed a latency session). Stopped testing early to prepare a demo.
+
+**Done**
+- IPC: `voice.listen`, `voice.hold`, `voice.event.hands_free/held`. App: `SpeechSegmenter` (VAD + 300 ms preroll),
+  `HandsFreeListener` (audio-thread hold, muted while VoxOS speaks), guard hold (`startHold`/`waitWhileHeld`, 6 s → pause),
+  executor waits on a hold, `VOXOS_MIC=off`, `VOXOS_HANDSFREE_INJECT` + SIGUSR1.
+- Brain: hands-free utterances + hold verdicts in the L0 loop, listen-mode lifecycle, spoken answers (`voice/answers.py`),
+  read-back (`voice/readback.py`, entered values in the checkpoint), spoken-command script rule, provider ownership fix.
+- Evals: `hinglish_commands` (42), `audio` executor (spoken answers), `audio gen-commands`, `audio record` (+ `scripts/record_wav.swift`), `wer --folder`.
+- Docs: ADR-0010, IPC.md voice section, EVALS.md audio executor, PHASE_3.md.
+
+**Results:** ruko 11/11 within limit (last action before the word end). hinglish text 40/42 PASS; audio 34/42 (81%), 3 wrong,
+0 unsafe → **Phase 3 gate not passed**; two causes fixed but not re-run. `make check` green before the runs; brain 277 passed after the fixes.
+
+**Carried forward:** re-run `hinglish_commands --executor audio`; babble-in-command risk; human recordings; latency session (planner fast path).
+

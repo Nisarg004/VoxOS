@@ -90,6 +90,23 @@ fingerprint-only targets need `action.bundle_id`.
 `done`/`failed`/`cancelled`/`paused`/`waiting_user` disarm it. On a stop (Esc or `VOXOS_KILL_KEYCODE`, Stop button,
 takeover, screen lock) the app sends `user.interrupt {reason}`.
 
+## Voice (PRD §6, ADR-0009, ADR-0010)
+- **Push-to-talk:** app → `voice.event` `ptt_start` (utterance_id) → `audio.frame`s (16 kHz PCM16, 100 ms, tagged
+  with the utterance) → `ptt_end` (or `ptt_cancel` for taps < 150 ms). Key-down during a run trips the guard (reason
+  `voice`). The brain streams to Sarvam and answers with `ui.state` (captions), `earcon`, `speak`.
+- **Hands-free:** brain → `voice.listen {mode: run|answer|off, hold_on_speech, max_utterance_ms}`. The app segments
+  mic audio with its VAD and sends `voice.event speech_start {hands_free: true, held}` → frames → `speech_end`
+  (`detail` `vad` or `forced`). `held: true` = the guard is on hold (the next `act.execute` waits).
+- **Hold verdict:** brain → `voice.hold {action: release|pause, utterance_id, reason}`. `pause` trips the guard
+  (reason `voice`); held actions are then refused with `paused`. Every held utterance gets exactly one verdict; the
+  app turns a hold older than 6 s into a pause.
+- **Answers:** a final transcript while a `confirm.request` / `choice.request` / `handoff.request` is open resolves
+  it as a `user.response` with `via: voice` would; clicks still work.
+- **Playback:** `speak.audio_b64` (WAV) or text (AVSpeech); the app reports `playback_*` and mutes hands-free
+  listening while it speaks.
+- Dev/test: `VOXOS_VOICE_INJECT=<wav>` (push-to-talk, 2 s after start), `VOXOS_HANDSFREE_INJECT=<wav>` (fed into
+  hands-free listening on each SIGUSR1), `VOXOS_MIC=off` (never open the real mic), `VOXOS_PTT_HOTKEY=off`.
+
 ## Dev/test: attach mode
 `VoxOS --attach-brain` (no window, no supervisor; a background NSApplication so the guard's event monitors and the
 preview overlay work; `--no-preview-overlay` hides the outline) connects to the brain described by `$VOXOS_HOME/ipc.json`, answers its

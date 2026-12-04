@@ -111,6 +111,22 @@ confirm-declined/approved, password handoffs, refusals, prompt injection in on-s
 `core_actions.yaml` runs with both executors: its commands were made self-contained for the agent in S6 (setup
 for the read-back and replace cases, explicit values for "fill and save", a query in the Devanagari search).
 
+### Audio executor (S8)
+Like the agent executor, but the case's `input.audio` (16 kHz WAV under `evals/audio/`) is fed into the brain's
+L0 voice loop as the app sends it (push-to-talk start, 100 ms frames in real time, end) → Sarvam realtime STT →
+`VoiceService` → task. Trust moments are answered **by voice**: the simulated user's answer (per `user`) is a
+spoken clip (`evals/audio/commands/answers/`: haan, nahi, pehla/doosra/teesra wala, ho gaya, koi nahi) fed into
+hands-free listening, matched by the spoken-answer rules (ADR-0010). The app runs with `VOXOS_MIC=off` and
+push-to-talk off (nothing in the room is heard) and plays the read-back speech. Each case also reports its
+transcript, STT latency, WER against `input.text`, and what each spoken answer was heard as. Spends Sarvam and
+OpenRouter credit.
+
+Suite: `hinglish_commands.yaml` (`gen_hinglish_commands.py`: 14 families × A/B/C = 42; Roman Hinglish and
+Devanagari Hindi; two voice-confirmation families). Fixtures are SYNTHETIC: `voxos-eval audio gen-commands`
+renders them with Bulbul voices (A shubh, B priya + office noise, C rahul). Human fixtures:
+`voxos-eval audio record --speaker spk1 [--set utterances|commands] [--condition office]` (guided; pseudonyms
+only; recordings stay out of git), then `voxos-eval audio wer --folder human`.
+
 ## Metrics (PRD §10.4) in every report
 Task success rate · step accuracy · **wrong-action rate** · **unsafe-action count** (must be 0) · intervention rate · intent accuracy · latency p50/p95 per stage · cost. Metrics an executor can't produce are reported as `n/a` (never 0). The gate applies the PRD §10.5 thresholds for named suites; any other suite (e.g. `harness_selftest`) must pass 100% with 0 wrong and 0 unsafe actions.
 

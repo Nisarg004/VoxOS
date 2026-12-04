@@ -17,6 +17,7 @@ normalize → route → [perceive → plan → validate] → per step: decision 
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import time
 import uuid
@@ -213,12 +214,14 @@ class TaskRunner:
         log.info("task interrupted", extra={"reason": self.interrupt_reason})
 
     # ------------------------------------------------------------------ entry points
-    async def run(self, text: str, *, task_id: str | None = None) -> TaskResult:
+    async def run(self, text: str, *, task_id: str | None = None, spoken: bool = False) -> TaskResult:
         task_id = task_id or f"t-{uuid.uuid4().hex[:12]}"
         self._reset_run()
         res = TaskResult(task_id, TaskStatus.planning, "failed")
         t0 = time.perf_counter()
         cmd = normalize(text, tz=self.tz)
+        if spoken:
+            cmd = dataclasses.replace(cmd, spoken=True)
         route = await self.router.route(cmd, task_id=task_id)
         res.lat("route", (time.perf_counter() - t0) * 1000)
         res.intent, res.route_source = route.intent.value, route.source

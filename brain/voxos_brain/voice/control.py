@@ -48,7 +48,7 @@ DEVANAGARI: dict[str, str] = {
     "चलो": "chalo", "हो गया": "ho gaya", "हाँ": "haan", "हां": "haan", "जी हाँ": "ji haan", "ठीक है": "theek hai",
     "नहीं": "nahi", "ना": "na", "मत करो": "mat karo", "दूसरा वाला": "dusra wala",
     "नहीं दूसरा वाला": "nahi dusra wala",
-    "बंद करो": "band karo",
+    "बंद करो": "band karo", "कोई नहीं": "koi nahi", "कोई भी नहीं": "koi bhi nahi", "कोई": "koi",
 }  # fmt: skip
 
 _ORDERED = sorted(PHRASES, key=lambda p: -len(p.split()))
