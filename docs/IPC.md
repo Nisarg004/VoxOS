@@ -107,9 +107,29 @@ takeover, screen lock) the app sends `user.interrupt {reason}`.
 - Dev/test: `VOXOS_VOICE_INJECT=<wav>` (push-to-talk, 2 s after start), `VOXOS_HANDSFREE_INJECT=<wav>` (fed into
   hands-free listening on each SIGUSR1), `VOXOS_MIC=off` (never open the real mic), `VOXOS_PTT_HOTKEY=off`.
 
+## Face: run state, questions, buttons (PRD §11.2, ADR-0012)
+- **`task.update`** (brain → app) on every change: status `planning` while perceiving/planning, `running` with the
+  step about to run marked `running` and named in `current_step_id`, `waiting_user` before a question, and a final
+  update (`done` / `failed` / `cancelled` / `paused`) carrying `summary` and `outcome`. Steps carry `tier`,
+  `confidence` (decision gate p) and `latency_ms` once done. `started_at_ms` is the task's wall-clock start. After an
+  interrupt the brain sends no more `running` / `planning` updates (the app clears its guard's pause on those).
+- **Questions:** `confirm.request` / `choice.request` / `handoff.request` → the app shows a trust card → a click sends
+  `user.response {via: click}`; a spoken answer resolves the same request in the brain. Either way the brain then
+  sends **`request.closed {request_id, outcome: answered|timeout|cancelled, kind?, via?}`** and the card closes.
+  A timeout is always a cancel.
+- **`command.text {text, bundle_id?}`** (app → brain): a typed command; runs like a spoken one but is not marked
+  spoken. Refused (spoken "answer the open question first") while a question is open.
+- **`run.control {action: pause|resume|stop, task_id?}`** (app → brain): the app trips its guard (reason
+  `stop_button`) before sending pause or stop. pause → the task pauses with its checkpoint; stop → cancelled (a
+  paused task is cancelled and a final `task.update cancelled` is sent); resume → continues a paused task from its
+  checkpoint.
+- The app derives the Pulse from these messages plus its own guard and ear events (ADR-0012); `ui.state` from the
+  voice loop adds captions, intent chips and hints.
+
 ## Dev/test: attach mode
 `VoxOS --attach-brain` (no window, no supervisor; a background NSApplication so the guard's event monitors and the
-preview overlay work; `--no-preview-overlay` hides the outline) connects to the brain described by `$VOXOS_HOME/ipc.json`, answers its
+preview overlay work; `--no-preview-overlay` hides the outline; `--face` shows the whole face: Pulse, voice bar,
+Mission Control, trust cards) connects to the brain described by `$VOXOS_HOME/ipc.json`, answers its
 requests and exits when the brain goes away. `python -m voxos_brain perceive [--bundle-id X --goal … --settle]`
 starts an in-process brain in a temporary `VOXOS_HOME`, attaches `build/VoxOS.app`, prints one `perceive.result`,
 and stops both (ADR-0005).

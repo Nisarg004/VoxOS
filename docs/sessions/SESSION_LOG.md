@@ -210,3 +210,39 @@ confirmation fired on the babble case only (0 false positives in 41). Failures: 
 
 **Carried forward:** Actions menu on variants B/C; STT name/word errors (human recordings); run-to-run spread (±2
 cases) makes the 85% margin thin; latency session; babble that changes a value inside one request (ADR-0011, not covered).
+
+## S9 — 2026-12-05 — Phase 4a: the face (live-run overlays)
+**User decisions:** none during the session (the user delegated S9–S10 and was away; decisions in ADR-0012).
+
+**Done**
+- Schemas (additive): `task.update.{summary, outcome, started_at_ms}`; new `command.text`, `run.control` (app → brain),
+  `request.closed` (brain → app); fixtures; `make schemas`.
+- Brain: `TaskRunner` publishes `planning` while it plans, marks the step about to run, fills tier / confidence /
+  latency per step and a final summary; never publishes running/planning after an interrupt. `IPCConversation`
+  sends `request.closed` after every question. `VoiceService` handles typed commands and Pause / Resume / Stop.
+- App (`VoxFace`): design tokens + bundled OFL fonts; `FaceState` reducer + `FaceModel`; `OverlayPanel`
+  (non-activating); Core Animation Pulse (7 states, Reduce Motion) following the cursor; `TargetPreview` (per
+  display, "Step n/m" chip, trail from the Pulse; replaces `PreviewOverlay`); voice bar (waveform from mic level,
+  Devanagari/Roman captions, chips); Mission Control (timeline with tier/confidence/latency, inline handoff, Pause /
+  Resume / Stop, trace id, pill); trust cards (confirm with read-back and countdown, choice, handoff, done); menu bar
+  (shape + colour glyph, Start listening = tap-to-talk, Type a command…, Pause all / Resume, Stop).
+  `VoxEar`: `LevelMeter`, local voice events, `tapToTalk`. `VoxGuard`: own-window input is not a takeover.
+  `VoxHands`: `PreviewRequest` (step index/count), presenter injected. `VoxOS --face-selftest`, `--attach-brain --face`.
+- Docs: ADR-0012, IPC.md (face section), PLAN (S9/S10 rows), DEPENDENCIES (fonts), CLAUDE.md.
+
+**Results:** `make check` exit 0 (brain 295 passed + 11 skipped, runner 40, Swift all suites incl. 21 new VoxFace
+tests and 2 guard tests, bench 16 + web). `--face-selftest` (real app, real window server): idle CPU **0.00–0.01 %**
+over 15 s with the Pulse breathing (gate < 2 %); Pulse animation changes on **every** display frame: 119.9–120.1 fps
+on this 120 Hz display (gate 60 fps); 5 overlays up incl. a confirm card: no key window, VoxOS not activated.
+Report: docs/phase-reports/PHASE_4_face_selftest_S9.json. Rendered cards checked against the design canvas.
+
+**Lessons / gotchas**
+- The screen was **locked** for the whole session (user away): the self-test's "frontmost unchanged" was measured
+  against `loginwindow`, and perception sees 0 eligible elements on the bench, so live bench runs and screen
+  recordings are blocked until the Mac is unlocked.
+- SwiftPM resource bundles are real bundles (`Contents/Resources/...`); under `swift test` `Bundle.main` is not
+  the test bundle: find resources via `Bundle(for:)`.
+- Clicks on VoxOS's own panels went to the guard's local monitor and would have paused the run being steered.
+
+**Carried forward:** re-run `--face-selftest` with a real app in front (unlocked screen); live run on the bench
+with `--face`; Console / Onboarding / Settings / a11y audit / Hindi strings / flow recordings (S10).

@@ -90,6 +90,20 @@ Rule (PRD §0.4.2, §13): versions and model names are pinned here only after ch
 - SDK `sarvamai` 0.1.50 (PyPI, 2026-11-27) not used: its README shows retired names.
 - **Measured (S7):** TTS ≈ 0.9 s for a short sentence; REST STT p50 ≈ 230 ms; realtime final 130–490 ms after key-up for control words, 161 ms for a 1.45 s command through the real app; pinned hi-IN partials can precede the end of speech; auto mode garbles short-word partials and sometimes detects Gujarati.
 
+## Fonts (S9, PRD §11.1; ADR-0012)
+Downloaded 2026-12-05 from `https://raw.githubusercontent.com/google/fonts/main/ofl/<family>/` (variable TTFs), all
+SIL Open Font License 1.1 (licence text shipped next to each font as `OFL-<Family>.txt`). Location:
+`apps/mac/Packages/VoxFace/Sources/VoxFace/Resources/Fonts`, copied to `VoxOS.app/Contents/Resources/Fonts`.
+
+| File | Size | SHA-256 (prefix) |
+|---|---|---|
+| Inter.ttf | 876576 B | `29160a80ff49ddca…` |
+| JetBrainsMono.ttf | 187208 B | `48715a42ec242c21…` |
+| NotoSansDevanagari.ttf | 641944 B | `14ec4af41f274822…` |
+| SpaceGrotesk.ttf | 136676 B | `acad6de1fc93436f…` |
+
+Families registered (measured, `VoxOS --face-selftest`): Inter, JetBrains Mono, Noto Sans Devanagari, Space Grotesk.
+
 ## Pending checks by phase
 - **S5/S6 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS done (above). WhisperKit dropped (user, ADR-0009). AVSpeech Hindi voice availability on the user's Mac: check in S8.

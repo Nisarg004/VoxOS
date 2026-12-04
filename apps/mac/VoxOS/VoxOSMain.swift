@@ -23,6 +23,19 @@ enum VoxOSMain {
             }
             app.run()
         }
+        if arguments.contains("--face-selftest") {
+            // A menu-bar app like the real one (no Dock icon, never activated by the overlays).
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            Task { @MainActor in
+                let report = await FaceSelfTest.run()
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+                if let data = try? encoder.encode(report) { print(String(decoding: data, as: UTF8.self)) }
+                exit(report.pass ? 0 : 1)
+            }
+            app.run()
+        }
         if arguments.contains("--selftest-ipc") {
             Task.detached {
                 let code = await CLI.selfTestIPC()
