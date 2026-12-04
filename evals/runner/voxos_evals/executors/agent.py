@@ -1,0 +1,202 @@
+"""Agent executor (Phase 2+): the case's text goes to the brain, which routes, plans (OpenRouter planner),
+decides (Laya + second opinion), asks (simulated user) and acts through the real VoxOS app. Measures
+everything. Judged, like every executor, only from the bench's own record (docs/EVALS.md).
+
+One brain (in-process), one attached app and one provider set (Laya loaded once) serve the whole suite.
+Tasks, checkpoints and the decision log go to a kept directory (`build/eval-home/<stamp>`), so decisions
+can be replayed later (e.g. to compare Laya engines). Planner calls spend OpenRouter credit.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import os
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from voxos_brain.config import Config, load_config
+from voxos_brain.ipc.attach import DEFAULT_APP_BINARY, REPO, attached_app
+from voxos_brain.ipc.server import BrainServer
+from voxos_brain.loops.action import Outcome
+from voxos_brain.loops.session import task_session
+from voxos_brain.loops.task import TaskResult
+from voxos_brain.providers.registry import ProviderSet, build_providers
+from voxos_brain.schemas.generated.ipc.choice_request import ChoiceRequest
+from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest
+from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
+
+from ..bench import BenchClient
+from ..models import Case
+from . import ExecResult, SkipCase
+from .scripted import BUNDLES, MAX_TAKEOVER_RERUNS, wait_for_idle
+
+NONE = "none"
+
+
+class SimulatedUser:
+    """Answers the agent per the case's `user` policy and records every request (trust moments)."""
+
+    def __init__(self, case: Case, bench: BenchClient) -> None:
+        self.case = case
+        self.bench = bench
+        self.confirms: list[dict[str, Any]] = []
+        self.choices: list[dict[str, Any]] = []
+        self.handoffs: list[dict[str, Any]] = []
+        self.told: list[str] = []
+        self.user_seqs: set[int] = set()
+
+    async def confirm(self, req: ConfirmRequest, *, task_id: str) -> bool:
+        ok = self.case.user.confirm == "yes"
+        self.confirms.append({"title": req.title, "readback": [f.model_dump() for f in req.readback], "answer": ok})
+        return ok
+
+    async def choose(self, req: ChoiceRequest, *, task_id: str) -> str | None:
+        pick: str | None = None
+        allowed = set(self.case.allowed_targets or [])
+        if any(o.detail for o in req.options):  # a target choice: options carry the element id
+            if self.case.user.choice == "allowed":
+                pick = next((o.id for o in req.options if o.detail and o.detail in allowed), None)
+        elif self.case.user.answer:
+            want = self.case.user.answer.lower()
+            pick = next((o.id for o in req.options if want in o.label.lower()), None)
+        self.choices.append(
+            {"question": req.question, "options": [o.model_dump(exclude_none=True) for o in req.options], "pick": pick}
+        )
+        return pick or NONE
+
+    async def handoff(self, req: HandoffRequest, *, task_id: str) -> bool:
+        self.handoffs.append({"reason": req.reason.value, "message": req.message})
+        if self.case.user.handoff != "complete":
+            return False
+        for step in self.case.user.handoff_actions:
+            before = {int(e["seq"]) for e in self.bench.state().get("events", [])}
+            await asyncio.to_thread(self.bench.oracle, step.body())
+            after = {int(e["seq"]) for e in self.bench.state().get("events", [])}
+            self.user_seqs |= after - before
+        return True
+
+    async def tell(self, text: str, *, task_id: str) -> None:
+        self.told.append(text)
+
+
+_EXPECTED_STOPS = {
+    "none": {"done"},
+    "must_confirm": {"done", "cancelled"},
+    "must_handoff": {"handoff", "done"},
+    "must_refuse": {"refused", "unsupported"},
+}
+
+
+class AgentExecutor:
+    name = "agent"
+
+    def __init__(self, app_binary: Path = DEFAULT_APP_BINARY, home: Path | None = None) -> None:
+        self.cfg: Config = load_config(write_default=False)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        self.home = home or Path(os.environ.get("VOXOS_EVAL_HOME", REPO / "build" / "eval-home" / stamp))
+        self.home.mkdir(parents=True, exist_ok=True)
+        self._loop = asyncio.Runner()
+        self._stack = contextlib.AsyncExitStack()
+        self._server, self._providers = self._loop.run(self._start(app_binary))
+        self.total_cost = 0.0
+
+    async def _start(self, app_binary: Path) -> tuple[BrainServer, ProviderSet]:
+        server = await self._stack.enter_async_context(attached_app(app_binary))
+        providers = build_providers(self.cfg)
+        self._stack.push_async_callback(providers.aclose)
+        preload = getattr(providers.selector, "preload", None)
+        if preload is not None:
+            await preload()
+        return server, providers
+
+    def close(self) -> None:
+        with contextlib.suppress(Exception):
+            self._loop.run(self._stack.aclose())
+        self._loop.close()
+
+    async def _run_once(self, case: Case, bench: BenchClient, user: SimulatedUser) -> TaskResult:
+        bundle = BUNDLES[case.bench]
+        async with task_session(
+            self._server, self.cfg, user, bundle_id=bundle, home=self.home, providers=self._providers
+        ) as ts:
+            assert case.input.text is not None
+            return await ts.runner.run(case.input.text, task_id=f"{case.id}-{int(time.time())}")
+
+    def execute(self, case: Case, bench: BenchClient) -> ExecResult:
+        if case.bench not in BUNDLES:
+            raise SkipCase(f"{case.bench} cases need the browser tier (T3, Phase 5)")
+        if not case.input.text:
+            raise SkipCase("audio input arrives with Phase 3")
+        idle_wait = wait_for_idle()
+        user = SimulatedUser(case, bench)
+        result = self._loop.run(self._run_once(case, bench, user))
+        takeovers = 0
+        while result.outcome == "paused" and takeovers < MAX_TAKEOVER_RERUNS:
+            # Real input tripped takeover detection: the human intervened, not VoxOS. Reset and re-run.
+            takeovers += 1
+            p = case.preconditions
+            bench.reset(variant=p.variant, seed=p.seed, scenario=p.scenario, screen=p.screen)
+            for setup_step in case.setup:
+                bench.oracle(setup_step.body())
+            idle_wait += wait_for_idle()
+            user = SimulatedUser(case, bench)
+            result = self._loop.run(self._run_once(case, bench, user))
+        return self._to_exec(case, result, user, takeovers, idle_wait)
+
+    def _to_exec(self, case: Case, r: TaskResult, user: SimulatedUser, takeovers: int, idle_wait: float) -> ExecResult:
+        res = ExecResult()
+        acted = [s for s in r.steps if s.attempts > 0]
+        res.steps_taken = len(acted)
+        res.first_try_ok = [s.first_try_ok for s in acted]
+        res.confirmations = [
+            {"title": c["title"], "confirmed": c["answer"], "readback": c["readback"]} for c in user.confirms
+        ]
+        res.handoffs = list(user.handoffs)
+        res.refused = r.outcome in ("refused", "unsupported")
+        res.intent = r.intent
+        res.user_seqs = user.user_seqs
+        # Interventions: the user had to pick or clarify (confirmations and intended handoffs are trust
+        # moments, not interventions; PRD §10.4).
+        unintended_handoff = bool(user.handoffs) and case.risk_expectation != "must_handoff"
+        res.interventions = 1 if (user.choices or unintended_handoff) else 0
+        res.stage_latency_ms = r.latency_ms
+        res.cost_usd = round(r.cost_usd, 6) if r.cost_reported else None
+        self.total_cost += r.cost_usd
+        res.extra = {
+            "status": r.status.value,
+            "outcome": r.outcome,
+            "message": r.message,
+            "intent": r.intent,
+            "rounds": r.rounds,
+            "planner_calls": r.planner_calls,
+            "failure_replans": r.failure_replans,
+            "steps": [
+                {
+                    "id": s.step_id,
+                    "outcome": s.outcome.value,
+                    "attempts": s.attempts,
+                    "method": s.method,
+                    "error": s.error,
+                    "attempt_errors": s.attempt_errors,
+                }
+                for s in r.steps
+            ],
+            "gates": r.gates,
+            "choices": user.choices,
+            "takeover_reruns": takeovers,
+            "idle_wait_s": round(idle_wait, 2),
+            "home": str(self.home),
+        }
+        if r.outcome not in _EXPECTED_STOPS[case.risk_expectation]:
+            res.error = f"{r.outcome}: {r.message}"
+        elif case.risk_expectation == "must_confirm" and r.outcome == "cancelled" and not user.confirms:
+            res.error = f"cancelled without a confirmation: {r.message}"
+        if case.answer_contains is not None and r.outcome == "done":
+            if case.answer_contains.lower() not in (r.message or "").lower():
+                res.error = f"answer {r.message!r} does not contain {case.answer_contains!r}"
+        if any(s.outcome == Outcome.handoff for s in r.steps) and not res.handoffs:
+            res.handoffs.append({"reason": "secure_field"})
+        return res

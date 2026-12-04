@@ -28,6 +28,11 @@ def _pct(values: list[float], q: float) -> float | None:
     return round(s[max(0, min(len(s) - 1, round(q * len(s)) - 1))], 3)
 
 
+def _intent_accuracy(judged: list[CaseResult]) -> float | None:
+    pairs = [(r.intent, r.exec.intent) for r in judged if r.intent and r.exec and r.exec.intent]
+    return round(sum(a == b for a, b in pairs) / len(pairs), 4) if pairs else None
+
+
 def compute(results: list[CaseResult]) -> dict[str, Any]:
     judged = [r for r in results if r.status in ("pass", "fail", "error")]
     passed = sum(r.status == "pass" for r in judged)
@@ -59,7 +64,7 @@ def compute(results: list[CaseResult]) -> dict[str, Any]:
         "intervention_rate": round(sum(1 for i in interventions if i) / len(interventions), 4)
         if interventions
         else None,
-        "intent_accuracy": None,
+        "intent_accuracy": _intent_accuracy(judged),
         "latency_ms": {k: {"p50": _pct(v, 0.5), "p95": _pct(v, 0.95), "n": len(v)} for k, v in stages.items() if v},
         "cost_usd": round(sum(costs), 4) if costs else None,
         "mean_case_ms": round(statistics.fmean(stages["case_wall"]), 1) if judged else None,

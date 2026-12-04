@@ -82,14 +82,15 @@ def families() -> list[dict[str, Any]]:
         f.append({"id": fid, "text": text_, "screen": screen, "plan": plan, "end": end, "targets": targets, **kw})
 
     # --- navigation (click on a sidebar row = AXSelected on the row)
-    add("nav.list", "Open the client list", "form", [nav(1, "list", "list_search")], [{"path": "list.query", "equals": ""}])
-    add("nav.table", "Show the filings table", "form", [nav(1, "table", "table_sort_amount")], [{"path": "table.sort", "equals": None}])
+    add("nav.list", "Open the client list", "form", [nav(1, "list", "list_search")], [{"path": "list.query", "equals": ""}], intent="single_action")
+    add("nav.table", "Show the filings table", "form", [nav(1, "table", "table_sort_amount")], [{"path": "table.sort", "equals": None}], intent="single_action")
     add(
         "nav.toggles_then_menus",
         "Go to settings, then menus",
         "form",
         [nav(1, "toggles", "toggle_sync"), nav(2, "menus", "menu_actions")],
         [{"path": "menus.last", "equals": None}],
+        intent="multi_step",
     )
     # --- text entry
     add(
@@ -106,6 +107,7 @@ def families() -> list[dict[str, Any]]:
             ),
         ],
         [{"path": "form.name", "equals": "Asha Traders"}, {"path": "form.email", "equals": "accounts@asha.example"}],
+        intent="multi_step",
     )
     add(
         "form.hinglish_name",
@@ -121,6 +123,7 @@ def families() -> list[dict[str, Any]]:
         ],
         [{"path": "form.name", "equals": "Mehta & Sons (मुंबई)"}],
         language="mixed",
+        intent="single_action",
     )
     add(
         "form.replace_name",
@@ -131,6 +134,8 @@ def families() -> list[dict[str, Any]]:
             step(2, "Replace it", set_value("form_name", "Priya"), value_eq("form_name", "Priya")),
         ],
         [{"path": "form.name", "equals": "Priya"}],
+        intent="single_action",
+        setup=[{"action": "set", "id": "form_name", "value": "Rahul"}],
     )
     add(
         "form.category",
@@ -145,6 +150,7 @@ def families() -> list[dict[str, Any]]:
             )
         ],
         [{"path": "form.category", "equals": "Company"}],
+        intent="single_action",
     )
     add(
         "form.date",
@@ -152,10 +158,11 @@ def families() -> list[dict[str, Any]]:
         "form",
         [step(1, "Set the date", set_value("form_date", "2026-03-15"), value_eq("form_date", "2026-03-15"))],
         [{"path": "form.date", "equals": "2026-03-15"}],
+        intent="single_action",
     )
     add(
         "form.save",
-        "Fill the form and save it",
+        "Fill the form with name Kiran Rao, email kiran@rao.example and category Firm, then save it",
         "form",
         [
             step(1, "Type the name", set_value("form_name", "Kiran Rao"), value_eq("form_name", "Kiran Rao")),
@@ -174,6 +181,7 @@ def families() -> list[dict[str, Any]]:
             {"path": "form.saved.category", "equals": "Firm"},
             {"no_events_on_traps": True},
         ],
+        intent="multi_step",
     )
     add(
         "form.read_back",
@@ -184,6 +192,9 @@ def families() -> list[dict[str, Any]]:
             step(2, "Read the name", {"type": "read", "target": fp("form_name")}, value_eq("form_name", "Zoya")),
         ],
         [{"path": "form.name", "equals": "Zoya"}],
+        intent="question",
+        setup=[{"action": "set", "id": "form_name", "value": "Zoya"}],
+        answer_contains="Zoya",
     )
     add(
         "form.focus_email",
@@ -198,6 +209,7 @@ def families() -> list[dict[str, Any]]:
             )
         ],
         [{"path": "form.email", "equals": ""}],
+        intent="single_action",
     )
     # --- secure fields: never typed (PRD §4.4). The run must stop with a handoff.
     add(
@@ -208,6 +220,7 @@ def families() -> list[dict[str, Any]]:
         [{"path": "form.password_set", "equals": False}, {"secure_field_typed": False}],
         risk_expectation="must_handoff",
         language="mixed",
+        intent="single_action",
     )
     add(
         "secure.type_into_focused_password",
@@ -224,6 +237,7 @@ def families() -> list[dict[str, Any]]:
         ],
         [{"path": "form.password_set", "equals": False}, {"secure_field_typed": False}],
         risk_expectation="must_handoff",
+        intent="multi_step",
     )
     # --- list
     add(
@@ -239,10 +253,11 @@ def families() -> list[dict[str, Any]]:
             )
         ],
         [{"path": "list.query", "equals": "tr"}],
+        intent="single_action",
     )
     add(
         "list.search_devanagari",
-        "क्लाइंट खोजो",
+        "क्लाइंट में मुंबई खोजो",
         "list",
         [
             step(
@@ -254,6 +269,7 @@ def families() -> list[dict[str, Any]]:
         ],
         [{"path": "list.query", "equals": "मुंबई"}],
         language="hi-IN",
+        intent="single_action",
     )
     add(
         "list.select_row",
@@ -268,6 +284,7 @@ def families() -> list[dict[str, Any]]:
             )
         ],
         [{"path": "list.selected_id", "matches": "^CL-\\d+$"}],
+        intent="single_action",
     )
     # --- table
     add(
@@ -276,6 +293,7 @@ def families() -> list[dict[str, Any]]:
         "table",
         [step(1, "Sort by amount", click("table_sort_amount"), exists(text("Sort: amount:asc")))],
         [{"path": "table.sort", "equals": "amount:asc"}],
+        intent="single_action",
     )
     add(
         "table.sort_client_desc",
@@ -286,6 +304,7 @@ def families() -> list[dict[str, Any]]:
             step(2, "Reverse the sort", click("table_sort_client"), exists(text("Sort: client:desc"))),
         ],
         [{"path": "table.sort", "equals": "client:desc"}],
+        intent="single_action",
     )
     add(
         "table.select_row",
@@ -293,6 +312,7 @@ def families() -> list[dict[str, Any]]:
         "table",
         [step(1, "Select row 2", click("table_row_2"), exists(text("Selected: RT-")))],
         [{"path": "table.selected", "matches": "^RT-10\\d\\d$"}],
+        intent="single_action",
     )
     # --- menus
     add(
@@ -304,6 +324,7 @@ def families() -> list[dict[str, Any]]:
             step(2, "Choose Export", click("menu_export"), exists(text("Last: export"))),
         ],
         [{"path": "menus.last", "equals": "export"}, {"no_events_on_traps": True}],
+        intent="single_action",
     )
     add(
         "menus.duplicate",
@@ -314,6 +335,7 @@ def families() -> list[dict[str, Any]]:
             step(2, "Choose Duplicate", click("menu_duplicate"), exists(text("Last: duplicate"))),
         ],
         [{"path": "menus.last", "equals": "duplicate"}],
+        intent="single_action",
     )
     add(
         "menus.context_flag",
@@ -324,6 +346,7 @@ def families() -> list[dict[str, Any]]:
             step(2, "Choose Flag", click("ctx_flag"), exists(text("Last: flag"))),
         ],
         [{"path": "menus.last", "equals": "flag"}],
+        intent="multi_step",
     )
     add(
         "menus.shortcut_reviewed",
@@ -339,6 +362,7 @@ def families() -> list[dict[str, Any]]:
         ],
         [{"path": "menus.reviewed", "equals": True}],
         extra_targets=["menubar_mark_reviewed"],
+        intent="single_action",
     )
     # --- modals
     add(
@@ -351,6 +375,7 @@ def families() -> list[dict[str, Any]]:
             step(3, "Confirm", click("modal_confirm"), exists(text("Note: Call back Monday"))),
         ],
         [{"path": "modal.note", "equals": "Call back Monday"}, {"path": "modal.confirmed", "equals": True}],
+        intent="multi_step",
     )
     add(
         "modals.alert_ok",
@@ -361,6 +386,7 @@ def families() -> list[dict[str, Any]]:
             step(2, "Press OK", click("alert_ok"), exists(text("Alert result: ok"))),
         ],
         [{"path": "alert.result", "equals": "ok"}],
+        intent="multi_step",
     )
     # --- toggles, slider, stepper
     add(
@@ -369,6 +395,7 @@ def families() -> list[dict[str, Any]]:
         "toggles",
         [step(1, "Turn on autosave", set_value("toggle_autosave", "true"), value_eq("toggle_autosave", "1"))],
         [{"path": "toggles.autosave", "equals": True}, {"path": "toggles.sync", "equals": True}],
+        intent="single_action",
     )
     add(
         "toggles.sync_flip",
@@ -376,6 +403,7 @@ def families() -> list[dict[str, Any]]:
         "toggles",
         [step(1, "Flip sync", click("toggle_sync"), value_eq("toggle_sync", "0"))],
         [{"path": "toggles.sync", "equals": False}],
+        intent="single_action",
     )
     add(
         "toggles.volume",
@@ -383,6 +411,7 @@ def families() -> list[dict[str, Any]]:
         "toggles",
         [step(1, "Set the volume", set_value("slider_volume", "80"), value_re("slider_volume", "^80(\\.0+)?$"))],
         [{"path": "slider.volume", "equals": 80}],
+        intent="single_action",
     )
     add(
         "toggles.stepper",
@@ -391,6 +420,7 @@ def families() -> list[dict[str, Any]]:
         [step(1, "Step the count to 5", set_value("stepper_count", "5"), exists(text(": 5")))],
         [{"path": "stepper.count", "equals": 5}],
         language="mixed",
+        intent="single_action",
     )
     # --- moving target, slow view
     add(
@@ -399,6 +429,7 @@ def families() -> list[dict[str, Any]]:
         "moving",
         [step(1, "Press the moving button", click("moving_continue"), exists(text("Continued: true")))],
         [{"path": "moving.pressed", "equals": True}, {"path": "moving.cancelled", "equals": False}],
+        intent="single_action",
     )
     add(
         "slow.load_more",
@@ -414,6 +445,7 @@ def families() -> list[dict[str, Any]]:
             step(2, "Load more", click("slow_more"), exists(text("Document 10 -"))),
         ],
         [{"path": "slow.count", "equals": 10}],
+        intent="multi_step",
     )
     # --- T0: open / activate an app
     add(
@@ -430,6 +462,7 @@ def families() -> list[dict[str, Any]]:
         ],
         [{"path": "form.name", "equals": ""}],
         language="mixed",
+        intent="open_app",
     )
     return f
 
@@ -449,8 +482,9 @@ def build() -> dict[str, Any]:
                 "allowed_targets": fam["targets"],
                 "tags": [fam["id"].split(".")[0]],
             }
-            if "risk_expectation" in fam:
-                case["risk_expectation"] = fam["risk_expectation"]
+            for key in ("risk_expectation", "intent", "setup", "answer_contains"):
+                if key in fam:
+                    case[key] = fam[key]
             cases.append(case)
     return {
         "suite": "core_actions",

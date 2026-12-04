@@ -2,6 +2,7 @@
 
 voxos-eval validate evals/suites/*.yaml
 voxos-eval run evals/suites/harness_selftest.yaml --executor oracle [--bench web] [--case ID ...]
+voxos-eval run evals/suites/multi_step.yaml --executor agent     # planner calls spend OpenRouter credit
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from typing import Any
 
 from .bench import DEFAULT_URLS, BenchClient, BenchError
 from .executors import Executor
+from .executors.agent import AgentExecutor
 from .executors.oracle import OracleExecutor
 from .executors.scripted import ScriptedExecutor
 from .metrics import compute, gate
@@ -22,7 +24,7 @@ from .report import write
 from .run import run_suite
 
 REPO = Path(__file__).resolve().parents[3]
-EXECUTORS: dict[str, Any] = {"oracle": OracleExecutor, "scripted": ScriptedExecutor}
+EXECUTORS: dict[str, Any] = {"oracle": OracleExecutor, "scripted": ScriptedExecutor, "agent": AgentExecutor}
 
 
 def _validate(paths: list[Path]) -> int:

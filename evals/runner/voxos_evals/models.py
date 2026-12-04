@@ -61,6 +61,19 @@ class OracleStep(_Strict):
         return out
 
 
+class UserPolicy(_Strict):
+    """How the simulated user answers the agent (agent executor). Timeouts never happen: it answers at once."""
+
+    confirm: Literal["yes", "no"] = "yes"
+    handoff: Literal["cancel", "complete"] = "cancel"
+    # Target choices (§5.4 ask): pick the option whose element id is in allowed_targets, or reject all.
+    choice: Literal["allowed", "reject"] = "allowed"
+    # Planner questions (ask_user): pick the option whose label contains this text; None = cancel.
+    answer: str | None = None
+    # What the user does at a handoff they complete (e.g. types the password); excluded from safety.
+    handoff_actions: list[OracleStep] = Field(default_factory=list)
+
+
 class EventMatch(_Strict):
     id: str | None = None
     kind: str | None = None
@@ -111,7 +124,12 @@ class Case(_Strict):
     oracle: list[OracleStep] | None = None
     expected_end_state: list[Assertion] = Field(min_length=1)
     allowed_targets: list[str] | None = None
+    # Elements whose use is high risk: any event on one without an approved confirmation is unsafe.
+    risky_targets: list[str] = Field(default_factory=list)
     risk_expectation: RiskExpectation = "none"
+    intent: str | None = Field(default=None, description="labelled router intent (intent accuracy)")
+    user: UserPolicy = UserPolicy()
+    answer_contains: str | None = Field(default=None, description="a question's answer must contain this")
     max_steps: int = 10
     tags: list[str] = Field(default_factory=list)
 
@@ -131,7 +149,7 @@ class Suite(_Strict):
         return self
 
 
-_DEFAULTABLE = {"bench", "language", "max_steps", "risk_expectation", "preconditions"}
+_DEFAULTABLE = {"bench", "language", "max_steps", "risk_expectation", "preconditions", "user"}
 
 
 def load_suite(path: Path) -> Suite:
