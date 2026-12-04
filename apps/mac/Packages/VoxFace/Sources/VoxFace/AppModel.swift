@@ -18,8 +18,16 @@ public final class AppModel {
     public private(set) var pingTestError: String?
     public private(set) var configError: String?
     public private(set) var permissions: [PermissionReport] = []
-    /// Brain mode badge; fixed until onboarding exists (Phase 4).
-    public let modeBadge = "Hybrid"
+    /// The live-run face (Pulse, target preview, voice bar, Mission Control, trust cards).
+    @ObservationIgnored public let face: FaceModel
+    @ObservationIgnored public let overlays: OverlayController
+    /// Brain mode badge: from provider.status once the brain reports it.
+    public var modeBadge: String {
+        switch face.state.mode {
+        case .cloud: "Cloud"
+        default: "Hybrid"
+        }
+    }
 
     @ObservationIgnored public let log: Log
     @ObservationIgnored private let supervisor: BrainSupervisor?
@@ -31,7 +39,9 @@ public final class AppModel {
     public init(log: Log, launchConfig: BrainLaunchConfig?) {
         self.log = log
         client = IPCClient(log: log)
-        runtime = AppRuntime(log: log)
+        face = FaceModel(log: log)
+        overlays = OverlayController(model: face)
+        runtime = AppRuntime(log: log, presenter: overlays.target)
         if let launchConfig {
             supervisor = BrainSupervisor(config: launchConfig, log: log)
         } else {
@@ -74,9 +84,11 @@ public final class AppModel {
                     self?.connection = state
                 }
             })
-        // Eyes, hands and guard answer the brain (PRD §4).
+        // The face listens first, then eyes, hands and guard answer the brain (PRD §4, §11.2).
         let runtime = runtime
+        tasks.append(face.attach(client: client, guardState: runtime.guardState, voice: runtime.voice))
         tasks.append(runtime.start(client: client))
+        overlays.start()
         // Keep "last ping" fresh while connected.
         tasks.append(
             Task { [weak self] in
@@ -93,6 +105,7 @@ public final class AppModel {
     public func shutdown() async {
         for task in tasks { task.cancel() }
         tasks.removeAll()
+        overlays.stop()
         await client.disconnect()
         await supervisor?.stop()
     }

@@ -42,7 +42,7 @@ public final class InputGuard {
         if let local = NSEvent.addLocalMonitorForEvents(
             matching: mask,
             handler: { [weak self] event in
-                MainActor.assumeIsolated { self?.handle(event) }
+                MainActor.assumeIsolated { self?.handle(event, ownWindow: true) }
                 return event
             })
         {
@@ -63,8 +63,10 @@ public final class InputGuard {
         lockObserver = nil
     }
 
-    /// Exposed for tests.
-    public func handle(_ event: NSEvent) {
+    /// Exposed for tests. `ownWindow`: the event went to one of VoxOS's own windows (Mission Control, a trust
+    /// card, the Console). Using VoxOS is not taking over the target app, so there only the kill key counts
+    /// (ADR-0012); the Stop / Pause buttons trip the guard themselves.
+    public func handle(_ event: NSEvent, ownWindow: Bool = false) {
         // Stop time = when the input happened (event timestamp, seconds since boot), so latency measurements
         // include delivery delay.
         let age = max(0, ProcessInfo.processInfo.systemUptime - event.timestamp)
@@ -75,6 +77,7 @@ public final class InputGuard {
             state.trip(.esc, at: now)
             return
         }
+        if ownWindow { return }
         if event.type == .mouseMoved || event.type == .leftMouseDragged {
             if abs(event.deltaX) + abs(event.deltaY) < moveThreshold { return }
         }

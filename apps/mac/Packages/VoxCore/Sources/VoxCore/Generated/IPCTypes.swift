@@ -9,6 +9,7 @@ public enum MessageType: String, CaseIterable, Sendable {
     case actResult = "act.result"
     case audioFrame = "audio.frame"
     case choiceRequest = "choice.request"
+    case commandText = "command.text"
     case confirmRequest = "confirm.request"
     case earcon = "earcon"
     case error = "error"
@@ -18,6 +19,8 @@ public enum MessageType: String, CaseIterable, Sendable {
     case perceiveRequest = "perceive.request"
     case perceiveResult = "perceive.result"
     case providerStatus = "provider.status"
+    case requestClosed = "request.closed"
+    case runControl = "run.control"
     case secretsProvide = "secrets.provide"
     case speak = "speak"
     case sttLocalFinal = "stt.local.final"
@@ -38,6 +41,7 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .actResult: return ActResult.self
         case .audioFrame: return AudioFrame.self
         case .choiceRequest: return ChoiceRequest.self
+        case .commandText: return CommandText.self
         case .confirmRequest: return ConfirmRequest.self
         case .earcon: return Earcon.self
         case .error: return ErrorMessage.self
@@ -47,6 +51,8 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .perceiveRequest: return PerceiveRequest.self
         case .perceiveResult: return PerceiveResult.self
         case .providerStatus: return ProviderStatus.self
+        case .requestClosed: return RequestClosed.self
+        case .runControl: return RunControl.self
         case .secretsProvide: return SecretsProvide.self
         case .speak: return Speak.self
         case .sttLocalFinal: return SttLocal.self
@@ -68,6 +74,7 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .actResult: return "app->brain"
         case .audioFrame: return "app->brain"
         case .choiceRequest: return "brain->app"
+        case .commandText: return "app->brain"
         case .confirmRequest: return "brain->app"
         case .earcon: return "brain->app"
         case .error: return "both"
@@ -77,6 +84,8 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .perceiveRequest: return "brain->app"
         case .perceiveResult: return "app->brain"
         case .providerStatus: return "both"
+        case .requestClosed: return "brain->app"
+        case .runControl: return "app->brain"
         case .secretsProvide: return "app->brain"
         case .speak: return "brain->app"
         case .sttLocalFinal: return "app->brain"

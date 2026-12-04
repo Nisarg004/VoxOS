@@ -8,11 +8,12 @@ let swiftSettings: [SwiftSetting] = [
     .enableUpcomingFeature("ExistentialAny"),
 ]
 
-func library(_ name: String, dependencies: [Target.Dependency] = []) -> Target {
+func library(_ name: String, dependencies: [Target.Dependency] = [], resources: [Resource]? = nil) -> Target {
     .target(
         name: name,
         dependencies: dependencies,
         path: "Packages/\(name)/Sources/\(name)",
+        resources: resources,
         swiftSettings: swiftSettings
     )
 }
@@ -44,7 +45,10 @@ let package = Package(
         library("VoxEyes", dependencies: ["VoxCore"]),
         library("VoxHands", dependencies: ["VoxCore", "VoxEyes", "VoxGuard", "VoxEar"]),
         library("VoxGuard", dependencies: ["VoxCore"]),
-        library("VoxFace", dependencies: ["VoxCore", "VoxGuard", "VoxEyes", "VoxHands"]),
+        // Fonts (OFL, PRD §11.1): build_app.sh copies them into the app's Resources/Fonts too.
+        library(
+            "VoxFace", dependencies: ["VoxCore", "VoxGuard", "VoxEyes", "VoxHands", "VoxEar"],
+            resources: [.copy("Resources/Fonts")]),
         .executableTarget(
             name: "VoxOS",
             dependencies: ["VoxCore", "VoxGuard", "VoxFace", "VoxEyes", "VoxHands", "VoxEar"],
@@ -57,5 +61,6 @@ let package = Package(
         tests("VoxEyes", dependencies: ["VoxEyes", "VoxCore"]),
         tests("VoxHands", dependencies: ["VoxHands", "VoxEyes", "VoxGuard", "VoxCore"]),
         tests("VoxEar", dependencies: ["VoxEar", "VoxCore"]),
+        tests("VoxFace", dependencies: ["VoxFace", "VoxCore", "VoxHands", "VoxGuard"]),
     ]
 )

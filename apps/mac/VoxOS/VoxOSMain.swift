@@ -135,7 +135,17 @@ enum CLI {
             return 2
         }
         let client = IPCClient(log: log, reconnectBackoff: [0.1])
-        let runtime = AppRuntime(log: log, showPreview: !arguments.contains("--no-preview-overlay"))
+        // --face: the whole live-run face (Pulse, voice bar, Mission Control, trust cards) for demos and the
+        // flow recordings; by default only the target preview, as before.
+        let face = FaceModel(log: log)
+        let overlays = OverlayController(model: face)
+        let runtime = AppRuntime(
+            log: log, presenter: arguments.contains("--no-preview-overlay") ? nil : overlays.target)
+        var facing: Task<Void, Never>?
+        if arguments.contains("--face") {
+            facing = face.attach(client: client, guardState: runtime.guardState, voice: runtime.voice)
+            overlays.start()
+        }
         let serving = runtime.start(client: client)
         do {
             try await client.connect(to: IPCEndpoint(port: port, token: token))
@@ -148,6 +158,8 @@ enum CLI {
             if state == .disconnected { break }
         }
         serving.cancel()
+        facing?.cancel()
+        overlays.stop()
         await client.disconnect()
         return 0
     }

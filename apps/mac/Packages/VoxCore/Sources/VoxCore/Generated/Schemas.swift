@@ -1083,6 +1083,32 @@ public struct ChoiceOption: Codable, Equatable, Sendable {
 // for types that require the use of JSONValue, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
+/// App -> brain: a typed command (Console, menu bar 'Type a command…', onboarding first
+/// command). Handled like a final spoken transcript, except it is not marked spoken
+/// (ADR-0012). bundle_id pins the task to an app; absent: the frontmost app when the task
+/// starts.
+// MARK: - CommandText
+public struct CommandText: Codable, Equatable, Sendable {
+    public let bundleID: String?
+    public let text: String
+
+    public enum CodingKeys: String, CodingKey {
+        case bundleID = "bundle_id"
+        case text = "text"
+    }
+
+    public init(bundleID: String?, text: String) {
+        self.bundleID = bundleID
+        self.text = text
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
 /// Timeout always means cancel, never yes.
 // MARK: - ConfirmRequest
 public struct ConfirmRequest: Codable, Equatable, Sendable {
@@ -1601,6 +1627,91 @@ public struct WindowInfo: Codable, Equatable, Sendable {
 // for types that require the use of JSONValue, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
+/// Brain -> app: a confirm / choice / handoff request is no longer open, so its trust card
+/// closes. outcome answered: a user.response resolved it (via says how: a spoken answer
+/// closes the card the user never clicked); timeout: nobody answered (always treated as
+/// cancel); cancelled: the task stopped while it was open (ADR-0012).
+// MARK: - RequestClosed
+public struct RequestClosed: Codable, Equatable, Sendable {
+    public let kind: UserResponseKind?
+    public let outcome: RequestOutcome
+    public let requestID: String
+    public let via: ResponseVia?
+
+    public enum CodingKeys: String, CodingKey {
+        case kind = "kind"
+        case outcome = "outcome"
+        case requestID = "request_id"
+        case via = "via"
+    }
+
+    public init(kind: UserResponseKind?, outcome: RequestOutcome, requestID: String, via: ResponseVia?) {
+        self.kind = kind
+        self.outcome = outcome
+        self.requestID = requestID
+        self.via = via
+    }
+}
+
+public enum UserResponseKind: String, Codable, Equatable, Sendable {
+    case cancel = "cancel"
+    case choice = "choice"
+    case confirm = "confirm"
+    case handoffDone = "handoff_done"
+    case rejectChoice = "reject_choice"
+}
+
+public enum RequestOutcome: String, Codable, Equatable, Sendable {
+    case answered = "answered"
+    case cancelled = "cancelled"
+    case timeout = "timeout"
+}
+
+public enum ResponseVia: String, Codable, Equatable, Sendable {
+    case click = "click"
+    case keyboard = "keyboard"
+    case voice = "voice"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App -> brain: the Pause / Resume / Stop buttons (Mission Control, menu bar 'Pause all').
+/// The app trips its guard itself before sending pause or stop, so the current action stops
+/// at once; this message tells the brain what to do with the task: pause keeps the
+/// checkpoint, stop cancels the task, resume continues a paused task from its checkpoint
+/// (ADR-0012).
+// MARK: - RunControl
+public struct RunControl: Codable, Equatable, Sendable {
+    public let action: RunControlAction
+    public let taskID: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case action = "action"
+        case taskID = "task_id"
+    }
+
+    public init(action: RunControlAction, taskID: String?) {
+        self.action = action
+        self.taskID = taskID
+    }
+}
+
+public enum RunControlAction: String, Codable, Equatable, Sendable {
+    case pause = "pause"
+    case resume = "resume"
+    case stop = "stop"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
 /// Keychain secrets handed to the brain at startup; held in memory only and never logged.
 // MARK: - SecretsProvide
 public struct SecretsProvide: Codable, Equatable, Sendable {
@@ -1705,25 +1816,39 @@ public struct SttLocal: Codable, Equatable, Sendable {
 public struct TaskUpdate: Codable, Equatable, Sendable {
     public let batch: BatchProgress?
     public let currentStepID: String?
+    /// Machine-readable end reason (done, failed, cancelled, refused, handoff, budget,
+    /// cloud_failed, paused, ...), with the final status.
+    public let outcome: String?
+    /// Wall-clock start of the task (Unix ms), for the Mission Control timer.
+    public let startedAtMS: Int?
     public let status: TaskStatus
     public let steps: [TaskStepView]
+    /// The final message for the Done card (done / failed / cancelled / paused): what was done,
+    /// or why it stopped.
+    public let summary: String?
     public let title: String
     public let traceID: String
 
     public enum CodingKeys: String, CodingKey {
         case batch = "batch"
         case currentStepID = "current_step_id"
+        case outcome = "outcome"
+        case startedAtMS = "started_at_ms"
         case status = "status"
         case steps = "steps"
+        case summary = "summary"
         case title = "title"
         case traceID = "trace_id"
     }
 
-    public init(batch: BatchProgress?, currentStepID: String?, status: TaskStatus, steps: [TaskStepView], title: String, traceID: String) {
+    public init(batch: BatchProgress?, currentStepID: String?, outcome: String?, startedAtMS: Int?, status: TaskStatus, steps: [TaskStepView], summary: String?, title: String, traceID: String) {
         self.batch = batch
         self.currentStepID = currentStepID
+        self.outcome = outcome
+        self.startedAtMS = startedAtMS
         self.status = status
         self.steps = steps
+        self.summary = summary
         self.title = title
         self.traceID = traceID
     }
@@ -1914,20 +2039,6 @@ public struct UserResponse: Codable, Equatable, Sendable {
         self.requestID = requestID
         self.via = via
     }
-}
-
-public enum UserResponseKind: String, Codable, Equatable, Sendable {
-    case cancel = "cancel"
-    case choice = "choice"
-    case confirm = "confirm"
-    case handoffDone = "handoff_done"
-    case rejectChoice = "reject_choice"
-}
-
-public enum ResponseVia: String, Codable, Equatable, Sendable {
-    case click = "click"
-    case keyboard = "keyboard"
-    case voice = "voice"
 }
 
 //

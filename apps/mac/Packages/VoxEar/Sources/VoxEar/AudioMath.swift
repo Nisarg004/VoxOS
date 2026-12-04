@@ -236,3 +236,44 @@ public enum ToneSynth {
         }
     }
 }
+
+/// What the face needs from the ear, before the brain hears anything.
+public enum LocalVoiceEvent: Sendable, Equatable {
+    case pressed
+    case released(cancelled: Bool)
+    /// Mic level, 0…1 (−60…−10 dBFS mapped linearly), about 20 times a second while the mic is on.
+    case level(Double)
+}
+
+/// Mic level for the Pulse ring and the voice bar (audio thread in, throttled callbacks out).
+public final class LevelMeter: @unchecked Sendable {
+    public static let speech = 0.35
+    public static let quiet = 0.15
+    private let lock = NSLock()
+    private var _last = 0.0
+    private var lastEmit = ContinuousClock.now - .seconds(1)
+    public var interval: Duration = .milliseconds(50)
+    public var onLevel: (@Sendable (Double) -> Void)?
+
+    public init() {}
+
+    public var last: Double { lock.withLock { _last } }
+
+    public static func level(dbfs: Double) -> Double {
+        min(1, max(0, (dbfs + 60) / 50))
+    }
+
+    public func feed(_ samples: [Int16]) {
+        guard !samples.isEmpty else { return }
+        let level = Self.level(dbfs: EnergyVAD.dbfs(samples[...]))
+        let emit: Bool = lock.withLock {
+            // Fast attack, slower release, so the ring doesn't flicker between words.
+            _last = level > _last ? level : _last * 0.6 + level * 0.4
+            let now = ContinuousClock.now
+            guard now - lastEmit >= interval else { return false }
+            lastEmit = now
+            return true
+        }
+        if emit { onLevel?(last) }
+    }
+}

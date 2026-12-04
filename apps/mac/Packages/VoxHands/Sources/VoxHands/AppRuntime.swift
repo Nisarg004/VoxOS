@@ -11,19 +11,21 @@ public final class AppRuntime {
     public let guardState = GuardState()
     public let store = SnapshotStore()
     public let inputGuard: InputGuard
-    public let overlay = PreviewOverlay()
+    /// Kept alive here: the executor holds it weakly.
+    public let presenter: (any PreviewPresenter)?
     public let perception: PerceptionResponder
     public let hands: HandsResponder
     public let voice: VoiceResponder
 
-    public init(log: Log, showPreview: Bool = true) {
+    public init(log: Log, presenter: (any PreviewPresenter)? = nil) {
+        self.presenter = presenter
         // Kill key: Esc by default (PRD §4.5, configurable). VOXOS_KILL_KEYCODE overrides it (tests use F19 so
         // an injected key can't disturb the user's own frontmost app).
         let killKey = ProcessInfo.processInfo.environment["VOXOS_KILL_KEYCODE"].flatMap(UInt16.init)
         inputGuard = InputGuard(state: guardState, killKeyCode: killKey ?? InputGuard.escKeyCode)
         perception = PerceptionResponder(store: store, log: log)
         let executor = ActionExecutor(
-            guardState: guardState, store: store, log: log, presenter: showPreview ? overlay : nil)
+            guardState: guardState, store: store, log: log, presenter: presenter)
         hands = HandsResponder(executor: executor, guardState: guardState, log: log)
         voice = VoiceResponder(log: log)
         let guardState = guardState

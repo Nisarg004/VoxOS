@@ -30,6 +30,10 @@ public final class VoiceResponder {
     public private(set) var caption: String = ""
     public private(set) var partial: String = ""
     public var onUIState: ((UIState) -> Void)?
+    /// Local events for the face (Pulse ring, voice bar waveform): instant, before the brain hears anything.
+    public var onLocal: ((LocalVoiceEvent) -> Void)?
+    private let meter = LevelMeter()
+    private var tapTask: Task<Void, Never>?
 
     private let log: Log
     private let mic = MicCapture()
@@ -93,8 +97,13 @@ public final class VoiceResponder {
             // Push-to-talk audio; tagged with the utterance by the sender (frames arrive in order with events).
             if gate.ptt { cont.yield(.frame(data, "")) }
         }
+        let meter = meter
         mic.onSamples = { samples in
             if !gate.ptt, !gate.injecting { hands.feed(samples) }
+            meter.feed(samples)
+        }
+        meter.onLevel = { [weak self] level in
+            Task { @MainActor in self?.onLocal?(.level(level)) }
         }
         let origin = origin
         hands.emit = { [cont] e in
@@ -175,6 +184,7 @@ public final class VoiceResponder {
         utterance = id
         pressedAt = clock.now
         send(Self.event(.pttStart, utterance: id, t: tMs()))
+        onLocal?(.pressed)
         gate.ptt = true
         if micOK || micDisabled {
             startMic()
@@ -210,6 +220,39 @@ public final class VoiceResponder {
         pressedAt = nil
         let kind: VoiceEventKind = held < minHold ? .pttCancel : .pttEnd
         send(Self.event(kind, utterance: id, t: tMs()))
+        onLocal?(.released(cancelled: kind == .pttCancel))
+    }
+
+    /// "Start listening" from the menu (no key held): listens like push-to-talk and ends by itself after
+    /// `silence` of quiet once speech was heard, or after `maxDuration`. A second call ends it early.
+    public func tapToTalk(silence: Duration = .milliseconds(1200), maxDuration: Duration = .seconds(10)) {
+        if let tapTask {
+            tapTask.cancel()
+            self.tapTask = nil
+            released()
+            return
+        }
+        pressed()
+        let meter = meter
+        tapTask = Task { [weak self] in
+            let start = ContinuousClock.now
+            var heard = false
+            var quietSince: ContinuousClock.Instant?
+            while !Task.isCancelled, ContinuousClock.now - start < maxDuration {
+                try? await Task.sleep(for: .milliseconds(50))
+                let level = meter.last
+                if level > LevelMeter.speech {
+                    heard = true
+                    quietSince = nil
+                } else if heard, level < LevelMeter.quiet {
+                    quietSince = quietSince ?? .now
+                    if let q = quietSince, ContinuousClock.now - q >= silence { break }
+                }
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.tapTask = nil
+            self.released()
+        }
     }
 
     private func startMic() {

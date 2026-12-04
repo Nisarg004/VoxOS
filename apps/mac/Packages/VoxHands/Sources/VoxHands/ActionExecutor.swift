@@ -5,10 +5,33 @@ import VoxCore
 import VoxEyes
 import VoxGuard
 
-/// Shows the target outline before an action (PRD §4.4). The app's overlay implements it; tests pass nil.
-@MainActor
+/// What the target preview shows before an action (PRD §11.2): the target's frame (AX global, top-left
+/// origin), the step's label and position in the plan, its risk, and for how long.
+public struct PreviewRequest: Sendable, Equatable {
+    public var frame: CGRect?
+    public var label: String
+    public var risk: Risk?
+    public var duration: Duration
+    public var stepIndex: Int?
+    public var stepCount: Int?
+
+    public init(
+        frame: CGRect?, label: String, risk: Risk? = nil, duration: Duration, stepIndex: Int? = nil,
+        stepCount: Int? = nil
+    ) {
+        self.frame = frame
+        self.label = label
+        self.risk = risk
+        self.duration = duration
+        self.stepIndex = stepIndex
+        self.stepCount = stepCount
+    }
+}
+
+/// Shows the target outline before an action (PRD §4.4): VoxFace's `TargetPreview` in the app; tests pass
+/// nil. Called on the main actor.
 public protocol PreviewPresenter: AnyObject, Sendable {
-    func show(frame: CGRect?, label: String, risk: Risk?, duration: Duration)
+    @MainActor func show(_ request: PreviewRequest)
 }
 
 /// An action failure with its protocol code (`act.result.error.code`).
@@ -87,12 +110,11 @@ public actor ActionExecutor {
         if previews.count > 64, let oldest = previews.min(by: { $0.value.received < $1.value.received })?.key {
             previews.removeValue(forKey: oldest)
         }
-        let frame = p.targetFrame.map(CGRect.init(rect:))
-        let label = p.label
-        let risk = p.risk
-        let duration = Duration.milliseconds(max(p.previewMS, 0) + 150)
+        let request = PreviewRequest(
+            frame: p.targetFrame.map(CGRect.init(rect:)), label: p.label, risk: p.risk,
+            duration: .milliseconds(max(p.previewMS, 0) + 150), stepIndex: p.stepIndex, stepCount: p.stepCount)
         if let presenter {
-            await MainActor.run { presenter.show(frame: frame, label: label, risk: risk, duration: duration) }
+            await MainActor.run { presenter.show(request) }
         }
     }
 

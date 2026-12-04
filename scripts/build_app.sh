@@ -17,6 +17,8 @@ BIN_DIR="$(swift build -c "$CONFIG" --package-path "$PACKAGE" --show-bin-path)"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/VoxOS" "$APP/Contents/MacOS/VoxOS"
+# Bundled fonts (OFL, with their licence files): VoxFace looks in Resources/Fonts first.
+cp -R "$PACKAGE/Packages/VoxFace/Sources/VoxFace/Resources/Fonts" "$APP/Contents/Resources/Fonts"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
