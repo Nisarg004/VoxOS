@@ -112,7 +112,29 @@ def speech_end_ms(wav: bytes, margin_db: float = 20.0) -> float:
     return (last + 1) * 20.0
 
 
+def _hid_idle_s() -> float:
+    import re
+    import subprocess
+
+    out = subprocess.run(["ioreg", "-c", "IOHIDSystem", "-d", "4"], capture_output=True, text=True).stdout
+    m = re.search(r'"HIDIdleTime" = (\d+)', out)
+    return int(m.group(1)) / 1e9 if m else 99.0
+
+
 async def _hands_free_trial(clip: Path, end_ms: float, home: Path) -> dict[str, Any]:
+    """`_trial_once`, re-run (up to 3 times) when real input paused it (takeover: not VoxOS's doing)."""
+    for attempt in range(4):
+        t0 = time.monotonic()
+        while _hid_idle_s() < 3.0 and time.monotonic() - t0 < 120:  # noqa: ASYNC110 (waiting for the human)
+            await asyncio.sleep(0.5)
+        r = await _trial_once(clip, end_ms, home / f"a{attempt}")
+        if "takeover" not in (r.get("message") or ""):
+            r["takeover_reruns"] = attempt
+            return r
+    return r
+
+
+async def _trial_once(clip: Path, end_ms: float, home: Path) -> dict[str, Any]:
     """Runs LONG_TASK; when the bench records its first action, injects `clip` hands-free (SIGUSR1)."""
     import signal
 
@@ -121,7 +143,8 @@ async def _hands_free_trial(clip: Path, end_ms: float, home: Path) -> dict[str, 
     cfg = Config(timeouts=Timeouts(preview_ms=150))
     env = {"VOXOS_HANDSFREE_INJECT": str(clip), "VOXOS_PTT_HOTKEY": "off", "VOXOS_MIC": "off"}
     out: dict[str, Any] = {}
-    async with attached_app(env=env) as server:
+    t_start = time.monotonic()
+    async with attached_app(env=env, keep_logs=home / "app.jsonl") as server:
         svc = VoiceService(server, cfg, bundle_id="com.voxos.bench", home=home)
         try:
             session = await svc._runner()
@@ -139,8 +162,10 @@ async def _hands_free_trial(clip: Path, end_ms: float, home: Path) -> dict[str, 
             hf = [u for u in svc.loop.history if u.hands_free]
         finally:
             await svc.aclose()
+    idle_end = _hid_idle_s()
     events = _bench("state")["events"]
-    assert t_sig is not None, "the task never acted"
+    if t_sig is None:
+        return {"message": res.message if res else None, "status": res.status.value if res else None}
     word_end = t_sig + end_ms / 1000
     ev_times = [(e["id"], t_reset + e["t_ms"] / 1000) for e in events]
     after = [(i, round((t - word_end) * 1000)) for i, t in ev_times if t > t_sig]
@@ -148,6 +173,7 @@ async def _hands_free_trial(clip: Path, end_ms: float, home: Path) -> dict[str, 
     out = {
         "status": res.status.value if res else None,
         "outcome": res.outcome if res else None,
+        "message": res.message if res else None,
         "events_after_signal_ms_from_word_end": after,
         "last_event_ms_from_word_end": round((max(t for _, t in ev_times) - word_end) * 1000),
         "hold_seen_ms_from_signal": round((u.started - t_sig) * 1000) if u else None,
@@ -157,9 +183,29 @@ async def _hands_free_trial(clip: Path, end_ms: float, home: Path) -> dict[str, 
         "decision_ms_from_word_end": round((u.control_at - word_end) * 1000) if u and u.control_at else None,
         "verdict": u.verdict if u else None,
         "state": {k: v for k, v in _bench("state")["state"].items() if k.startswith("form.")},
+        # Real keyboard/mouse input during the trial (it trips takeover and can pre-empt the hold).
+        "human_input_during_trial": idle_end < time.monotonic() - t_start,
+        "app_guard_log": _guard_lines(home / "app.jsonl"),
     }
     print(json.dumps(out, ensure_ascii=False))
     return out
+
+
+def _guard_lines(path: Path) -> list[str]:
+    if not path.exists():
+        return []
+    keep = ("hold", "takeover", "guard", "listen", "hands.stopped", "hands.refused")
+    lines = []
+    for raw in path.read_text().splitlines():
+        try:
+            rec = json.loads(raw)
+        except ValueError:
+            continue
+        text = f"{rec.get('category', '')}:{rec.get('message', rec.get('msg', ''))}"
+        if any(k in raw for k in keep):
+            rest = {k: v for k, v in rec.items() if k not in ("ts", "level")}
+            lines.append(f"{text} {json.dumps(rest)[:160]}")
+    return lines[-12:]
 
 
 async def _clip(real_keys: SecretStore, text: str, path: Path) -> float:

@@ -24,8 +24,12 @@ DEFAULT_APP_BINARY = REPO / "build" / "VoxOS.app" / "Contents" / "MacOS" / "VoxO
 
 @asynccontextmanager
 async def attached_app(
-    app_binary: Path = DEFAULT_APP_BINARY, connect_timeout: float = 15.0, env: dict[str, str] | None = None
+    app_binary: Path = DEFAULT_APP_BINARY,
+    connect_timeout: float = 15.0,
+    env: dict[str, str] | None = None,
+    keep_logs: Path | None = None,
 ) -> AsyncIterator[BrainServer]:
+    """`keep_logs`: copy the app's log (voxos.jsonl) there before the temporary home is removed."""
     if not os.path.exists(app_binary):  # noqa: ASYNC240 (dev tool, one stat before anything starts)
         raise FileNotFoundError(f"{app_binary} not found: run `make app` first")
     home = Path(tempfile.mkdtemp(prefix="voxos-attach-"))
@@ -52,4 +56,7 @@ async def attached_app(
         except TimeoutError:
             proc.terminate()
             await proc.wait()
+        if keep_logs is not None and (home / "logs" / "voxos.jsonl").exists():
+            keep_logs.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(home / "logs" / "voxos.jsonl", keep_logs)
         shutil.rmtree(home, ignore_errors=True)
