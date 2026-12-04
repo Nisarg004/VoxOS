@@ -63,7 +63,8 @@ class BrainServer:
         self.attached_pid: int | None = None
         self._started = time.monotonic()
         self._handlers: dict[str, Handler] = {}
-        self.connections: set[ServerConnection] = set()
+        # Insertion-ordered (a dict used as an ordered set): requests go to the most recent connection.
+        self.connections: dict[ServerConnection, None] = {}
         self._port: int | None = None
         # Secrets from the Keychain, held in memory only (PRD §8). Never logged.
         self._secrets: dict[str, str] = {}
@@ -166,7 +167,7 @@ class BrainServer:
         return None
 
     async def _handle(self, conn: ServerConnection) -> None:
-        self.connections.add(conn)
+        self.connections[conn] = None
         self._client_connected.set()
         log.info("ipc client connected", extra={"clients": len(self.connections)})
         try:
@@ -175,7 +176,7 @@ class BrainServer:
         except ConnectionClosed:
             pass
         finally:
-            self.connections.discard(conn)
+            self.connections.pop(conn, None)
             if not self.connections:
                 self._client_connected.clear()
                 for fut in self._pending.values():

@@ -36,6 +36,19 @@ enum VoxOSMain {
             }
             app.run()
         }
+        if arguments.contains("--a11y-audit") {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            Task { @MainActor in
+                let model = AppModel(log: Log.app(category: "a11y"), launchConfig: nil)
+                let report = await AccessibilityAudit.run(app: model)
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+                if let data = try? encoder.encode(report) { print(String(decoding: data, as: UTF8.self)) }
+                exit(report.pass ? 0 : 1)
+            }
+            app.run()
+        }
         if arguments.contains("--selftest-ipc") {
             Task.detached {
                 let code = await CLI.selfTestIPC()
@@ -155,11 +168,26 @@ enum CLI {
         let runtime = AppRuntime(
             log: log, presenter: arguments.contains("--no-preview-overlay") ? nil : overlays.target)
         var facing: Task<Void, Never>?
-        if arguments.contains("--face") {
+        // --face-only: the face and nothing else (no eyes/hands answer the brain): the Phase 4 flow recordings
+        // drive a fake target app and record what the real face shows (--face-record <dir>, VOXOS_FACE_SCRIPT).
+        let faceOnly = arguments.contains("--face-only")
+        var recorder: FaceRecorder?
+        var script: FaceScript?
+        if arguments.contains("--face") || faceOnly {
             facing = face.attach(client: client, guardState: runtime.guardState, voice: runtime.voice)
             overlays.start()
+            if let i = arguments.firstIndex(of: "--face-record"), i + 1 < arguments.count {
+                recorder = FaceRecorder(model: face, dir: URL(fileURLWithPath: arguments[i + 1]))
+            }
+            if let json = ProcessInfo.processInfo.environment["VOXOS_FACE_SCRIPT"] {
+                script = FaceScript(json: json, model: face)
+            }
+            face.onEvent = { e in
+                recorder?.record(e)
+                script?.observe(e)
+            }
         }
-        let serving = runtime.start(client: client)
+        let serving = faceOnly ? Task {} : runtime.start(client: client)
         do {
             try await client.connect(to: IPCEndpoint(port: port, token: token))
         } catch {

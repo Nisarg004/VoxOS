@@ -118,14 +118,17 @@ public final class FaceModel {
         send(.runControl, RunControl(action: .pause, taskID: state.run?.traceID))
     }
 
-    public func resume() {
-        send(.runControl, RunControl(action: .resume, taskID: state.run?.traceID))
+    /// Resume a paused task: the one on screen, or one from the Console inbox.
+    public func resume(taskID: String? = nil) {
+        send(.runControl, RunControl(action: .resume, taskID: taskID ?? state.run?.traceID))
     }
 
-    /// Stop: like pause, then the brain cancels the task.
-    public func stop() {
-        guardState?.trip(.stopButton)
-        send(.runControl, RunControl(action: .stop, taskID: state.run?.traceID))
+    /// Stop: like pause, then the brain cancels the task (a paused one from the inbox: cancelled as it is).
+    public func stop(taskID: String? = nil) {
+        if taskID == nil || taskID == state.run?.traceID, state.run?.isActive == true {
+            guardState?.trip(.stopButton)
+        }
+        send(.runControl, RunControl(action: .stop, taskID: taskID ?? state.run?.traceID))
     }
 
     public func command(_ text: String, bundleID: String?) {

@@ -114,5 +114,14 @@ eval-validate: ## Validate every suite file
 eval-selftest: ## Start both benches, run the harness self-test suite (oracle executor), stop them
 	scripts/eval_selftest.sh
 
+face-selftest: app ## Phase 4: Pulse fps, idle CPU, overlays never take focus (real app; JSON)
+	build/VoxOS.app/Contents/MacOS/VoxOS --face-selftest
+
+a11y-audit: app ## Phase 4: accessibility audit of VoxOS's own UI through the AX API (real app; JSON)
+	build/VoxOS.app/Contents/MacOS/VoxOS --a11y-audit
+
+flows: app ## Phase 4: record flows B/C/D/H/I (real brain + real face, fake target) into docs/phase-reports/PHASE_4_flows
+	cd brain && VOXOS_LIVE_FLOWS=1 VOXOS_FLOWS_OUT=$(CURDIR)/docs/phase-reports/PHASE_4_flows uv run pytest -q tests/test_flows_live.py
+
 clean: ## Remove build outputs
 	rm -rf build $(SWIFT_PKG)/.build $(BENCH_NATIVE)/.build

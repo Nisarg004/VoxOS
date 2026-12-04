@@ -10,6 +10,7 @@ public final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDeleg
     private let statusItem: NSStatusItem
     private var consoleWindow: NSWindow?
     private var commandWindow: NSWindow?
+    private var onboardingWindow: NSWindow?
     private var lastGlyph: String?
 
     public init(model: AppModel) {
@@ -22,6 +23,34 @@ public final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDeleg
         statusItem.menu = menu
         updateButton()
         observe()
+        if !model.onboardingDone {
+            // First launch: flow A (PRD §11.4), once the brain had a moment to connect.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1.5))
+                self?.openOnboarding()
+            }
+        }
+    }
+
+    @objc public func openOnboarding() {
+        if onboardingWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 720, height: 560), styleMask: [.titled, .closable],
+                backing: .buffered, defer: false)
+            window.title = L10n.t("onb.title")
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.backgroundColor = Theme.NS.graphite
+            window.contentViewController = NSHostingController(
+                rootView: OnboardingView(model: model) { [weak self] in
+                    self?.onboardingWindow?.close()
+                    self?.onboardingWindow = nil
+                })
+            window.center()
+            onboardingWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        onboardingWindow?.makeKeyAndOrderFront(nil)
     }
 
     // MARK: Menu (rebuilt each time it opens, so it reflects the run)
@@ -36,18 +65,19 @@ public final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDeleg
             return i
         }
         let connected = model.connection == .connected
-        menu.addItem(item("Start listening (or hold ⌥Space)", #selector(startListening), enabled: connected))
-        menu.addItem(item("Type a command…", #selector(typeCommand), key: "k", enabled: connected))
-        menu.addItem(item("Teach (Phase 6)", nil))
-        menu.addItem(item("Console…", #selector(openConsole), key: ","))
+        menu.addItem(item(L10n.t("menu.listen"), #selector(startListening), enabled: connected))
+        menu.addItem(item(L10n.t("menu.type"), #selector(typeCommand), key: "k", enabled: connected))
+        menu.addItem(item(L10n.t("menu.teach"), nil))
+        menu.addItem(item(L10n.t("menu.console"), #selector(openConsole), key: ","))
+        menu.addItem(item(L10n.t("menu.setup"), #selector(openOnboarding)))
         menu.addItem(.separator())
         if face.run?.isPaused == true {
-            menu.addItem(item("Resume", #selector(resume), enabled: connected))
-            menu.addItem(item("Stop", #selector(stop), enabled: connected))
+            menu.addItem(item(L10n.t("menu.resume"), #selector(resume), enabled: connected))
+            menu.addItem(item(L10n.t("menu.stop"), #selector(stop), enabled: connected))
         } else {
             let active = face.run?.isActive == true
-            menu.addItem(item("Pause all", #selector(pause), enabled: active))
-            menu.addItem(item("Stop", #selector(stop), enabled: active))
+            menu.addItem(item(L10n.t("menu.pause"), #selector(pause), enabled: active))
+            menu.addItem(item(L10n.t("menu.stop"), #selector(stop), enabled: active))
         }
         if let run = face.run {
             menu.addItem(.separator())
@@ -57,7 +87,7 @@ public final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDeleg
         }
         menu.addItem(.separator())
         menu.addItem(
-            NSMenuItem(title: "Quit VoxOS", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+            NSMenuItem(title: L10n.t("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
     @objc func startListening() { model.runtime.voice.tapToTalk() }
@@ -126,7 +156,7 @@ public final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDeleg
     @objc public func openConsole() {
         if consoleWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 620, height: 720),
+                contentRect: NSRect(x: 0, y: 0, width: 980, height: 720),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered,
                 defer: false

@@ -33,7 +33,7 @@ public struct MissionControlView: View {
                 Image(systemName: "chevron.left").frame(width: 28, height: 28)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Expand Mission Control")
+            .accessibilityLabel(L10n.t("mc.expand"))
         }
         .foregroundStyle(Theme.text)
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
@@ -58,21 +58,21 @@ public struct MissionControlView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.muted)
-                .accessibilityLabel("Collapse Mission Control")
+                .accessibilityLabel(L10n.t("mc.collapse"))
             }
             if let b = run.batch {
                 VStack(alignment: .leading, spacing: 6) {
                     ProgressView(value: Double(b.done), total: Double(max(b.total, 1))).tint(Theme.ember)
                     Text(
-                        "\(b.done) of \(b.total)"
-                            + (b.parked.map { " · \($0) need you" } ?? "")
-                            + (b.failed.map { " · \($0) failed" } ?? "")
+                        L10n.f("mc.of", b.done, b.total)
+                            + (b.parked.map { " · " + L10n.f("mc.need_you_n", $0) } ?? "")
+                            + (b.failed.map { " · " + L10n.f("mc.failed_n", $0) } ?? "")
                     )
                     .font(Typo.ui(12)).foregroundStyle(Theme.muted)
                 }
             }
             if run.steps.isEmpty {
-                Text(run.isActive ? "Reading the screen and making a plan…" : "No steps.")
+                Text(run.isActive ? L10n.t("mc.reading") : L10n.t("mc.no_steps"))
                     .font(Typo.ui(13)).foregroundStyle(Theme.muted)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
@@ -98,7 +98,7 @@ public struct MissionControlView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             controls(run)
-            Text("Trace \(run.traceID)").font(Typo.mono(10.5)).foregroundStyle(Theme.muted)
+            Text(L10n.f("mc.trace", run.traceID)).font(Typo.mono(10.5)).foregroundStyle(Theme.muted)
                 .textSelection(.enabled)
         }
         .padding(18)
@@ -112,19 +112,19 @@ public struct MissionControlView: View {
     @ViewBuilder private func controls(_ run: FaceState.Run) -> some View {
         if run.isActive {
             HStack(spacing: 10) {
-                Button("Pause") { model.pause() }
+                Button(L10n.t("mc.pause")) { model.pause() }
                     .buttonStyle(OverlayButtonStyle(kind: .secondary))
                     .accessibilityHint("Stops the current action and keeps the run so you can resume it.")
-                Button("Stop (ruko)") { model.stop() }
+                Button(L10n.t("mc.stop")) { model.stop() }
                     .buttonStyle(OverlayButtonStyle(kind: .danger))
                     .accessibilityHint("Stops the run. Nothing more is changed.")
             }
         } else if run.isPaused {
             HStack(spacing: 10) {
-                Button("Resume") { model.resume() }
+                Button(L10n.t("mc.resume")) { model.resume() }
                     .buttonStyle(OverlayButtonStyle(kind: .primary))
                     .accessibilityHint("Continues from the last verified step.")
-                Button("Stop") { model.stop() }
+                Button(L10n.t("mc.stop_short")) { model.stop() }
                     .buttonStyle(OverlayButtonStyle(kind: .danger))
             }
         }
@@ -132,13 +132,13 @@ public struct MissionControlView: View {
 
     private func statusTitle(_ run: FaceState.Run) -> String {
         switch run.status {
-        case .planning: "Planning"
-        case .running: run.currentStepPosition.map { "Step \($0.0) of \($0.1)" } ?? "Running"
-        case .waitingUser: "Needs you"
-        case .paused: "Paused"
-        case .done: "Done · verified"
-        case .failed: "Stopped"
-        case .cancelled: "Cancelled"
+        case .planning: L10n.t("mc.planning")
+        case .running: run.currentStepPosition.map { L10n.f("mc.step_of", $0.0, $0.1) } ?? L10n.t("mc.running")
+        case .waitingUser: L10n.t("mc.needs_you")
+        case .paused: L10n.t("mc.paused")
+        case .done: L10n.t("mc.done")
+        case .failed: L10n.t("mc.stopped")
+        case .cancelled: L10n.t("mc.cancelled")
         }
     }
 }
@@ -208,12 +208,12 @@ struct StepRow: View {
 
     private var stateWord: String {
         switch step.status {
-        case .verified: "Verified"
-        case .running: "Now"
-        case .pending: "Next"
-        case .failed: "Failed"
-        case .skipped: "Skipped"
-        case .waitingUser: "Waiting for you"
+        case .verified: L10n.t("step.verified")
+        case .running: L10n.t("step.now")
+        case .pending: L10n.t("step.next")
+        case .failed: L10n.t("step.failed")
+        case .skipped: L10n.t("step.skipped")
+        case .waitingUser: L10n.t("step.waiting")
         }
     }
 }

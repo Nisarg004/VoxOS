@@ -1109,6 +1109,159 @@ public struct CommandText: Codable, Equatable, Sendable {
 // for types that require the use of JSONValue, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
+/// App -> brain request (Settings): the brain's config as a flat list of settings. Reply:
+/// config.result.
+// MARK: - ConfigGet
+public struct ConfigGet: Codable, Equatable, Sendable {
+
+    public init() {
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// Brain -> app reply to config.get / config.set. Settings the UI may show, with how to edit
+/// each; safety-critical keys are shown read-only (thresholds are tuned only by evals, PRD
+/// §5.4) or not at all.
+// MARK: - ConfigResult
+public struct ConfigResult: Codable, Equatable, Sendable {
+    /// config.set refused: why. Nothing was written.
+    public let error: String?
+    public let path: String
+    /// Changed keys that take effect after the brain restarts.
+    public let restartRequired: [String]?
+    public let settings: [Setting]
+
+    public enum CodingKeys: String, CodingKey {
+        case error = "error"
+        case path = "path"
+        case restartRequired = "restart_required"
+        case settings = "settings"
+    }
+
+    public init(error: String?, path: String, restartRequired: [String]?, settings: [Setting]) {
+        self.error = error
+        self.path = path
+        self.restartRequired = restartRequired
+        self.settings = settings
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - Setting
+public struct Setting: Codable, Equatable, Sendable {
+    public let choices: [String]?
+    public let editable: Bool
+    public let help: String?
+    public let key: String
+    public let kind: SettingKind
+    public let label: String
+    public let max: Double?
+    public let min: Double?
+    /// Takes effect after a brain restart.
+    public let restart: Bool?
+    public let section: String
+    /// Current value.
+    public let value: JSONValue
+
+    public enum CodingKeys: String, CodingKey {
+        case choices = "choices"
+        case editable = "editable"
+        case help = "help"
+        case key = "key"
+        case kind = "kind"
+        case label = "label"
+        case max = "max"
+        case min = "min"
+        case restart = "restart"
+        case section = "section"
+        case value = "value"
+    }
+
+    public init(choices: [String]?, editable: Bool, help: String?, key: String, kind: SettingKind, label: String, max: Double?, min: Double?, restart: Bool?, section: String, value: JSONValue) {
+        self.choices = choices
+        self.editable = editable
+        self.help = help
+        self.key = key
+        self.kind = kind
+        self.label = label
+        self.max = max
+        self.min = min
+        self.restart = restart
+        self.section = section
+        self.value = value
+    }
+}
+
+public enum SettingKind: String, Codable, Equatable, Sendable {
+    case bool = "bool"
+    case choice = "choice"
+    case int = "int"
+    case number = "number"
+    case string = "string"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App -> brain request: change settings. All or nothing: the brain validates every change
+/// (only editable keys, value in range) before writing config.toml (ADR-0004). Reply:
+/// config.result (error set and nothing written on a refusal).
+// MARK: - ConfigSet
+public struct ConfigSet: Codable, Equatable, Sendable {
+    public let changes: [ConfigChange]
+
+    public enum CodingKeys: String, CodingKey {
+        case changes = "changes"
+    }
+
+    public init(changes: [ConfigChange]) {
+        self.changes = changes
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - ConfigChange
+public struct ConfigChange: Codable, Equatable, Sendable {
+    /// Dotted key, e.g. voice.language.
+    public let key: String
+    /// New value (bool, number or string).
+    public let value: JSONValue
+
+    public enum CodingKeys: String, CodingKey {
+        case key = "key"
+        case value = "value"
+    }
+
+    public init(key: String, value: JSONValue) {
+        self.key = key
+        self.value = value
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
 /// Timeout always means cancel, never yes.
 // MARK: - ConfirmRequest
 public struct ConfirmRequest: Codable, Equatable, Sendable {
@@ -1627,6 +1780,23 @@ public struct WindowInfo: Codable, Equatable, Sendable {
 // for types that require the use of JSONValue, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
+/// App -> brain request (Onboarding, Settings > Providers): check every provider now (keys
+/// found, cloud reachable; OpenRouter GET /key costs nothing). Reply: provider.status
+/// (reply_to = this id). The local selector is reported as loaded or 'loads on the first
+/// command', never loaded just for the check.
+// MARK: - ProvidersCheck
+public struct ProvidersCheck: Codable, Equatable, Sendable {
+
+    public init() {
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
 /// Brain -> app: a confirm / choice / handoff request is no longer open, so its trust card
 /// closes. outcome answered: a user.response resolved it (via says how: a spoken answer
 /// closes the card the user never clicked); timeout: nobody answered (always treated as
@@ -1704,6 +1874,199 @@ public enum RunControlAction: String, Codable, Equatable, Sendable {
     case pause = "pause"
     case resume = "resume"
     case stop = "stop"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App -> brain request (Console Home, Runs, Needs you): recent tasks from the brain's task
+/// store and their stats; with task_id, also that task's detail. Reply: runs.result
+/// (reply_to = this id).
+// MARK: - RunsQuery
+public struct RunsQuery: Codable, Equatable, Sendable {
+    public let limit: Int?
+    public let taskID: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case limit = "limit"
+        case taskID = "task_id"
+    }
+
+    public init(limit: Int?, taskID: String?) {
+        self.limit = limit
+        self.taskID = taskID
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// Brain -> app reply to runs.query. Only measured numbers: nothing is estimated (no 'hours
+/// saved' until it can be measured).
+// MARK: - RunsResult
+public struct RunsResult: Codable, Equatable, Sendable {
+    public let detail: RunDetail?
+    public let runs: [RunRow]
+    public let stats: RunStats
+
+    public enum CodingKeys: String, CodingKey {
+        case detail = "detail"
+        case runs = "runs"
+        case stats = "stats"
+    }
+
+    public init(detail: RunDetail?, runs: [RunRow], stats: RunStats) {
+        self.detail = detail
+        self.runs = runs
+        self.stats = stats
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - RunDetail
+public struct RunDetail: Codable, Equatable, Sendable {
+    public let bundleID: String?
+    public let costUsedUsd: Double?
+    public let elapsedS: Double?
+    public let goal: String
+    public let message: String?
+    public let mode: String?
+    public let notes: [String]?
+    public let retriesUsed: Int?
+    public let status: String
+    /// What was done, in order, as checkpointed (verified steps and steps done by the user).
+    public let steps: [String]
+    public let stepsUsed: Int?
+    public let taskID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case bundleID = "bundle_id"
+        case costUsedUsd = "cost_used_usd"
+        case elapsedS = "elapsed_s"
+        case goal = "goal"
+        case message = "message"
+        case mode = "mode"
+        case notes = "notes"
+        case retriesUsed = "retries_used"
+        case status = "status"
+        case steps = "steps"
+        case stepsUsed = "steps_used"
+        case taskID = "task_id"
+    }
+
+    public init(bundleID: String?, costUsedUsd: Double?, elapsedS: Double?, goal: String, message: String?, mode: String?, notes: [String]?, retriesUsed: Int?, status: String, steps: [String], stepsUsed: Int?, taskID: String) {
+        self.bundleID = bundleID
+        self.costUsedUsd = costUsedUsd
+        self.elapsedS = elapsedS
+        self.goal = goal
+        self.message = message
+        self.mode = mode
+        self.notes = notes
+        self.retriesUsed = retriesUsed
+        self.status = status
+        self.steps = steps
+        self.stepsUsed = stepsUsed
+        self.taskID = taskID
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - RunRow
+public struct RunRow: Codable, Equatable, Sendable {
+    public let bundleID: String?
+    public let createdMS: Int
+    public let intent: String?
+    public let message: String?
+    /// Task status as stored (planning, running, paused, waiting_user, done, failed, cancelled).
+    public let status: String
+    public let taskID: String
+    public let title: String
+    public let updatedMS: Int
+    public let verifiedSteps: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case bundleID = "bundle_id"
+        case createdMS = "created_ms"
+        case intent = "intent"
+        case message = "message"
+        case status = "status"
+        case taskID = "task_id"
+        case title = "title"
+        case updatedMS = "updated_ms"
+        case verifiedSteps = "verified_steps"
+    }
+
+    public init(bundleID: String?, createdMS: Int, intent: String?, message: String?, status: String, taskID: String, title: String, updatedMS: Int, verifiedSteps: Int?) {
+        self.bundleID = bundleID
+        self.createdMS = createdMS
+        self.intent = intent
+        self.message = message
+        self.status = status
+        self.taskID = taskID
+        self.title = title
+        self.updatedMS = updatedMS
+        self.verifiedSteps = verifiedSteps
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - RunStats
+public struct RunStats: Codable, Equatable, Sendable {
+    /// Tasks paused or waiting for the user.
+    public let needsYou: Int
+    /// Tasks started since local midnight.
+    public let today: Int
+    public let weekCancelled: Int
+    public let weekDone: Int
+    public let weekFailed: Int
+    /// Median wall time of tasks that ended done (last 7 days).
+    public let weekMedianDoneS: Double?
+    /// done / (done + failed + cancelled) over the last 7 days; absent when no task ended.
+    public let weekSuccessRate: Double?
+    public let weekTotal: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case needsYou = "needs_you"
+        case today = "today"
+        case weekCancelled = "week_cancelled"
+        case weekDone = "week_done"
+        case weekFailed = "week_failed"
+        case weekMedianDoneS = "week_median_done_s"
+        case weekSuccessRate = "week_success_rate"
+        case weekTotal = "week_total"
+    }
+
+    public init(needsYou: Int, today: Int, weekCancelled: Int, weekDone: Int, weekFailed: Int, weekMedianDoneS: Double?, weekSuccessRate: Double?, weekTotal: Int) {
+        self.needsYou = needsYou
+        self.today = today
+        self.weekCancelled = weekCancelled
+        self.weekDone = weekDone
+        self.weekFailed = weekFailed
+        self.weekMedianDoneS = weekMedianDoneS
+        self.weekSuccessRate = weekSuccessRate
+        self.weekTotal = weekTotal
+    }
 }
 
 //

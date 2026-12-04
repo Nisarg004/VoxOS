@@ -32,7 +32,7 @@ public struct VoiceBarView: View {
             }
             Spacer(minLength: 8)
             if running || s.listening {
-                Text(running ? "Esc or say “ruko” to stop" : "Release to send")
+                Text(running ? L10n.t("voice.stop_hint") : L10n.t("voice.release"))
                     .font(Typo.ui(12)).foregroundStyle(Theme.muted).fixedSize()
             }
         }
@@ -48,7 +48,7 @@ public struct VoiceBarView: View {
 
     @ViewBuilder private func captions(_ s: FaceState) -> some View {
         if s.caption.isEmpty && s.partial.isEmpty {
-            Text(s.listening ? "Listening…" : (s.run?.title ?? ""))
+            Text(s.listening ? L10n.t("voice.listening") : (s.run?.title ?? ""))
                 .font(Typo.ui(15)).foregroundStyle(Theme.muted).lineLimit(1)
         } else {
             (Text(s.caption).foregroundStyle(Theme.text)

@@ -119,3 +119,33 @@ async def test_brain_creates_decision_log_on_start(voxos_home: Path) -> None:
         assert (voxos_home / "voxos.db").exists()
     finally:
         await brain.stop()
+
+
+async def test_request_goes_to_the_most_recent_connection(server: BrainServer) -> None:
+    """With two apps connected (a reconnect overlapping a stale socket, or the face-only recorder), a
+    brain → app request goes to the newest connection; a set used to pick an arbitrary one."""
+    from voxos_brain.ipc.codec import encode
+
+    hdr = {"Authorization": f"Bearer {server._token}"}
+    async with connect(f"ws://127.0.0.1:{server.port}/", additional_headers=hdr):
+        for _ in range(50):
+            if len(server.connections) == 1:
+                break
+            await asyncio.sleep(0.01)
+        async with connect(f"ws://127.0.0.1:{server.port}/", additional_headers=hdr) as new:
+            for _ in range(50):
+                if len(server.connections) == 2:
+                    break
+                await asyncio.sleep(0.01)
+
+            async def answer() -> None:
+                env = json.loads(await new.recv())
+                await new.send(
+                    encode("health.pong", {"seq": 1, "version": "x", "uptime_s": 0}, reply_to=env["id"])
+                )
+
+            for _ in range(5):
+                t = asyncio.create_task(answer())
+                reply = await server.request("health.ping", {"seq": 1}, timeout=2)
+                await t
+                assert reply.type == "health.pong"

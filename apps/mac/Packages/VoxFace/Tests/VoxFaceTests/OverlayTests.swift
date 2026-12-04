@@ -173,6 +173,18 @@ func loadedFace() -> FaceModel {
         #expect(render("target_preview", preview.frame(width: 300, height: 180)) != nil)
     }
 
+    /// Flow A evidence: every onboarding step renders (written as PNGs with VOXOS_FACE_SNAPSHOTS).
+    @Test func onboardingStepsRender() {
+        Fonts.register()
+        let app = AppModel(log: Log.app(category: "test"), launchConfig: nil)
+        for step in OnboardingStep.allCases {
+            let img = render(
+                String(format: "onboarding_%d", step.rawValue + 1),
+                OnboardingView(model: app, step: step, scrollable: false) {}.frame(width: 720, height: 560))
+            #expect(img?.size.width ?? 0 >= 700, "\(step)")
+        }
+    }
+
     @Test func pulseDrawsEveryState() {
         let v = PulseView(reduceMotion: true)
         for s in [PulseState.idle, .listening, .planning, .acting, .needsYou, .done, .stopped] {

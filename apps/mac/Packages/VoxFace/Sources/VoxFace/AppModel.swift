@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import VoxCore
@@ -49,6 +50,9 @@ public final class AppModel {
             configError = BrainLaunchConfig.ConfigError.brainNotFound.description
         }
         refreshPermissions()
+        overlays.showIdlePulse = showIdlePulse
+        overlays.hideFromCapture = hideFromCapture
+        trackFrontmostApp()
     }
 
     /// Starts the brain and keeps the IPC client connected to whichever brain is running.
@@ -142,6 +146,121 @@ public final class AppModel {
     public func retryBrain() {
         guard let supervisor else { return }
         Task { await supervisor.retry() }
+    }
+
+    // MARK: Console, Settings, Onboarding (brain queries, ADR-0012)
+
+    public enum QueryError: Error, CustomStringConvertible {
+        case unexpected(String)
+        public var description: String {
+            switch self {
+            case .unexpected(let t): "unexpected reply: \(t)"
+            }
+        }
+    }
+
+    private func ask<R: Decodable>(
+        _ type: MessageType, _ payload: some Encodable, expect: MessageType, timeout: Duration = .seconds(10)
+    ) async throws -> R {
+        let env = try Envelope.make(type, payload: payload)
+        let reply = try await client.request(env, timeout: timeout)
+        guard reply.messageType == expect else {
+            if reply.messageType == .error, let e = try? reply.decodePayload(as: ErrorMessage.self) {
+                throw QueryError.unexpected("\(e.code): \(e.message)")
+            }
+            throw QueryError.unexpected(reply.type)
+        }
+        return try reply.decodePayload(as: R.self)
+    }
+
+    public func runs(taskID: String? = nil, limit: Int = 100) async throws -> RunsResult {
+        try await ask(.runsQuery, RunsQuery(limit: limit, taskID: taskID), expect: .runsResult)
+    }
+
+    public func config() async throws -> ConfigResult {
+        try await ask(.configGet, ConfigGet(), expect: .configResult)
+    }
+
+    public func setConfig(_ changes: [ConfigChange]) async throws -> ConfigResult {
+        try await ask(.configSet, ConfigSet(changes: changes), expect: .configResult)
+    }
+
+    /// Checks every provider now (no paid call); the face's badge follows the answer.
+    public func checkProviders() async throws -> ProviderStatus {
+        let st: ProviderStatus = try await ask(
+            .providersCheck, ProvidersCheck(), expect: .providerStatus, timeout: .seconds(30))
+        face.apply(.providers(st))
+        return st
+    }
+
+    /// A provider key typed in Onboarding / Settings goes to the Keychain (the brain reads env → .env →
+    /// Keychain, ADR-0007). Never logged.
+    public func saveKey(_ value: String, account: String) throws {
+        let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !v.isEmpty else { return }
+        try Keychain().set(v, for: account)
+        log.info("app.key_saved", ["account": account])
+    }
+
+    // MARK: App-side preferences (not in the brain's config)
+
+    @ObservationIgnored private let defaults = UserDefaults.standard
+
+    public var showIdlePulse: Bool {
+        get {
+            access(keyPath: \.showIdlePulse)
+            return defaults.object(forKey: "face.showIdlePulse") as? Bool ?? true
+        }
+        set {
+            withMutation(keyPath: \.showIdlePulse) { defaults.set(newValue, forKey: "face.showIdlePulse") }
+            overlays.showIdlePulse = newValue
+        }
+    }
+
+    public var hideFromCapture: Bool {
+        get {
+            access(keyPath: \.hideFromCapture)
+            return defaults.bool(forKey: "face.hideFromCapture")
+        }
+        set {
+            withMutation(keyPath: \.hideFromCapture) { defaults.set(newValue, forKey: "face.hideFromCapture") }
+            overlays.hideFromCapture = newValue
+        }
+    }
+
+    public var uiLanguage: UILanguage {
+        get {
+            access(keyPath: \.uiLanguage)
+            return L10n.language
+        }
+        set { withMutation(keyPath: \.uiLanguage) { L10n.language = newValue } }
+    }
+
+    public var onboardingDone: Bool {
+        get {
+            access(keyPath: \.onboardingDone)
+            return defaults.bool(forKey: "onboarding.done")
+        }
+        set { withMutation(keyPath: \.onboardingDone) { defaults.set(newValue, forKey: "onboarding.done") } }
+    }
+
+    /// The last app the user was in other than VoxOS: typed commands from the Console act there.
+    public private(set) var lastApp: (name: String, bundleID: String)?
+    @ObservationIgnored private var activationObserver: (any NSObjectProtocol)?
+
+    private func trackFrontmostApp() {
+        let mine = Bundle.main.bundleIdentifier
+        func note(_ app: NSRunningApplication?) {
+            guard let app, let id = app.bundleIdentifier, id != mine, app.activationPolicy == .regular else { return }
+            lastApp = (app.localizedName ?? id, id)
+        }
+        note(NSWorkspace.shared.frontmostApplication)
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { note(app) }
+        }
     }
 
     // MARK: Permissions

@@ -19,6 +19,9 @@ public enum FaceSelfTest {
         public var frontmostBefore: String?
         public var frontmostAfter: String?
         public var voxosActivated: Bool
+        /// Every time VoxOS became the active app, with the phase it happened in (launch, idle, fps, overlays).
+        public var activations: [String]
+        public var activeBeforeOverlays: Bool
         public var keyWindowTaken: Bool
         public var panelsShown: Int
         public var reduceMotion: Bool
@@ -30,9 +33,16 @@ public enum FaceSelfTest {
         let fonts = Fonts.register().sorted()
         let model = FaceModel()
         let overlays = OverlayController(model: model)
+        var phase = "launch"
+        var activations: [String] = []
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in MainActor.assumeIsolated { activations.append(phase) } }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        // 0. Nothing on screen for 2 s: any activation here is the launch, not an overlay.
+        try? await Task.sleep(for: .seconds(2))
+        phase = "pulse"
         overlays.start()
-        let front = NSWorkspace.shared.frontmostApplication
-        let wasActive = NSApp.isActive
 
         // 1. Idle CPU: only the Pulse, breathing; nothing else on screen; no polling anywhere.
         try? await Task.sleep(for: .seconds(1))
@@ -43,6 +53,7 @@ public enum FaceSelfTest {
         var fps: [String: Double] = [:]
         var frames: [String: Int] = [:]
         var hz: Double?
+        phase = "fps"
         for state in [PulseState.idle, .planning, .needsYou] {
             overlays.pulse.view.set(state)
             try? await Task.sleep(for: .milliseconds(300))
@@ -53,7 +64,12 @@ public enum FaceSelfTest {
             }
         }
 
-        // 3. Focus with everything on screen.
+        // 3. Focus with everything on screen: judged only across this phase (a process exec'd from a terminal
+        //    can be activated by the system at launch, which is not the overlays' doing; reported separately).
+        try? await Task.sleep(for: .milliseconds(300))
+        let front = NSWorkspace.shared.frontmostApplication
+        let wasActive = NSApp.isActive
+        phase = "overlays"
         let now = Int(Date().timeIntervalSince1970 * 1000)
         model.apply(
             .task(
@@ -81,16 +97,17 @@ public enum FaceSelfTest {
         let shown = (overlays.allPanels + overlays.target.visiblePanels).filter(\.isVisible)
         let keyTaken = shown.contains { $0.isKeyWindow } || NSApp.keyWindow != nil
         let after = NSWorkspace.shared.frontmostApplication
-        let activated = NSApp.isActive && !wasActive
+        let activated = (NSApp.isActive && !wasActive) || activations.contains("overlays")
         overlays.stop()
 
         let pass =
-            cpu < 2 && !activated && !keyTaken && after?.processIdentifier == front?.processIdentifier
+            cpu < 2 && !activated && !wasActive && !keyTaken && after?.processIdentifier == front?.processIdentifier
             && ["planning", "needs_you"].allSatisfy { (fps[$0] ?? 0) >= 55 } && shown.count >= 5
         return Report(
             displayHz: hz, idleCPUPercent: (cpu * 100).rounded() / 100, idleSeconds: idleSeconds, fps: fps,
             displayFrames: frames, frontmostBefore: front?.bundleIdentifier, frontmostAfter: after?.bundleIdentifier,
-            voxosActivated: activated, keyWindowTaken: keyTaken, panelsShown: shown.count,
+            voxosActivated: activated, activations: activations, activeBeforeOverlays: wasActive,
+            keyWindowTaken: keyTaken, panelsShown: shown.count,
             reduceMotion: Motion.reduceMotion, fontsRegistered: fonts, pass: pass)
     }
 

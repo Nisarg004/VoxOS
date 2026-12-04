@@ -28,19 +28,19 @@ public struct TrustCardView: View {
 enum TrustCopy {
     static func handoffTitle(_ r: HandoffReason) -> String {
         switch r {
-        case .otp: "Enter the OTP yourself"
-        case .captcha: "Solve the CAPTCHA yourself"
-        case .secureField: "Type the password yourself"
-        case .login: "Log in yourself"
-        case .other: "Over to you"
+        case .otp: L10n.t("handoff.otp")
+        case .captcha: L10n.t("handoff.captcha")
+        case .secureField: L10n.t("handoff.secure_field")
+        case .login: L10n.t("handoff.login")
+        case .other: L10n.t("handoff.other")
         }
     }
 
     static func confirmEyebrow(_ k: ConfirmKind?) -> String {
-        k == .requests ? "Did I hear that right?" : "Waiting for you"
+        k == .requests ? L10n.t("card.heard_right") : L10n.t("card.waiting")
     }
 
-    static func yes(_ k: ConfirmKind?) -> String { k == .requests ? "Yes, do all of it" : "Yes, do it" }
+    static func yes(_ k: ConfirmKind?) -> String { k == .requests ? L10n.t("card.yes_all") : L10n.t("card.yes") }
 }
 
 struct CardChrome<Content: View>: View {
@@ -97,7 +97,7 @@ struct ConfirmCard: View {
                     }
                     let spoken = fields.compactMap { f in f.spoken.map { "\(f.label): \($0)" } }
                     if !spoken.isEmpty {
-                        Text("Read aloud: “\(spoken.joined(separator: ". "))”")
+                        Text("\(L10n.t("card.read_aloud")): “\(spoken.joined(separator: ". "))”")
                             .font(Typo.ui(12.5)).foregroundStyle(Color(hex: 0xC9CDD3))
                             .padding(.top, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,12 +113,12 @@ struct ConfirmCard: View {
                     model.respond(.confirm, requestID: request.requestID)
                 }
                 .buttonStyle(OverlayButtonStyle(kind: .amber))
-                Button("Cancel") { model.respond(.cancel, requestID: request.requestID) }
+                Button(L10n.t("card.cancel")) { model.respond(.cancel, requestID: request.requestID) }
                     .buttonStyle(OverlayButtonStyle(kind: .secondary))
                     .keyboardShortcut(.cancelAction)
             }
             HStack {
-                Text("Or say “haan” or “nahi”.").font(Typo.ui(12)).foregroundStyle(Theme.muted)
+                Text(L10n.t("card.say_yes_no")).font(Typo.ui(12)).foregroundStyle(Theme.muted)
                 Spacer()
                 if let ms = request.timeoutMS {
                     Countdown(until: openedAt.addingTimeInterval(Double(ms) / 1000))
@@ -137,7 +137,7 @@ struct Countdown: View {
     var body: some View {
         TimelineView(.periodic(from: Date(), by: 1)) { ctx in
             let left = max(0, Int(until.timeIntervalSince(ctx.date).rounded(.up)))
-            Text("Cancels in \(left) s").font(Typo.mono(11)).foregroundStyle(Theme.muted)
+            Text(L10n.f("card.cancels_in", left)).font(Typo.mono(11)).foregroundStyle(Theme.muted)
         }
     }
 }
@@ -148,7 +148,7 @@ struct ChoiceCard: View {
 
     var body: some View {
         CardChrome {
-            Eyebrow(text: "Which one?")
+            Eyebrow(text: L10n.t("card.which"))
             Text(request.question).font(Typo.display(19)).fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 8) {
                 ForEach(Array(request.options.enumerated()), id: \.element.id) { n, o in
@@ -173,13 +173,13 @@ struct ChoiceCard: View {
                         .contentShape(RoundedRectangle(cornerRadius: Radius.control))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Option \(n + 1): \(o.label)")
+                    .accessibilityLabel("\(L10n.f("card.option", n + 1)): \(o.label)")
                 }
             }
             HStack {
-                Text("Or say “pehla”, “doosra”…").font(Typo.ui(12)).foregroundStyle(Theme.muted)
+                Text(L10n.t("card.say_number")).font(Typo.ui(12)).foregroundStyle(Theme.muted)
                 Spacer()
-                Button("Cancel") { model.respond(.cancel, requestID: request.requestID) }
+                Button(L10n.t("card.cancel")) { model.respond(.cancel, requestID: request.requestID) }
                     .buttonStyle(.plain).font(Typo.ui(13)).foregroundStyle(Theme.muted)
                     .keyboardShortcut(.cancelAction)
                     .frame(minHeight: 44)
@@ -196,16 +196,16 @@ struct HandoffCard: View {
         CardChrome {
             Eyebrow(text: TrustCopy.handoffTitle(request.reason))
             Text(request.message).font(Typo.ui(15)).fixedSize(horizontal: false, vertical: true)
-            Text("VoxOS saved its place and won't touch the screen until you're done.")
+            Text(L10n.t("card.handoff_saved"))
                 .font(Typo.ui(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-                Button("Done, continue") { model.respond(.handoffDone, requestID: request.requestID) }
+                Button(L10n.t("card.handoff_done")) { model.respond(.handoffDone, requestID: request.requestID) }
                     .buttonStyle(OverlayButtonStyle(kind: .amber))
-                Button("Cancel") { model.respond(.cancel, requestID: request.requestID) }
+                Button(L10n.t("card.cancel")) { model.respond(.cancel, requestID: request.requestID) }
                     .buttonStyle(OverlayButtonStyle(kind: .secondary))
                     .keyboardShortcut(.cancelAction)
             }
-            Text("Or say “ho gaya”.").font(Typo.ui(12)).foregroundStyle(Theme.muted)
+            Text(L10n.t("card.say_done")).font(Typo.ui(12)).foregroundStyle(Theme.muted)
         }
     }
 }
@@ -218,7 +218,7 @@ struct SummaryCard: View {
         let ok = summary.status == .done
         CardChrome(accent: ok ? Theme.verified : Theme.stop) {
             HStack {
-                Eyebrow(text: ok ? "Done · verified" : headline, color: ok ? Theme.verified : Theme.stop)
+                Eyebrow(text: ok ? L10n.t("card.done") : headline, color: ok ? Theme.verified : Theme.stop)
                 Spacer()
                 Button {
                     model.apply(.dismissSummary)
@@ -227,25 +227,25 @@ struct SummaryCard: View {
                 }
                 .buttonStyle(.plain).foregroundStyle(Theme.muted)
                 .keyboardShortcut(.cancelAction)
-                .accessibilityLabel("Dismiss")
+                .accessibilityLabel(L10n.t("card.dismiss"))
             }
             Text(summary.text).font(Typo.ui(15)).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 16) {
-                Label("\(summary.verified) verified", systemImage: "checkmark.circle")
-                if summary.failed > 0 { Label("\(summary.failed) failed", systemImage: "xmark.circle") }
+                Label(L10n.f("card.verified_n", summary.verified), systemImage: "checkmark.circle")
+                if summary.failed > 0 { Label(L10n.f("card.failed_n", summary.failed), systemImage: "xmark.circle") }
                 Label(RunTimer.format(summary.seconds), systemImage: "clock")
             }
             .font(Typo.mono(12)).foregroundStyle(Theme.muted)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(ok ? "Done: \(summary.text)" : "\(headline): \(summary.text)")
+        .accessibilityLabel(ok ? "\(L10n.t("card.done")): \(summary.text)" : "\(headline): \(summary.text)")
     }
 
     private var headline: String {
         switch summary.status {
-        case .paused: "Paused"
-        case .cancelled: "Cancelled"
-        default: "Stopped"
+        case .paused: L10n.t("card.paused")
+        case .cancelled: L10n.t("card.cancelled")
+        default: L10n.t("card.stopped")
         }
     }
 }
