@@ -3,7 +3,8 @@ that it started on the lowest tier that applies and only moved up one applicable
 the lower one failed.
 
 The ladder per app: T0 (open/scripts) for app-level actions; T2 (Accessibility) for native apps, or T3 (DOM)
-for the VoxOS Chrome; then T4 (vision). T1 (skills) arrives in Phase 6. A browser step never uses T2 (the DOM
+for the VoxOS Chrome; then T4 (vision). T1 (skill replay, ADR-0016) has no escalation until self-healing
+(S14). A browser step never uses T2 (the DOM
 replaces it); a native step has no T3. So "next tier" means the next one in the step's own ladder.
 """
 
@@ -12,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-LADDERS = {"T0": ["T0"], "T2": ["T2", "T4"], "T3": ["T3", "T4"]}
+LADDERS = {"T0": ["T0"], "T1": ["T1"], "T2": ["T2", "T4"], "T3": ["T3", "T4"]}
 SUCCESS = {"verified", "handoff", "cancelled"}
 
 

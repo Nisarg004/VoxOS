@@ -22,6 +22,8 @@ from typing import Any
 
 from websockets.asyncio.server import ServerConnection
 
+from voxos_brain.brain.normalizer import normalize
+from voxos_brain.brain.router import Intent, Router
 from voxos_brain.config import Config, support_dir
 from voxos_brain.ipc.codec import Message
 from voxos_brain.ipc.server import BrainServer
@@ -40,6 +42,7 @@ from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
 from voxos_brain.schemas.generated.ipc.run_control import RunControl, RunControlAction
 from voxos_brain.schemas.generated.ipc.task_update import TaskStatus, TaskUpdate
 from voxos_brain.schemas.generated.ipc.user_response import ResponseVia, UserResponse, UserResponseKind
+from voxos_brain.skills.service import TeachService
 from voxos_brain.voice.answers import choice_answer, confirm_answer, handoff_answer
 from voxos_brain.voice.control import ControlKind, ControlMatch
 from voxos_brain.voice.loop import Utterance, VoiceLoop
@@ -240,6 +243,21 @@ class VoiceService:
         self.ignored: list[str] = []  # hands-free words that were neither a control phrase nor an answer
         server.on("command.text", self._on_text)
         server.on("run.control", self._on_run_control)
+        # Teach mode (ADR-0016): while recording, push-to-talk is narration, not commands.
+        self.teach = TeachService(
+            server,
+            self.conversation,
+            home=home or support_dir(),
+            say=self._say,
+            preview_ms=cfg.timeouts.preview_ms,
+        )
+
+    async def _say(self, text: str) -> None:
+        await self.speaker.say(text, force=True)
+
+    @staticmethod
+    def _is_teach(text: str) -> bool:
+        return Router.rules(normalize(text)) == Intent.teach
 
     @property
     def running(self) -> bool:
@@ -292,6 +310,12 @@ class VoiceService:
         if self.conversation.pending is not None:
             await self.conversation.answer(text)
             return
+        if self.teach.active:
+            await self.teach.utterance(text, started_monotonic=u.started)
+            return
+        if self._is_teach(text) and not self.running:
+            await self.teach.start(self.pinned_bundle_id)
+            return
         await self._start(text, spoken=True)
 
     async def _start(self, text: str, *, spoken: bool, bundle_id: str | None = None) -> bool:
@@ -318,6 +342,12 @@ class VoiceService:
         if self.conversation.pending is not None:
             # Questions are answered on their card (or by voice); typed text never counts as a yes.
             await self.speaker.say("Please answer the open question first.", force=True)
+            return
+        if self.teach.active:
+            await self.teach.utterance(text)
+            return
+        if self._is_teach(text) and not self.running:
+            await self.teach.start(self.pinned_bundle_id or msg.payload.bundle_id)
             return
         await self._start(text, spoken=False, bundle_id=msg.payload.bundle_id)
 
@@ -443,6 +473,7 @@ class VoiceService:
         return await self._finished(res)
 
     async def aclose(self) -> None:
+        await self.teach.aclose()
         if self.running and self.task is not None:
             self.task.cancel()
             with contextlib.suppress(BaseException):

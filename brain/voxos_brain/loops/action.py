@@ -135,6 +135,8 @@ class ActionLoop:
         retry_unverified: bool = True,
         senses: Senses | None = None,
         tier_retries: int = 2,
+        record_tier: Tier | None = None,
+        allow_escalation: bool = True,
     ) -> None:
         self.server = server
         self.senses = senses or Senses(server)
@@ -149,6 +151,10 @@ class ActionLoop:
         self.retry_unverified = retry_unverified
         # PRD §4.3: at most this many retries per tier when escalating.
         self.tier_retries = tier_retries
+        # Skill replay (T1, ADR-0016): actions still run on the app's tier, but the tier record says T1, and
+        # escalation out of T1 is self-healing's job (S14), so it is off for replays until then.
+        self.record_tier = record_tier
+        self.allow_escalation = allow_escalation
 
     async def run_step(
         self, step: Step, index: int = 0, count: int = 1, task_id: str | None = None
@@ -240,15 +246,19 @@ class ActionLoop:
 
     def _note_tier(self, res: StepResult, step: Step, attempts: int) -> None:
         entry: dict[str, object] = {
-            "tier": self.base_tier(step).value,
+            "tier": (self.record_tier or self.base_tier(step)).value,
             "attempts": attempts,
             "result": res.outcome.value if res.outcome != Outcome.failed else (res.error or "failed"),
         }
+        if self.record_tier is not None:
+            entry["via"] = self.base_tier(step).value
         if res.quick_base:
             entry["quick"] = True
         res.tiers.append(entry)
 
     def _why_no_escalation(self, step: Step, res: StepResult) -> str:
+        if not self.allow_escalation:
+            return "skill replay: no escalation until self-healing"
         v = self.senses.vision
         if v is None or not v.enabled:
             return "no higher tier: the vision tier is off"
@@ -261,7 +271,8 @@ class ActionLoop:
     def _can_escalate(self, step: Step, res: StepResult) -> bool:
         v = self.senses.vision
         return (
-            step.on_fail.value == "escalate_tier"
+            self.allow_escalation
+            and step.on_fail.value == "escalate_tier"
             and v is not None
             and v.enabled
             and self.bundle_id is not None

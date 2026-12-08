@@ -55,6 +55,10 @@ def _rx(phrases: tuple[str, ...] | list[str]) -> re.Pattern[str]:
 _HIGH_RX = _rx(list(HIGH_RISK_VERBS) + list(HIGH_RISK_HI))
 
 
+def risk_rank(r: Risk) -> int:
+    return _ORDER[r]
+
+
 def max_risk(*risks: Risk | None) -> Risk:
     present = [r for r in risks if r is not None]
     return max(present, key=lambda r: _ORDER[r]) if present else Risk.low
