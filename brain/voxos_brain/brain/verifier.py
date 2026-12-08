@@ -16,6 +16,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from voxos_brain.brain import vision
 from voxos_brain.brain.perception import PerceptionFailed, perceive
 from voxos_brain.brain.senses import Senses
 from voxos_brain.ipc.server import BrainServer
@@ -88,7 +89,9 @@ class Verifier:
                 return await asyncio.to_thread(_file_check, cond)
             if t == ConditionType.clipboard_equals:
                 return await self._clipboard(cond)
-            return Check(False, f"{t.value} needs the vision tier (Phase 5)")
+            if t in (ConditionType.ocr_text_contains, ConditionType.vlm_judgement):
+                return await self._vision(cond)
+            return Check(False, f"{t.value} is not supported")
         except PerceptionFailed as e:
             return Check(False, f"perception failed: {e.code}")
 
@@ -121,6 +124,35 @@ class Verifier:
         return Check(
             bool(re.search(cond.pattern or cond.value or "", value)), f"value {value!r}", r.state_hash
         )
+
+    async def _vision(self, cond: Condition) -> Check:
+        """`ocr_text_contains` (on-device OCR of the app's window) and `vlm_judgement` (cloud VLM, the last
+        resort)."""
+        tools = self.senses.vision
+        if tools is None or not tools.enabled:
+            return Check(False, f"{cond.type.value} needs the vision tier (off)")
+        if self.bundle_id is None:
+            return Check(False, f"{cond.type.value} needs the task's app")
+        text = cond.value or ""
+        judge = cond.type == ConditionType.vlm_judgement
+        if judge and tools.vlm is None:
+            return Check(False, "vlm_judgement needs cloud vision ([vision] vlm)")
+        try:
+            shot = await vision.capture(
+                self.server,
+                self.bundle_id,
+                ocr=not judge,
+                languages=vision.languages_for(text),
+                include_image=judge,
+            )
+        except (vision.VisionFailed, TimeoutError) as e:
+            return Check(False, f"vision capture failed: {getattr(e, 'code', type(e).__name__)}")
+        if not judge:
+            ok = vision.ocr_contains(shot, text)
+            return Check(ok, f"{'found' if ok else 'not found'} on screen: {text!r}", shot.state_hash)
+        assert tools.vlm is not None
+        holds, why, _ = await vision.judge(tools.vlm, shot, text)
+        return Check(holds, f"vlm: {why}", shot.state_hash)
 
     async def _clipboard(self, cond: Condition) -> Check:
         req = ActExecute(

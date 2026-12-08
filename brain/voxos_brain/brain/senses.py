@@ -11,8 +11,10 @@ from __future__ import annotations
 import asyncio
 
 from voxos_brain.brain.perception import DEFAULT_TIMEOUT_S, PerceptionFailed, perceive
+from voxos_brain.brain.vision import VisionTools
 from voxos_brain.browser.session import BrowserSession
 from voxos_brain.ipc.server import BrainServer
+from voxos_brain.memory.tiers import TierMemory
 from voxos_brain.schemas.generated.common import ActionType, ElementQuery, Rect, Tier
 from voxos_brain.schemas.generated.ipc.act_execute import ActExecute
 from voxos_brain.schemas.generated.ipc.act_result import ActResult
@@ -24,9 +26,15 @@ APP_ONLY = {ActionType.applescript}
 
 
 class Senses:
-    def __init__(self, server: BrainServer, browser: BrowserSession | None = None) -> None:
+    def __init__(
+        self, server: BrainServer, browser: BrowserSession | None = None, vision: VisionTools | None = None
+    ) -> None:
         self.server = server
         self.browser = browser
+        # The vision tier (T4, ADR-0015); None = off.
+        self.vision = vision
+        # Per-app tier preference (ADR-0015); None = not learned.
+        self.tier_memory: TierMemory | None = None
         # False when the task's app is a Chrome window that is not the VoxOS Chrome (same bundle id).
         self.dom_allowed = True
 

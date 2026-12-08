@@ -36,6 +36,11 @@ class FakeApp:
         self.ws: ClientConnection | None = None
         self.on_act: Callable[[dict[str, Any]], None] | None = None
         self.authorize_results: list[dict[str, Any]] = []  # queued overrides for act.authorize
+        # Vision tier (S12): what OCR reads on the window, and what a click at a box does.
+        self.ocr: list[tuple[str, dict[str, float]]] = []
+        self.window = {"x": 100.0, "y": 100.0, "w": 800.0, "h": 600.0}
+        self.vision_captures = 0
+        self.clicked_text: list[str] = []
 
     def of(self, type_: str) -> list[dict[str, Any]]:
         return [m for _, m in self.received if m["type"] == type_]
@@ -71,12 +76,39 @@ class FakeApp:
             "located": located,
         }
 
+    def vision(self, p: dict[str, Any]) -> dict[str, Any]:
+        self.vision_captures += 1
+        out: dict[str, Any] = {
+            "bundle_id": p["bundle_id"],
+            "window_frame": self.window,
+            "state_hash": f"sha256:v{self.vision_captures}",
+            "timestamp": 1,
+            "ocr": [{"text": t, "frame": f, "confidence": 1.0} for t, f in self.ocr],
+        }
+        if p.get("include_image"):
+            # 2 image pixels per point: an 800x600 pt window is 1600x1200 px.
+            out["image"] = {
+                "format": "jpeg",
+                "data": "AAAA",
+                "width": 1600,
+                "height": 1200,
+                "points_per_pixel": 0.5,
+            }
+        return out
+
     def act(self, p: dict[str, Any]) -> dict[str, Any]:
         if self.on_act:
             self.on_act(p)
         if self.act_results:
             return {"action_id": p["action_id"], **self.act_results.pop(0)}
         a = p["action"]
+        point = (a.get("target") or {}).get("point")
+        if point is not None:
+            for text, f in list(self.ocr):
+                if f["x"] <= point["x"] <= f["x"] + f["w"] and f["y"] <= point["y"] <= f["y"] + f["h"]:
+                    self.clicked_text.append(text)
+                    self.ocr.append((f"Decision: {text}", {"x": 120, "y": 500, "w": 200, "h": 20}))
+            return {"action_id": p["action_id"], "ok": True, "method": "vision_click"}
         if a["type"] == "set_value":
             ident = a["target"]["candidate_id"].removeprefix("c-")
             self.values[ident] = a["value"]
@@ -96,6 +128,8 @@ class FakeApp:
                 )
             elif t == "act.execute":
                 await self.ws.send(encode("act.result", self.act(env["payload"]), reply_to=env["id"]))
+            elif t == "vision.capture":
+                await self.ws.send(encode("vision.result", self.vision(env["payload"]), reply_to=env["id"]))
             elif t == "act.authorize":
                 p = env["payload"]
                 res = (
@@ -211,8 +245,7 @@ async def test_target_not_found_waits_then_fails(rig: tuple[BrainServer, FakeApp
         step(act, post, max_retries=0, timeout_ms=300)
     )
     assert (
-        r.outcome == Outcome.failed
-        and r.error == "target not found (no higher tier before the escalation policy, S12)"
+        r.outcome == Outcome.failed and r.error == "target not found (no higher tier: the vision tier is off)"
     )
     assert app.of("act.execute") == [], "never act without a located target"
 

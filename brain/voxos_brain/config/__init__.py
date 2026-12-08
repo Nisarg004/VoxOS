@@ -150,6 +150,16 @@ class Browser(_Section):
     launch_timeout_s: float = Field(default=15.0, ge=1)
 
 
+class Vision(_Section):
+    """The vision tier (T4, PRD §4.3, ADR-0015): screenshots of the target window (ScreenCaptureKit),
+    on-device OCR (Apple Vision), and cloud VLM grounding as the last resort. PRD §3.1 lists cloud vision
+    under Cloud mode:
+    `vlm = "auto"` uses it only when `mode = "cloud"`; "on" always, "off" never. OCR never leaves the Mac."""
+
+    enabled: bool = True
+    vlm: Literal["auto", "on", "off"] = "auto"
+
+
 class Logging(_Section):
     level: Literal["debug", "info", "warning", "error"] = "info"
     to_file: bool = True
@@ -168,6 +178,7 @@ class Config(_Section):
     budgets: Budgets = Budgets()
     flags: Flags = Flags()
     browser: Browser = Browser()
+    vision: Vision = Vision()
     logging: Logging = Logging()
 
 

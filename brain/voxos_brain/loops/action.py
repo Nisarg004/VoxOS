@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -20,11 +21,14 @@ from enum import StrEnum
 
 from websockets.asyncio.server import ServerConnection
 
+from voxos_brain.brain import vision
 from voxos_brain.brain.perception import PerceptionFailed
 from voxos_brain.brain.senses import Senses
 from voxos_brain.brain.verifier import Check, Verifier
+from voxos_brain.brain.vision import VisionTools
 from voxos_brain.ipc.codec import Message
 from voxos_brain.ipc.server import BrainServer, NoClientError
+from voxos_brain.providers.errors import ProviderError
 from voxos_brain.schemas import Step
 from voxos_brain.schemas.generated.common import (
     ActionTarget,
@@ -33,11 +37,13 @@ from voxos_brain.schemas.generated.common import (
     ConditionType,
     ElementQuery,
     Fingerprint,
+    Point,
+    Rect,
     Tier,
 )
 from voxos_brain.schemas.generated.ipc.act_execute import ActExecute
 from voxos_brain.schemas.generated.ipc.act_preview import ActPreview
-from voxos_brain.schemas.generated.ipc.act_result import ActErrorCode
+from voxos_brain.schemas.generated.ipc.act_result import ActErrorCode, ActResult
 from voxos_brain.schemas.generated.ipc.error import ErrorMessage
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffReason, HandoffRequest
 from voxos_brain.schemas.generated.ipc.task_update import StepStatus, TaskStatus, TaskStepView, TaskUpdate
@@ -48,6 +54,25 @@ log = logging.getLogger("voxos.loop.action")
 T0_ACTIONS = {ActionType.open, ActionType.applescript}
 NO_SIDE_EFFECT = {ActionType.read, ActionType.wait_for}
 RETRYABLE = {ActErrorCode.stale_state, ActErrorCode.not_found, ActErrorCode.failed, ActErrorCode.timeout}
+# Actions the vision tier can do at a point (ADR-0015).
+VISION_ACTIONS = {
+    ActionType.click,
+    ActionType.double_click,
+    ActionType.right_click,
+    ActionType.focus,
+    ActionType.set_value,
+    ActionType.type_text,
+    ActionType.key_combo,
+}
+TEXT_ENTRY_ACTIONS = {ActionType.set_value, ActionType.type_text, ActionType.key_combo}
+# With no AX to say "secure field", a field named like this is the user's to type (PRD §4.4).
+SECRET_LABEL = re.compile(r"pass(word|code)|\bpin\b|\botp\b|one.time|cvv|पासवर्ड|ओटीपी", re.IGNORECASE)
+# The VLM's own confidence below which its point is not used.
+VLM_MIN_CONFIDENCE = 0.6
+
+
+def timeout_s_of(step: Step) -> float:
+    return (step.timeout_ms or 4000) / 1000
 
 
 class Outcome(StrEnum):
@@ -73,6 +98,14 @@ class StepResult:
     baseline_hash: str | None = None
     # The decision gate's confidence in the target (Mission Control), when a gate ran.
     confidence: float | None = None
+    # Every tier this step tried, in order (PRD §4.3 escalation; the audit checks none was skipped).
+    tiers: list[dict[str, object]] = field(default_factory=list)
+    # How the vision tier found the target: "ocr" or "vlm" (None on other tiers).
+    value_source: str | None = None
+    # Cloud cost spent inside the step (VLM grounding).
+    cost_usd: float = 0.0
+    # The app's base tier was looked at once instead of waited on (per-app tier preference).
+    quick_base: bool = False
 
 
 @dataclass
@@ -101,6 +134,7 @@ class ActionLoop:
         announce_handoff: bool = True,
         retry_unverified: bool = True,
         senses: Senses | None = None,
+        tier_retries: int = 2,
     ) -> None:
         self.server = server
         self.senses = senses or Senses(server)
@@ -113,11 +147,38 @@ class ActionLoop:
         # False: an action the app performed but whose postcondition failed is not repeated (a second click
         # on a toggle undoes the first); the step fails and the planner re-plans on fresh state (ADR-0008).
         self.retry_unverified = retry_unverified
+        # PRD §4.3: at most this many retries per tier when escalating.
+        self.tier_retries = tier_retries
 
     async def run_step(
         self, step: Step, index: int = 0, count: int = 1, task_id: str | None = None
     ) -> StepResult:
         res = StepResult(step.id, Outcome.failed)
+        res.quick_base = self._quick_base(step)
+        try:
+            return await self._run_step(step, index, count, task_id, res)
+        finally:
+            mem = self.senses.tier_memory
+            if mem is not None and self.bundle_id is not None and res.tiers:
+                mem.record(self.bundle_id, res.tiers)
+
+    def _quick_base(self, step: Step) -> bool:
+        mem = self.senses.tier_memory
+        return (
+            mem is not None
+            and self.bundle_id is not None
+            and step.action.target is not None
+            and self._vision_on()
+            and mem.quick_base(self.bundle_id)
+        )
+
+    def _vision_on(self) -> bool:
+        v = self.senses.vision
+        return v is not None and v.enabled
+
+    async def _run_step(
+        self, step: Step, index: int, count: int, task_id: str | None, res: StepResult
+    ) -> StepResult:
         timeout_s = (step.timeout_ms or 4000) / 1000
         attempts = 1 + (step.max_retries if step.max_retries is not None else 2)
         t_step = time.perf_counter()
@@ -125,6 +186,8 @@ class ActionLoop:
             res.attempts = attempt + 1
             if self.interrupted.is_set():
                 res.outcome, res.error = Outcome.cancelled, "interrupted"
+                if attempt:
+                    self._note_tier(res, step, attempt)
                 return res
             if step.precondition is not None:
                 pre = await self.verifier.wait_until(step.precondition, timeout_s)
@@ -136,7 +199,10 @@ class ActionLoop:
             if not ok and res.error:
                 res.attempt_errors.append(res.error)
             if done:
+                self._note_tier(res, step, res.attempts)
                 return res
+            if not ok and res.error == "target not found" and self._can_escalate(step, res):
+                break  # the locate already waited the whole step timeout: no data on this tier
             if not ok and res.method is None and res.error and res.error.startswith("failed:"):
                 # The app reported a failure, but some actions take effect anyway (e.g. a button whose window
                 # closes mid-press). Check before retrying, so nothing is done twice.
@@ -153,15 +219,189 @@ class ActionLoop:
                     res.outcome, res.error = Outcome.verified, None
                     res.first_try_ok = attempt == 0
                     res.latency_ms["step"] = (time.perf_counter() - t_step) * 1000
+                    self._note_tier(res, step, res.attempts)
                     return res
                 res.error = f"postcondition failed: {failed[0].detail}"
                 res.attempt_errors.append(res.error)
                 if not self.retry_unverified:
                     break
+        self._note_tier(res, step, res.attempts)
+        if self._can_escalate(step, res):
+            await self._run_vision(step, index, count, task_id, res)
+        elif step.on_fail.value == "escalate_tier" and res.outcome == Outcome.failed:
+            res.error = f"{res.error} ({self._why_no_escalation(step, res)})"
         res.latency_ms["step"] = (time.perf_counter() - t_step) * 1000
-        if step.on_fail.value == "escalate_tier":
-            res.error = f"{res.error} (no higher tier before the escalation policy, S12)"
         return res
+
+    # ---------------------------------------------------------------- tiers (PRD §4.3)
+
+    def base_tier(self, step: Step) -> Tier:
+        return self.senses.tier(self.bundle_id) or (Tier.T0 if step.action.type in T0_ACTIONS else Tier.T2)
+
+    def _note_tier(self, res: StepResult, step: Step, attempts: int) -> None:
+        entry: dict[str, object] = {
+            "tier": self.base_tier(step).value,
+            "attempts": attempts,
+            "result": res.outcome.value if res.outcome != Outcome.failed else (res.error or "failed"),
+        }
+        if res.quick_base:
+            entry["quick"] = True
+        res.tiers.append(entry)
+
+    def _why_no_escalation(self, step: Step, res: StepResult) -> str:
+        v = self.senses.vision
+        if v is None or not v.enabled:
+            return "no higher tier: the vision tier is off"
+        if res.method is not None:
+            return "not escalated: the action was performed, so another tier could do it twice"
+        if step.action.target is None or step.action.type not in VISION_ACTIONS:
+            return "no higher tier for this action"
+        return "no higher tier"
+
+    def _can_escalate(self, step: Step, res: StepResult) -> bool:
+        v = self.senses.vision
+        return (
+            step.on_fail.value == "escalate_tier"
+            and v is not None
+            and v.enabled
+            and self.bundle_id is not None
+            and step.action.target is not None
+            and step.action.type in VISION_ACTIONS
+            and res.outcome == Outcome.failed
+            and res.method is None  # never performed on the lower tier: nothing is done twice
+            and not self.interrupted.is_set()
+        )
+
+    async def _run_vision(
+        self, step: Step, index: int, count: int, task_id: str | None, res: StepResult
+    ) -> None:
+        """T4: find the target on a screenshot (OCR, then the VLM), act at the point, verify. At most
+        `tier_retries` retries. Updates `res` in place."""
+        v = self.senses.vision
+        assert v is not None and self.bundle_id is not None
+        tries = 0
+        for attempt in range(1 + self.tier_retries):
+            tries = attempt + 1
+            res.attempts += 1
+            if self.interrupted.is_set():
+                res.outcome, res.error = Outcome.cancelled, "interrupted"
+                break
+            ok, done = await self._attempt_vision(step, index, count, task_id, res, v)
+            if not ok and res.error:
+                res.attempt_errors.append(res.error)
+            if done:
+                break
+            if ok:
+                checks = await self._verify(step, timeout_s_of(step), res.baseline_hash)
+                failed = [c for c in checks if not c.ok]
+                if not failed:
+                    res.outcome, res.error = Outcome.verified, None
+                    break
+                res.error = f"postcondition failed: {failed[0].detail}"
+                res.attempt_errors.append(res.error)
+                if not self.retry_unverified:
+                    break
+            await asyncio.sleep(0.3)
+        res.tiers.append(
+            {
+                "tier": Tier.T4.value,
+                "attempts": tries,
+                "result": res.outcome.value if res.outcome != Outcome.failed else (res.error or "failed"),
+                "via": res.value_source,
+            }
+        )
+
+    async def _attempt_vision(
+        self, step: Step, index: int, count: int, task_id: str | None, res: StepResult, v: VisionTools
+    ) -> tuple[bool, bool]:
+        action = step.action
+        assert action.target is not None and self.bundle_id is not None
+        fp = action.target.fingerprint
+        texts = vision.wanted_texts(fp)
+        if action.type in TEXT_ENTRY_ACTIONS and any(SECRET_LABEL.search(t) for t in [*texts, step.goal]):
+            # No AX on this screen to tell a secure field: a field named like a password is the user's.
+            res.outcome, res.error = Outcome.handoff, "vision tier: a password/OTP field is typed by the user"
+            return False, True
+        t0 = time.perf_counter()
+        try:
+            shot = await vision.capture(
+                self.server,
+                self.bundle_id,
+                languages=vision.languages_for(*texts, action.value),
+                include_image=v.vlm is not None,
+                task_id=task_id,
+                step_id=step.id,
+            )
+        except (vision.VisionFailed, TimeoutError, NoClientError) as e:
+            res.error = f"vision capture failed: {getattr(e, 'code', type(e).__name__)}"
+            return False, False
+        res.latency_ms["vision_capture"] = (time.perf_counter() - t0) * 1000
+        point: Point | None = None
+        frame: Rect | None = None
+        source: str | None = None
+        match = vision.ocr_find(shot, texts) if texts else None
+        if match is not None and match.count == 1:
+            point, frame, source = match.point, match.text.frame, "ocr"
+        elif v.vlm is not None and shot.image is not None:
+            target = ", ".join(texts) or (fp.label if fp and fp.label else step.goal)
+            t1 = time.perf_counter()
+            try:
+                g = await vision.ground(v.vlm, shot, target, step.goal)
+            except ProviderError as e:
+                res.error = f"vlm grounding failed: {e.kind.value}"
+                return False, False
+            res.latency_ms["vlm"] = (time.perf_counter() - t1) * 1000
+            if g.usage is not None and g.usage.cost_usd is not None:
+                res.cost_usd += g.usage.cost_usd
+            if g.point is not None and g.confidence >= VLM_MIN_CONFIDENCE:
+                point, source = g.point, "vlm"
+                frame = Rect(x=g.point.x - 12, y=g.point.y - 12, w=24, h=24)
+        if point is None:
+            if match is not None and match.count > 1:
+                res.error = f"vision: {match.count} matches for {texts[0]!r} on screen"
+            else:
+                res.error = "vision: target not found on screen" + ("" if v.vlm else " (OCR only)")
+            return False, False
+        res.value_source = source
+        res.baseline_hash = shot.state_hash
+        action_id = f"{step.id}-{uuid.uuid4().hex[:8]}"
+        preview = ActPreview(
+            action_id=action_id,
+            label=step.goal,
+            target_frame=frame,
+            step_index=index,
+            step_count=count,
+            preview_ms=self.preview_ms,
+            risk=step.risk,
+        )
+        await self.server.broadcast("act.preview", preview, task_id=task_id, step_id=step.id)
+        await asyncio.sleep(self.preview_ms / 1000)
+        if self.interrupted.is_set():
+            res.outcome, res.error = Outcome.cancelled, "interrupted"
+            return False, True
+        execute = ActExecute(
+            action_id=action_id,
+            action=action.model_copy(
+                update={"target": ActionTarget(point=point), "bundle_id": self.bundle_id}
+            ),
+            state_hash=shot.state_hash,
+            tier=Tier.T4,
+            risk=step.risk,
+        )
+        t2 = time.perf_counter()
+        try:
+            reply = await self.server.request(
+                "act.execute", execute, timeout=timeout_s_of(step) + 5, task_id=task_id, step_id=step.id
+            )
+        except (TimeoutError, NoClientError) as e:
+            res.error = f"act.execute: {type(e).__name__}"
+            return False, False
+        res.latency_ms["act"] = (time.perf_counter() - t2) * 1000
+        if isinstance(reply.payload, ErrorMessage):
+            res.error = f"app error {reply.payload.code}"
+            return False, False
+        assert isinstance(reply.payload, ActResult)
+        return await self._handle_result(reply.payload, res, step, task_id)
 
     async def _verify(self, step: Step, timeout_s: float, baseline: str | None = None) -> list[Check]:
         conds: list[Condition] = [step.postcondition, *(step.extra_postconditions or [])]
@@ -192,7 +432,8 @@ class ActionLoop:
         target, frame, state_hash = None, None, None
         if action.target is not None:
             t0 = time.perf_counter()
-            deadline = time.monotonic() + timeout_s
+            # Per-app preference: the base tier is looked at once, not waited on (it never has this target).
+            deadline = time.monotonic() + (0.0 if res.quick_base else timeout_s)
             while True:
                 try:
                     r = await self.senses.perceive(
@@ -273,7 +514,11 @@ class ActionLoop:
         if isinstance(payload, ErrorMessage):
             res.error = f"app error {payload.code}"
             return False, False
-        result = payload
+        return await self._handle_result(payload, res, step, task_id)
+
+    async def _handle_result(
+        self, result: ActResult, res: StepResult, step: Step, task_id: str | None
+    ) -> tuple[bool, bool]:
         res.method, res.value = result.method, result.value
         if result.ok:
             return True, False

@@ -70,6 +70,20 @@ class ProviderSet:
                 await p.aclose()
 
 
+def build_vlm(cfg: Config, secrets: SecretStore | None = None) -> OpenRouterLLM:
+    """The VLM alone (vision tier without the rest of the providers, e.g. the scripted executor)."""
+    orc = cfg.openrouter
+    return OpenRouterLLM(
+        cfg.models.vlm,
+        secrets or default_secrets(),
+        base_url=orc.base_url,
+        data_collection=orc.data_collection,
+        zdr=orc.zdr,
+        max_output_tokens=orc.max_output_tokens,
+        timeout_s=cfg.timeouts.cloud_request_s,
+    )
+
+
 def build_providers(cfg: Config, secrets: SecretStore | None = None) -> ProviderSet:
     secrets = secrets or default_secrets()
     orc = cfg.openrouter

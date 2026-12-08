@@ -176,6 +176,7 @@ class TaskRunner:
             announce_handoff=False,
             retry_unverified=False,
             senses=self.senses,
+            tier_retries=cfg.budgets.max_retries_per_tier,
         )
         self.verifier = Verifier(server, bundle_id, senses=self.senses)
         server.on("user.interrupt", self._on_interrupt)
@@ -763,6 +764,9 @@ class TaskRunner:
             return StepResult(step.id, Outcome.cancelled, attempts=0, error="Okay, I didn't do it.")
         await self._publish(st, TaskStatus.running, res)
         r = await self.loop.run_step(step, i, len(st.plan), st.task_id)
+        if r.cost_usd:
+            res.cost_usd += r.cost_usd  # VLM grounding inside the step (vision tier)
+            res.cost_reported = True
         if gate is not None:
             r.confidence = gate.p
         if r.outcome == Outcome.verified and step.action.value and step.action.type in ENTRY_ACTIONS:
@@ -1011,6 +1015,8 @@ def tier_of(method: str | None) -> Tier | None:
         return None
     if method.startswith("workspace"):
         return Tier.T0
+    if method.startswith("vision_"):
+        return Tier.T4
     return Tier.T3 if method.startswith("dom_") else Tier.T2
 
 

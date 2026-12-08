@@ -18,12 +18,14 @@ from pathlib import Path
 from voxos_brain.brain.planner import Planner
 from voxos_brain.brain.risk import RiskGate
 from voxos_brain.brain.senses import Senses
+from voxos_brain.brain.vision import VisionTools
 from voxos_brain.config import Config, support_dir
 from voxos_brain.ipc.server import BrainServer
 from voxos_brain.learning.decision_log import DecisionLog
 from voxos_brain.loops.conversation import Conversation
 from voxos_brain.loops.task import TaskRunner
 from voxos_brain.memory.tasks import TaskStore
+from voxos_brain.memory.tiers import TierMemory
 from voxos_brain.providers.registry import ProviderSet, build_providers
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceRequest
 from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest
@@ -125,6 +127,13 @@ async def task_session(
             except Exception as e:
                 # A missing selector degrades to the second opinion (gates.py); the task still runs.
                 log.warning("selector preload failed", extra={"error": type(e).__name__})
+    # The vision tier (T4): on-device OCR; the VLM only where cloud vision is allowed ([vision] vlm).
+    senses = senses or Senses(server)
+    if senses.vision is None:
+        senses.vision = VisionTools.from_config(cfg, providers.vlm)
+    own_memory = senses.tier_memory is None
+    if own_memory:
+        senses.tier_memory = TierMemory(home / "tiers.db")
     runner = TaskRunner(
         server,
         cfg,
@@ -143,5 +152,8 @@ async def task_session(
     finally:
         store.close()
         decisions.close()
+        if own_memory and senses.tier_memory is not None:
+            senses.tier_memory.close()
+            senses.tier_memory = None
         if own:
             await providers.aclose()
