@@ -175,6 +175,7 @@ enum CLI {
         var script: FaceScript?
         if arguments.contains("--face") || faceOnly {
             facing = face.attach(client: client, guardState: runtime.guardState, voice: runtime.voice)
+            runtime.teach.onChange = { [weak face] active in face.map { $0.teaching = active } }
             overlays.start()
             if let i = arguments.firstIndex(of: "--face-record"), i + 1 < arguments.count {
                 recorder = FaceRecorder(model: face, dir: URL(fileURLWithPath: arguments[i + 1]))

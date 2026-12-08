@@ -37,10 +37,20 @@ enum TrustCopy {
     }
 
     static func confirmEyebrow(_ k: ConfirmKind?) -> String {
-        k == .requests ? L10n.t("card.heard_right") : L10n.t("card.waiting")
+        switch k {
+        case .requests: L10n.t("card.heard_right")
+        case .step: L10n.t("card.trying_skill")
+        default: L10n.t("card.waiting")
+        }
     }
 
-    static func yes(_ k: ConfirmKind?) -> String { k == .requests ? L10n.t("card.yes_all") : L10n.t("card.yes") }
+    static func yes(_ k: ConfirmKind?) -> String {
+        switch k {
+        case .requests: L10n.t("card.yes_all")
+        case .step: L10n.t("card.yes_step")
+        default: L10n.t("card.yes")
+        }
+    }
 }
 
 struct CardChrome<Content: View>: View {

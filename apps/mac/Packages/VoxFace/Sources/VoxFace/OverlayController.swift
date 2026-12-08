@@ -14,6 +14,8 @@ public final class OverlayController {
     let voiceBar: HostedPanel<VoiceBarView>
     let mission: HostedPanel<MissionControlView>
     let card: HostedPanel<TrustCardView>
+    /// Teach mode: the frame, the timer pill and the review window (ADR-0016).
+    public let teach: TeachOverlay
     /// Show the Pulse while idle (PRD: idle breathes; Settings can hide it).
     public var showIdlePulse = true {
         didSet { refresh() }
@@ -32,18 +34,22 @@ public final class OverlayController {
         voiceBar = HostedPanel(interactive: false, root: VoiceBarView(model: model))
         mission = HostedPanel(interactive: true, root: MissionControlView(model: model))
         card = HostedPanel(interactive: true, level: .popUpMenu, root: TrustCardView(model: model))
+        teach = TeachOverlay(model: model)
         let pulse = pulse
         target.trailOrigin = { pulse.isVisible ? pulse.center : nil }
         target.onShow = { [weak self] r in self?.stepAside(for: r) }
     }
 
-    var allPanels: [OverlayPanel] { [pulse.panel, voiceBar.panel, mission.panel, card.panel] }
+    var allPanels: [OverlayPanel] {
+        [pulse.panel, voiceBar.panel, mission.panel, card.panel, teach.frame.panel, teach.pill.panel]
+    }
 
     public func start() {
         guard !started else { return }
         started = true
         Fonts.register()
         pulse.start()
+        teach.start()
         observe()
         refresh()
     }

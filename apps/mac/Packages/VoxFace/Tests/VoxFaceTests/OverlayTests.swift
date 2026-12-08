@@ -52,6 +52,10 @@ func loadedFace() -> FaceModel {
         overlays.target.show(
             VoxHandsPreview.request(
                 label: "Click 'Save'", index: 1, count: 3, frame: CGRect(x: 200, y: 200, width: 90, height: 24)))
+        // Teach mode's frame and pill (ADR-0016) are overlays too.
+        model.teaching = TeachRecorder.Active(
+            sessionID: "t1", bundleID: "com.voxos.bench", appName: "Bench", pid: 1,
+            windowFrame: CGRect(x: 100, y: 100, width: 600, height: 400), started: Date())
         try await Task.sleep(for: .milliseconds(300))
 
         let panels = overlays.allPanels + overlays.target.visiblePanels

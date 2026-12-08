@@ -67,7 +67,11 @@ public final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDeleg
         let connected = model.connection == .connected
         menu.addItem(item(L10n.t("menu.listen"), #selector(startListening), enabled: connected))
         menu.addItem(item(L10n.t("menu.type"), #selector(typeCommand), key: "k", enabled: connected))
-        menu.addItem(item(L10n.t("menu.teach"), nil))
+        if model.face.teaching != nil {
+            menu.addItem(item(L10n.t("menu.teach_stop"), #selector(teachStop), enabled: connected))
+        } else {
+            menu.addItem(item(L10n.t("menu.teach"), #selector(teachStart), enabled: connected))
+        }
         menu.addItem(item(L10n.t("menu.console"), #selector(openConsole), key: ","))
         menu.addItem(item(L10n.t("menu.setup"), #selector(openOnboarding)))
         menu.addItem(.separator())
@@ -91,6 +95,9 @@ public final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDeleg
     }
 
     @objc func startListening() { model.runtime.voice.tapToTalk() }
+    /// Teaches the app that was in front before the menu opened (the recorder picks the frontmost non-VoxOS app).
+    @objc func teachStart() { model.face.teach(.start) }
+    @objc func teachStop() { model.face.teach(.stop) }
     @objc func pause() { model.face.pause() }
     @objc func resume() { model.face.resume() }
     @objc func stop() { model.face.stop() }

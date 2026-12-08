@@ -4,6 +4,7 @@ import Observation
 import VoxCore
 import VoxEar
 import VoxGuard
+import VoxHands
 
 /// The face's live state (`FaceState`) plus what the user does with it: answers on trust cards, Pause /
 /// Resume / Stop, typed commands. Feeds the reducer from the brain (IPC), the guard and the ear, and
@@ -14,6 +15,9 @@ public final class FaceModel {
     public private(set) var state = FaceState()
     /// The clock the views render against; moves on every event and at each deadline.
     public private(set) var now = Date()
+    /// Teach mode (ADR-0016): the app being taught while the recorder runs, and the review card's draft.
+    public var teaching: TeachRecorder.Active?
+    public private(set) var review: SkillReview?
 
     @ObservationIgnored private var client: IPCClient?
     @ObservationIgnored private var guardState: GuardState?
@@ -98,6 +102,7 @@ public final class FaceModel {
         case .handoffRequest: if let p = try? env.decodePayload(as: HandoffRequest.self) { apply(.handoff(p)) }
         case .requestClosed: if let p = try? env.decodePayload(as: RequestClosed.self) { apply(.closed(p)) }
         case .providerStatus: if let p = try? env.decodePayload(as: ProviderStatus.self) { apply(.providers(p)) }
+        case .skillReview: if let p = try? env.decodePayload(as: SkillReview.self) { review = p }
         default: break
         }
     }
@@ -129,6 +134,19 @@ public final class FaceModel {
             guardState?.trip(.stopButton)
         }
         send(.runControl, RunControl(action: .stop, taskID: taskID ?? state.run?.traceID))
+    }
+
+    // MARK: Teach mode
+
+    public func teach(_ action: TeachControlAction, bundleID: String? = nil) {
+        send(.teachControl, TeachControl(action: action, bundleID: bundleID))
+    }
+
+    /// The review card's answer (save with the user's edits, or discard).
+    public func finishReview(_ result: SkillReviewResult) {
+        guard review?.requestID == result.requestID else { return }
+        review = nil
+        send(.skillReviewResult, result)
     }
 
     public func command(_ text: String, bundleID: String?) {

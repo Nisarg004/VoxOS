@@ -91,6 +91,7 @@ public final class AppModel {
         // The face listens first, then eyes, hands and guard answer the brain (PRD §4, §11.2).
         let runtime = runtime
         tasks.append(face.attach(client: client, guardState: runtime.guardState, voice: runtime.voice))
+        runtime.teach.onChange = { [weak face] active in face?.teaching = active }
         tasks.append(runtime.start(client: client))
         overlays.start()
         // Keep "last ping" fresh while connected.
