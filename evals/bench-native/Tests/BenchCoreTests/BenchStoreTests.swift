@@ -221,4 +221,21 @@ final class BenchStoreTests: XCTestCase {
         XCTAssertEqual(try LaunchOptions.parse([]).controlPort, 47_811)
         XCTAssertThrowsError(try LaunchOptions.parse(["--layout-variant", "D"]))
     }
+
+    func testNoLabelIconsAndStatus() throws {
+        let store = BenchStore()
+        try store.press("nolabel_star", via: .oracle)
+        try store.press("nolabel_refresh", via: .oracle)
+        try store.press("nolabel_refresh", via: .oracle)
+        XCTAssertEqual(store.state["nolabel.starred"], true)
+        XCTAssertEqual(store.state["nolabel.refreshes"], 2)
+        try store.press("nolabel_star", via: .oracle)
+        XCTAssertEqual(store.state["nolabel.starred"], false)
+        let g = NoLabelGeometry(
+            order: ["nolabel_approve", "nolabel_reject", "nolabel_hold"], icons: ["nolabel_star", "nolabel_refresh"])
+        let star = g.rect(for: "nolabel_star")!
+        XCTAssertEqual(g.hitTest(CGPoint(x: star.midX, y: star.midY)), "nolabel_star")
+        XCTAssertGreaterThan(star.minY, g.rect(for: "nolabel_approve")!.maxY, "icons sit below the text buttons")
+        XCTAssertGreaterThan(g.canvasSize.height, g.statusY + 2 * NoLabelGeometry.statusLineHeight)
+    }
 }

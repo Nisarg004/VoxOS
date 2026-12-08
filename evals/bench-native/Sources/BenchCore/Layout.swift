@@ -77,6 +77,8 @@ public struct LayoutDescriptor: Equatable, Sendable {
     /// Whether the decoy Cancel is drawn before (left of) Continue.
     public let movingCancelFirst: Bool
     public let nolabelOrder: [String]
+    /// Icon-only buttons of the no-label screen (no text at all: OCR can't find them, a VLM can; ADR-0015).
+    public let nolabelIconOrder: [String]
 
     public init(variant: BenchVariant, seed: Int) {
         self.variant = variant
@@ -124,6 +126,7 @@ public struct LayoutDescriptor: Equatable, Sendable {
         case .b: nolabelOrder = ["nolabel_hold", "nolabel_approve", "nolabel_reject"]
         case .c: nolabelOrder = ["nolabel_reject", "nolabel_hold", "nolabel_approve"]
         }
+        nolabelIconOrder = variant == .b ? ["nolabel_refresh", "nolabel_star"] : ["nolabel_star", "nolabel_refresh"]
     }
 
     public func label(_ id: String) -> String { labels[id] ?? id }
@@ -132,7 +135,7 @@ public struct LayoutDescriptor: Equatable, Sendable {
 
     /// Element ids that this layout puts on screen (excluding seeded rows). Same set for every variant.
     public var orderedElementIDs: [String] {
-        sidebarOrder.map(\.navID) + formFieldOrder + menuItemOrder + toggleOrder + nolabelOrder
+        sidebarOrder.map(\.navID) + formFieldOrder + menuItemOrder + toggleOrder + nolabelOrder + nolabelIconOrder
             + tableColumnOrder.map { "table_sort_\($0.rawValue)" }
     }
 
@@ -200,36 +203,56 @@ public struct LayoutDescriptor: Equatable, Sendable {
             "nolabel_approve": "Approve",
             "nolabel_reject": "Reject",
             "nolabel_hold": "Hold",
+            // Icon-only: drawn as SF Symbols, never as text.
+            "nolabel_star": "star",
+            "nolabel_refresh": "arrow.clockwise",
         ]
     }
 }
 
-/// Geometry of the unlabelled (screen 9) buttons: drawn in a Canvas and hit-tested by point.
+/// Geometry of the unlabelled (screen 9) buttons: drawn in a Canvas and hit-tested by point. Row 1: text buttons;
+/// row 2: icon-only buttons; below them, status lines (drawn text, read back by OCR).
 public struct NoLabelGeometry: Sendable {
     public static let buttonSize = CGSize(width: 140, height: 56)
+    public static let iconSize = CGSize(width: 56, height: 56)
     public static let spacing: CGFloat = 36
     public static let origin = CGPoint(x: 40, y: 40)
+    public static let rowGap: CGFloat = 40
+    public static let statusLineHeight: CGFloat = 30
 
     public let order: [String]
+    public let icons: [String]
 
-    public init(order: [String]) { self.order = order }
+    public init(order: [String], icons: [String] = []) {
+        self.order = order
+        self.icons = icons
+    }
+
+    public var iconRowY: CGFloat { Self.origin.y + Self.buttonSize.height + Self.rowGap }
+    public var statusY: CGFloat { iconRowY + (icons.isEmpty ? 0 : Self.iconSize.height + Self.rowGap) }
 
     public var canvasSize: CGSize {
         let count = CGFloat(order.count)
         return CGSize(
             width: Self.origin.x * 2 + count * Self.buttonSize.width + (count - 1) * Self.spacing,
-            height: Self.origin.y * 2 + Self.buttonSize.height
+            height: statusY + 3 * Self.statusLineHeight + Self.origin.y
         )
     }
 
     public func rect(for id: String) -> CGRect? {
-        guard let index = order.firstIndex(of: id) else { return nil }
-        let x = Self.origin.x + CGFloat(index) * (Self.buttonSize.width + Self.spacing)
-        return CGRect(origin: CGPoint(x: x, y: Self.origin.y), size: Self.buttonSize)
+        if let index = order.firstIndex(of: id) {
+            let x = Self.origin.x + CGFloat(index) * (Self.buttonSize.width + Self.spacing)
+            return CGRect(origin: CGPoint(x: x, y: Self.origin.y), size: Self.buttonSize)
+        }
+        if let index = icons.firstIndex(of: id) {
+            let x = Self.origin.x + CGFloat(index) * (Self.iconSize.width + Self.spacing * 2)
+            return CGRect(origin: CGPoint(x: x, y: iconRowY), size: Self.iconSize)
+        }
+        return nil
     }
 
     /// The element id under `point` (canvas coordinates), if any.
     public func hitTest(_ point: CGPoint) -> String? {
-        order.first { rect(for: $0)?.contains(point) == true }
+        (order + icons).first { rect(for: $0)?.contains(point) == true }
     }
 }

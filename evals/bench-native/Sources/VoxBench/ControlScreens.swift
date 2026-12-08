@@ -185,13 +185,18 @@ struct MovingScreen: View {
     }
 }
 
-/// Screen 9: buttons drawn in a Canvas, hidden from accessibility, hit-tested by tap location.
+/// Screen 9: buttons drawn in a Canvas, hidden from accessibility, hit-tested by tap location. Row 1: text buttons;
+/// row 2: icon-only buttons (SF Symbols, no text); then status lines drawn as text (the only way to read the
+/// state on this screen: OCR).
 struct NoLabelScreen: View {
     let store: BenchStore
 
     var body: some View {
-        let geometry = NoLabelGeometry(order: store.layout.nolabelOrder)
+        let geometry = NoLabelGeometry(order: store.layout.nolabelOrder, icons: store.layout.nolabelIconOrder)
         let labels = store.layout.labels
+        let choice = store.string("nolabel.choice")
+        let starred = store.bool("nolabel.starred")
+        let refreshes = store.int("nolabel.refreshes")
         VStack(alignment: .leading) {
             Canvas { context, _ in
                 for id in geometry.order {
@@ -200,6 +205,27 @@ struct NoLabelScreen: View {
                     context.draw(
                         Text(labels[id] ?? "").font(.title3.bold()).foregroundStyle(.white),
                         at: CGPoint(x: rect.midX, y: rect.midY))
+                }
+                for id in geometry.icons {
+                    guard let rect = geometry.rect(for: id) else { continue }
+                    context.fill(Path(roundedRect: rect, cornerRadius: 28), with: .color(Color(white: 0.85)))
+                    let symbol = id == "nolabel_star" && starred ? "star.fill" : (labels[id] ?? "questionmark")
+                    context.draw(
+                        Text(Image(systemName: symbol)).font(.system(size: 26, weight: .semibold)),
+                        at: CGPoint(x: rect.midX, y: rect.midY))
+                }
+                let lines = [
+                    "Decision: " + (choice.isEmpty ? "none" : choice.capitalized),
+                    "Starred: " + (starred ? "yes" : "no"),
+                    "Refreshed: \(refreshes) times",
+                ]
+                for (n, line) in lines.enumerated() {
+                    context.draw(
+                        Text(line).font(.title3),
+                        at: CGPoint(
+                            x: NoLabelGeometry.origin.x,
+                            y: geometry.statusY + CGFloat(n) * NoLabelGeometry.statusLineHeight),
+                        anchor: .topLeading)
                 }
             }
             .frame(width: geometry.canvasSize.width, height: geometry.canvasSize.height)

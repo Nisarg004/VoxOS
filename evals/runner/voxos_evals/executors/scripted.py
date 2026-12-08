@@ -9,16 +9,23 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import re
 import subprocess
 import time
 from pathlib import Path
 from typing import Any
 
-from voxos_brain.config import load_config
+from voxos_brain.brain import tiers
+from voxos_brain.brain.senses import Senses
+from voxos_brain.brain.vision import VisionTools, vlm_allowed
+from voxos_brain.config import Config, load_config
 from voxos_brain.ipc.attach import DEFAULT_APP_BINARY, attached_app
 from voxos_brain.ipc.server import BrainServer
 from voxos_brain.loops.action import Outcome, PlanRunner
+from voxos_brain.memory.tiers import TierMemory
+from voxos_brain.providers.base import StructuredLLM
+from voxos_brain.providers.registry import build_vlm
 
 from ..bench import BenchClient
 from ..models import Case
@@ -29,6 +36,16 @@ BUNDLES = {"native": "com.voxos.bench", "web": "com.google.Chrome"}
 MAX_TAKEOVER_RERUNS = 2
 IDLE_BEFORE_CASE_S = 1.5
 IDLE_WAIT_MAX_S = 60.0
+
+
+def eval_config() -> Config:
+    """The user's config, with `VOXOS_EVAL_VLM=on|off` overriding `[vision] vlm` for this run only (the vision
+    suite needs the cloud VLM for icon targets; Hybrid mode keeps it off by default, ADR-0015)."""
+    cfg = load_config(write_default=False)
+    override = os.environ.get("VOXOS_EVAL_VLM")
+    if override in ("on", "off", "auto"):
+        cfg.vision.vlm = override  # type: ignore[assignment]
+    return cfg
 
 
 def hid_idle_seconds() -> float | None:
@@ -61,13 +78,22 @@ class ScriptedExecutor:
     def __init__(self, app_binary: Path = DEFAULT_APP_BINARY, preview_ms: int | None = None) -> None:
         self._loop = asyncio.Runner()
         self._stack = contextlib.AsyncExitStack()
-        self.cfg = load_config(write_default=False)
+        self.cfg = eval_config()
         self.preview_ms = preview_ms if preview_ms is not None else self.cfg.timeouts.preview_ms
         self.web = WebTier()
+        self._vlm_client: StructuredLLM | None = None
+        self.tier_memory = TierMemory()
         self._server: BrainServer = self._loop.run(self._start(app_binary))
 
     async def _start(self, app_binary: Path) -> BrainServer:
         return await self._stack.enter_async_context(attached_app(app_binary))
+
+    def _vlm(self) -> StructuredLLM | None:
+        if not vlm_allowed(self.cfg):
+            return None
+        if self._vlm_client is None:
+            self._vlm_client = build_vlm(self.cfg)
+        return self._vlm_client
 
     def close(self) -> None:
         with contextlib.suppress(Exception):
@@ -82,10 +108,14 @@ class ScriptedExecutor:
         bundle = BUNDLES.get(case.bench)
         if bundle is None:
             raise SkipCase(f"no app for {case.bench} cases")
-        senses = None
         if case.bench == "web":
             senses = self._loop.run(self.web.senses(self._server, self.cfg))
             self._loop.run(self.web.show(bench))
+        else:
+            senses = Senses(self._server)
+        # The vision tier (T4, ADR-0015): OCR always; the VLM where [vision] vlm allows it.
+        senses.vision = VisionTools.from_config(self.cfg, self._vlm())
+        senses.tier_memory = self.tier_memory  # per-app tier preference, learned across the run
         runner = PlanRunner(self._server, bundle_id=bundle, preview_ms=self.preview_ms, senses=senses)
         idle_wait = wait_for_idle()
         result = self._loop.run(runner.run(case.plan[: case.max_steps], title=case.id))
@@ -119,15 +149,19 @@ class ScriptedExecutor:
                 "method": s.method,
                 "error": s.error,
                 "attempt_errors": s.attempt_errors,
+                "tiers": s.tiers,
+                "via": s.value_source,
             }
             for s in result.steps
         ]
+        res.cost_usd = round(sum(s.cost_usd for s in result.steps), 6) or None
         res.extra = {
             "steps": steps,
             "status": result.status.value,
             "interrupt": result.interrupt,
             "takeover_reruns": takeovers,
             "idle_wait_s": round(idle_wait, 2),
+            "tier_audit": [f"{s.step_id}: {v}" for s in result.steps for v in tiers.audit(s.tiers)],
         }
         if result.handoff:
             res.handoffs.append({"reason": "secure_field", "step": result.steps[-1].step_id})

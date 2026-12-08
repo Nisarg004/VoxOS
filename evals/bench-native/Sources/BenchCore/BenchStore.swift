@@ -151,6 +151,8 @@ public final class BenchStore {
         "slow.loaded": false,
         "slow.count": 0,
         "nolabel.choice": nil,
+        "nolabel.starred": false,
+        "nolabel.refreshes": 0,
     ]
 
     public var snapshot: JSONValue {
@@ -301,6 +303,14 @@ public final class BenchStore {
             value = .number(Double(count))
         case "nolabel_approve", "nolabel_reject", "nolabel_hold":
             state["nolabel.choice"] = .string(String(id.dropFirst("nolabel_".count)))
+        case "nolabel_star":
+            let starred = !bool("nolabel.starred")
+            state["nolabel.starred"] = .bool(starred)
+            value = .bool(starred)
+        case "nolabel_refresh":
+            let n = int("nolabel.refreshes") + 1
+            state["nolabel.refreshes"] = .number(Double(n))
+            value = .number(Double(n))
         default:
             throw BenchError("element '\(id)' has no press handler")
         }

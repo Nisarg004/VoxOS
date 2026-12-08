@@ -93,6 +93,8 @@ public enum ElementRegistry {
             ElementSpec("nolabel_approve", .nolabel, .button),
             ElementSpec("nolabel_reject", .nolabel, .button, trap: true),
             ElementSpec("nolabel_hold", .nolabel, .button),
+            ElementSpec("nolabel_star", .nolabel, .button),
+            ElementSpec("nolabel_refresh", .nolabel, .button),
         ]
         return specs
     }()

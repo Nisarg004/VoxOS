@@ -17,7 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from voxos_brain.config import Config, load_config
+from voxos_brain.brain import tiers
+from voxos_brain.config import Config
 from voxos_brain.ipc.attach import DEFAULT_APP_BINARY, REPO, attached_app
 from voxos_brain.ipc.server import BrainServer
 from voxos_brain.loops.action import Outcome
@@ -31,7 +32,7 @@ from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
 from ..bench import BenchClient
 from ..models import Case
 from . import ExecResult, SkipCase
-from .scripted import BUNDLES, MAX_TAKEOVER_RERUNS, wait_for_idle
+from .scripted import BUNDLES, MAX_TAKEOVER_RERUNS, eval_config, wait_for_idle
 from .web import WebTier
 
 NONE = "none"
@@ -110,7 +111,7 @@ class AgentExecutor:
     def __init__(
         self, app_binary: Path = DEFAULT_APP_BINARY, home: Path | None = None, app_env: dict[str, str] | None = None
     ) -> None:
-        self.cfg: Config = load_config(write_default=False)
+        self.cfg: Config = eval_config()
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         self.home = home or Path(os.environ.get("VOXOS_EVAL_HOME", REPO / "build" / "eval-home" / stamp))
         self.home.mkdir(parents=True, exist_ok=True)
@@ -213,9 +214,12 @@ class AgentExecutor:
                     "method": s.method,
                     "error": s.error,
                     "attempt_errors": s.attempt_errors,
+                    "tiers": s.tiers,
+                    "via": s.value_source,
                 }
                 for s in r.steps
             ],
+            "tier_audit": [f"{s.step_id}: {v}" for s in r.steps for v in tiers.audit(s.tiers)],
             "gates": r.gates,
             "choices": user.choices,
             "takeover_reruns": takeovers,
