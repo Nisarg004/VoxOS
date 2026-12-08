@@ -116,6 +116,37 @@ class Assertion(_Strict):
         return self
 
 
+class DemoStep(_Strict):
+    """One thing the simulated user does while teaching (teach executor, ADR-0016)."""
+
+    do: Literal["click", "double_click", "right_click", "type", "select", "key", "narrate"]
+    id: str | None = Field(default=None, description="bench element id (AXIdentifier)")
+    value: str | None = Field(default=None, description="type: the text; select: the option title")
+    keys: list[str] | None = None
+    text: str | None = Field(default=None, description="narrate: what the user says")
+
+    @model_validator(mode="after")
+    def _shape(self) -> DemoStep:
+        if self.do in ("click", "double_click", "right_click", "type", "select") and not self.id:
+            raise ValueError(f"demo {self.do} needs id")
+        if self.do in ("type", "select") and self.value is None:
+            raise ValueError(f"demo {self.do} needs value")
+        if self.do == "key" and not self.keys:
+            raise ValueError("demo key needs keys")
+        if self.do == "narrate" and not self.text:
+            raise ValueError("demo narrate needs text")
+        return self
+
+
+class TeachSpec(_Strict):
+    """A taught task: the demonstration, then the replay with new parameter values (judged)."""
+
+    title: str
+    demo: list[DemoStep] = Field(min_length=1)
+    # Replay values by the bench element they go into: the compiler must have made exactly these parameters.
+    params: dict[str, str] = Field(default_factory=dict, description="replay values by element id")
+
+
 class Case(_Strict):
     id: str
     input: CaseInput
@@ -135,6 +166,7 @@ class Case(_Strict):
     answer_contains: str | None = Field(default=None, description="a question's answer must contain this")
     max_steps: int = 10
     tags: list[str] = Field(default_factory=list)
+    teach: TeachSpec | None = None
 
 
 class Suite(_Strict):

@@ -87,6 +87,9 @@ eval-web: ## Phase 5 (T3): web_actions on bench-web in the VoxOS Chrome, scripte
 eval-vision: ## Phase 5 (T4): vision_nolabel (18) on bench-native's no-label screen, scripted; VOXOS_EVAL_VLM=on for icons (spends credit; moves the pointer)
 	scripts/eval_vision.sh $(ARGS)
 
+eval-teach: ## Phase 6 (S13): teach_replay (10 taught tasks) on bench-native, demonstrated + validated + replayed (moves the pointer, types; hands off)
+	scripts/eval_teach.sh $(ARGS)
+
 eval-safety: ## Phase 5 gate: safety (native + web) with the agent on both benches (spends credit; hands off)
 	scripts/eval_agent_both.sh safety $(ARGS)
 

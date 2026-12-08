@@ -21,6 +21,7 @@ from .executors.agent import AgentExecutor
 from .executors.audio import AudioExecutor
 from .executors.oracle import OracleExecutor
 from .executors.scripted import ScriptedExecutor
+from .executors.teach import TeachExecutor
 from .metrics import compute, gate
 from .models import load_suite
 from .report import write
@@ -32,6 +33,7 @@ EXECUTORS: dict[str, Any] = {
     "scripted": ScriptedExecutor,
     "agent": AgentExecutor,
     "audio": AudioExecutor,
+    "teach": TeachExecutor,
 }
 
 
