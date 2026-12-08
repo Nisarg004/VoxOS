@@ -33,6 +33,8 @@ from .ipc.task_update import TaskUpdate
 from .ipc.ui_state import UIState
 from .ipc.user_interrupt import UserInterrupt
 from .ipc.user_response import UserResponse
+from .ipc.vision_capture import VisionCapture
+from .ipc.vision_result import VisionResult
 from .ipc.voice_event import VoiceEvent
 from .ipc.voice_hold import VoiceHold
 from .ipc.voice_listen import VoiceListen
@@ -70,6 +72,8 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "ui.state": UIState,
     "user.interrupt": UserInterrupt,
     "user.response": UserResponse,
+    "vision.capture": VisionCapture,
+    "vision.result": VisionResult,
     "voice.event": VoiceEvent,
     "voice.hold": VoiceHold,
     "voice.listen": VoiceListen,
@@ -108,6 +112,8 @@ DIRECTIONS: dict[str, str] = {
     "ui.state": "brain->app",
     "user.interrupt": "app->brain",
     "user.response": "app->brain",
+    "vision.capture": "brain->app",
+    "vision.result": "app->brain",
     "voice.event": "app->brain",
     "voice.hold": "brain->app",
     "voice.listen": "brain->app",

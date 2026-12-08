@@ -126,6 +126,24 @@
       },
       "additionalProperties": false
     },
+    "Point": {
+      "title": "Point",
+      "description": "A point in global top-left screen points.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false
+    },
     "ActionTarget": {
       "title": "ActionTarget",
       "type": "object",
@@ -135,6 +153,10 @@
         },
         "fingerprint": {
           "$ref": "#/$defs/Fingerprint"
+        },
+        "point": {
+          "$ref": "#/$defs/Point",
+          "description": "Vision tier (T4, ADR-0015): act at this screen point (from OCR or VLM grounding of a vision.result); needs the vision state_hash and action.bundle_id."
         }
       },
       "additionalProperties": false

@@ -25,7 +25,7 @@ public final class AppRuntime {
         inputGuard = InputGuard(state: guardState, killKeyCode: killKey ?? InputGuard.escKeyCode)
         perception = PerceptionResponder(store: store, log: log)
         let executor = ActionExecutor(
-            guardState: guardState, store: store, log: log, presenter: presenter)
+            guardState: guardState, store: store, log: log, presenter: presenter, vision: perception.vision)
         hands = HandsResponder(executor: executor, guardState: guardState, log: log)
         voice = VoiceResponder(log: log)
         let guardState = guardState

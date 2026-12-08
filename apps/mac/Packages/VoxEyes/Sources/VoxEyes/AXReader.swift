@@ -169,4 +169,17 @@ public enum Screens {
             CGRect(x: s.frame.minX, y: h - s.frame.maxY, width: s.frame.width, height: s.frame.height)
         }
     }
+
+    /// Backing scale (pixels per point) of the display showing most of `rect` (global top-left points).
+    @MainActor
+    public static func scale(containing rect: CGRect) -> CGFloat {
+        let all = frames()
+        var best: (area: CGFloat, scale: CGFloat) = (-1, NSScreen.main?.backingScaleFactor ?? 2)
+        for (i, f) in all.enumerated() where i < NSScreen.screens.count {
+            let inter = f.intersection(rect)
+            let area = inter.isNull ? 0 : inter.width * inter.height
+            if area > best.area { best = (area, NSScreen.screens[i].backingScaleFactor) }
+        }
+        return best.scale
+    }
 }

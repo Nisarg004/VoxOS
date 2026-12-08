@@ -6,12 +6,18 @@ public actor PerceptionResponder {
     private let perceiver: Perceiver
     private let log: Log
     public nonisolated let store: SnapshotStore
+    /// Vision captures (T4, ADR-0015), kept for the hands' point-target checks.
+    public nonisolated let vision: VisionStore
     /// The latest snapshot, kept for the hands (S4: target re-check by subtree hash before acting).
     public private(set) var last: PerceptionSnapshot?
 
-    public init(perceiver: Perceiver = Perceiver(), store: SnapshotStore = SnapshotStore(), log: Log) {
+    public init(
+        perceiver: Perceiver = Perceiver(), store: SnapshotStore = SnapshotStore(), vision: VisionStore = VisionStore(),
+        log: Log
+    ) {
         self.perceiver = perceiver
         self.store = store
+        self.vision = vision
         self.log = log.child("eyes")
     }
 
@@ -22,8 +28,10 @@ public actor PerceptionResponder {
 
     /// `messages` must be subscribed before the client connects, or early requests are missed.
     public func run(client: IPCClient, messages: AsyncStream<Envelope>) async {
-        for await envelope in messages where envelope.messageType == .perceiveRequest {
-            let reply = await handle(envelope)
+        for await envelope in messages
+        where envelope.messageType == .perceiveRequest || envelope.messageType == .visionCapture {
+            let reply =
+                envelope.messageType == .visionCapture ? await handleVision(envelope) : await handle(envelope)
             do {
                 try await client.send(reply)
             } catch {
@@ -56,6 +64,31 @@ public actor PerceptionResponder {
         } catch {
             log.warning("eyes.perceive_failed", ["error": "\(error)"])
             return Self.errorReply(code: "perceive.failed", message: "perception failed", to: envelope)
+        }
+    }
+
+    /// Builds the reply envelope for one `vision.capture` (T4, ADR-0015).
+    public func handleVision(_ envelope: Envelope) async -> Envelope {
+        do {
+            let request = try envelope.decodePayload(as: VisionCapture.self)
+            let snapshot = try await WindowVision.capture(VisionRequest(request))
+            vision.put(snapshot)
+            let r = snapshot.result
+            log.info(
+                "eyes.vision",
+                [
+                    "app": r.bundleID, "ocr": "\(r.ocr.count)",
+                    "capture_ms": String(format: "%.1f", r.stats?.captureMS ?? 0),
+                    "ocr_ms": String(format: "%.1f", r.stats?.ocrMS ?? 0),
+                ])
+            return try Envelope.make(
+                .visionResult, payload: r, replyTo: envelope.id, taskID: envelope.taskID, stepID: envelope.stepID)
+        } catch let error as VisionError {
+            log.warning("eyes.vision_failed", ["code": error.code])
+            return Self.errorReply(code: error.code, message: error.message, to: envelope)
+        } catch {
+            log.warning("eyes.vision_failed", ["error": "\(error)"])
+            return Self.errorReply(code: "vision.failed", message: "capture failed: \(error)", to: envelope)
         }
     }
 

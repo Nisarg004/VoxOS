@@ -1,0 +1,16 @@
+{
+  "id": "00000000-0000-4000-8000-000000000041",
+  "type": "vision.capture",
+  "ts": 1764745200041,
+  "payload": {
+    "bundle_id": "com.voxos.bench",
+    "ocr": true,
+    "ocr_languages": [
+      "en-US"
+    ],
+    "include_image": true,
+    "max_image_width": 1600
+  },
+  "task_id": "t1",
+  "step_id": "s2"
+}

@@ -95,12 +95,30 @@ class Fingerprint(BaseModel):
     dom: Annotated[DomFingerprint | None, Field(title="DomFingerprint")] = None
 
 
+class Point(BaseModel):
+    """
+    A point in global top-left screen points.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    x: float
+    y: float
+
+
 class ActionTarget(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
     candidate_id: str | None = None
     fingerprint: Fingerprint | None = None
+    point: Annotated[
+        Point | None,
+        Field(
+            description="Vision tier (T4, ADR-0015): act at this screen point (from OCR or VLM grounding of a vision.result); needs the vision state_hash and action.bundle_id."
+        ),
+    ] = None
 
 
 class ActionType(StrEnum):

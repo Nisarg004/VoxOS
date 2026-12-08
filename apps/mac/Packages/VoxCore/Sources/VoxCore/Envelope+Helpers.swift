@@ -98,3 +98,10 @@ public struct IPCValidationError: Error, Equatable, Sendable {
     public let code: IPCErrorCode
     public let message: String
 }
+
+extension ActionTarget {
+    /// An element target (AX / DOM), no point (the vision tier's `point` is ADR-0015).
+    public init(candidateID: String?, fingerprint: Fingerprint?) {
+        self.init(candidateID: candidateID, fingerprint: fingerprint, point: nil)
+    }
+}

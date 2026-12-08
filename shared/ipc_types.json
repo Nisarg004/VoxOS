@@ -175,6 +175,16 @@
       "schema": "providers_check.json",
       "title": "ProvidersCheck",
       "direction": "app->brain"
+    },
+    "vision.capture": {
+      "schema": "vision_capture.json",
+      "title": "VisionCapture",
+      "direction": "brain->app"
+    },
+    "vision.result": {
+      "schema": "vision_result.json",
+      "title": "VisionResult",
+      "direction": "app->brain"
     }
   }
 }

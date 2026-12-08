@@ -1,0 +1,45 @@
+{
+  "id": "00000000-0000-4000-8000-000000000042",
+  "type": "vision.result",
+  "ts": 1764745200042,
+  "reply_to": "00000000-0000-4000-8000-000000000041",
+  "payload": {
+    "bundle_id": "com.voxos.bench",
+    "pid": 4242,
+    "window_title": "VoxOS Test Bench",
+    "window_frame": {
+      "x": 100,
+      "y": 80,
+      "w": 900,
+      "h": 640
+    },
+    "state_hash": "sha256:0a1b",
+    "timestamp": 1764745200042,
+    "image": {
+      "format": "jpeg",
+      "data": "/9j/4AAQ",
+      "width": 1600,
+      "height": 1138,
+      "points_per_pixel": 0.5625
+    },
+    "ocr": [
+      {
+        "text": "Approve",
+        "frame": {
+          "x": 190,
+          "y": 176,
+          "w": 62,
+          "h": 18
+        },
+        "confidence": 1.0
+      }
+    ],
+    "stats": {
+      "capture_ms": 81.2,
+      "ocr_ms": 142.0,
+      "encode_ms": 12.5
+    }
+  },
+  "task_id": "t1",
+  "step_id": "s2"
+}

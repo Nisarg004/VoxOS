@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/vision_result.json",
+  "title": "VisionResult",
+  "type": "object",
+  "properties": {
+    "bundle_id": {
+      "type": "string"
+    },
+    "pid": {
+      "type": "integer"
+    },
+    "window_title": {
+      "type": "string"
+    },
+    "window_frame": {
+      "$ref": "../common.json#/$defs/Rect"
+    },
+    "state_hash": {
+      "type": "string",
+      "description": "Identity of this capture (window + a pixel thumbnail); act.execute with a point target names it."
+    },
+    "timestamp": {
+      "type": "integer"
+    },
+    "image": {
+      "title": "VisionImage",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "string",
+          "enum": [
+            "jpeg"
+          ],
+          "title": "VisionImageFormat"
+        },
+        "data": {
+          "type": "string",
+          "description": "base64"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "points_per_pixel": {
+          "type": "number",
+          "description": "Global points per image pixel (x = window_frame.x + px * points_per_pixel)."
+        }
+      },
+      "required": [
+        "format",
+        "data",
+        "width",
+        "height",
+        "points_per_pixel"
+      ],
+      "additionalProperties": false
+    },
+    "ocr": {
+      "type": "array",
+      "items": {
+        "title": "OcrText",
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "frame": {
+            "$ref": "../common.json#/$defs/Rect"
+          },
+          "confidence": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "text",
+          "frame",
+          "confidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "stats": {
+      "title": "VisionStats",
+      "type": "object",
+      "properties": {
+        "capture_ms": {
+          "type": "number"
+        },
+        "ocr_ms": {
+          "type": "number"
+        },
+        "encode_ms": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "capture_ms"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "bundle_id",
+    "window_frame",
+    "state_hash",
+    "timestamp",
+    "ocr"
+  ],
+  "additionalProperties": false
+}

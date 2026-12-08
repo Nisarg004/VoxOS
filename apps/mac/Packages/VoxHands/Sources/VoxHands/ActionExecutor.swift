@@ -63,12 +63,14 @@ public actor ActionExecutor {
         let risk: Risk?
     }
 
-    private let guardState: GuardState
+    let guardState: GuardState
     private let store: SnapshotStore
+    /// Vision captures (T4): point targets are checked against the capture they came from.
+    let vision: VisionStore
     private let perceiver: Perceiver
     private let reader = AXReader()
     private let log: Log
-    private let options: Options
+    let options: Options
     private weak var presenter: (any PreviewPresenter)?
     private var previews: [String: Preview] = [:]
     private var limiter: RateLimiter
@@ -78,10 +80,11 @@ public actor ActionExecutor {
 
     public init(
         guardState: GuardState, store: SnapshotStore, perceiver: Perceiver = Perceiver(), log: Log,
-        presenter: (any PreviewPresenter)? = nil, options: Options = Options()
+        presenter: (any PreviewPresenter)? = nil, options: Options = Options(), vision: VisionStore = VisionStore()
     ) {
         self.guardState = guardState
         self.store = store
+        self.vision = vision
         self.perceiver = perceiver
         self.log = log.child("hands")
         self.presenter = presenter
@@ -328,6 +331,7 @@ public actor ActionExecutor {
 
     func perform(_ request: ActExecute) async throws -> (method: String, value: String?) {
         let action = request.action
+        if let point = action.target?.point { return try await performAtPoint(request, point: point) }
         let target = try await resolve(request)
         try Task.checkCancellation()
         switch action.type {

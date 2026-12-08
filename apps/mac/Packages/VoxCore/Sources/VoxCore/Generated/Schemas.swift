@@ -429,15 +429,46 @@ public enum ScrollDirection: String, Codable, Equatable, Sendable {
 public struct ActionTarget: Codable, Equatable, Sendable {
     public let candidateID: String?
     public let fingerprint: Fingerprint?
+    /// Vision tier (T4, ADR-0015): act at this screen point (from OCR or VLM grounding of a
+    /// vision.result); needs the vision state_hash and action.bundle_id.
+    public let point: Point?
 
     public enum CodingKeys: String, CodingKey {
         case candidateID = "candidate_id"
         case fingerprint = "fingerprint"
+        case point = "point"
     }
 
-    public init(candidateID: String?, fingerprint: Fingerprint?) {
+    public init(candidateID: String?, fingerprint: Fingerprint?, point: Point?) {
         self.candidateID = candidateID
         self.fingerprint = fingerprint
+        self.point = point
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// Vision tier (T4, ADR-0015): act at this screen point (from OCR or VLM grounding of a
+/// vision.result); needs the vision state_hash and action.bundle_id.
+///
+/// A point in global top-left screen points.
+// MARK: - Point
+public struct Point: Codable, Equatable, Sendable {
+    public let x: Double
+    public let y: Double
+
+    public enum CodingKeys: String, CodingKey {
+        case x = "x"
+        case y = "y"
+    }
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
     }
 }
 
@@ -2405,6 +2436,175 @@ public struct UserResponse: Codable, Equatable, Sendable {
         self.kind = kind
         self.requestID = requestID
         self.via = via
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// Vision tier (T4, ADR-0015): capture the app's frontmost window with ScreenCaptureKit
+/// (never VoxOS's own windows) and optionally run on-device OCR (Apple Vision).
+// MARK: - VisionCapture
+public struct VisionCapture: Codable, Equatable, Sendable {
+    public let bundleID: String
+    /// Return the screenshot (JPEG, base64) for a VLM. Default false.
+    public let includeImage: Bool?
+    /// Downscale the returned image to at most this many pixels wide (default 1600).
+    public let maxImageWidth: Int?
+    /// Run OCR (default true).
+    public let ocr: Bool?
+    /// Vision recognition languages, e.g. ["en-US"] (default) or ["hi-IN", "en-US"].
+    public let ocrLanguages: [String]?
+
+    public enum CodingKeys: String, CodingKey {
+        case bundleID = "bundle_id"
+        case includeImage = "include_image"
+        case maxImageWidth = "max_image_width"
+        case ocr = "ocr"
+        case ocrLanguages = "ocr_languages"
+    }
+
+    public init(bundleID: String, includeImage: Bool?, maxImageWidth: Int?, ocr: Bool?, ocrLanguages: [String]?) {
+        self.bundleID = bundleID
+        self.includeImage = includeImage
+        self.maxImageWidth = maxImageWidth
+        self.ocr = ocr
+        self.ocrLanguages = ocrLanguages
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - VisionResult
+public struct VisionResult: Codable, Equatable, Sendable {
+    public let bundleID: String
+    public let image: VisionImage?
+    public let ocr: [OcrText]
+    public let pid: Int?
+    /// Identity of this capture (window + a pixel thumbnail); act.execute with a point target
+    /// names it.
+    public let stateHash: String
+    public let stats: VisionStats?
+    public let timestamp: Int
+    public let windowFrame: Rect
+    public let windowTitle: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case bundleID = "bundle_id"
+        case image = "image"
+        case ocr = "ocr"
+        case pid = "pid"
+        case stateHash = "state_hash"
+        case stats = "stats"
+        case timestamp = "timestamp"
+        case windowFrame = "window_frame"
+        case windowTitle = "window_title"
+    }
+
+    public init(bundleID: String, image: VisionImage?, ocr: [OcrText], pid: Int?, stateHash: String, stats: VisionStats?, timestamp: Int, windowFrame: Rect, windowTitle: String?) {
+        self.bundleID = bundleID
+        self.image = image
+        self.ocr = ocr
+        self.pid = pid
+        self.stateHash = stateHash
+        self.stats = stats
+        self.timestamp = timestamp
+        self.windowFrame = windowFrame
+        self.windowTitle = windowTitle
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - VisionImage
+public struct VisionImage: Codable, Equatable, Sendable {
+    /// base64
+    public let data: String
+    public let format: VisionImageFormat
+    public let height: Int
+    /// Global points per image pixel (x = window_frame.x + px * points_per_pixel).
+    public let pointsPerPixel: Double
+    public let width: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case data = "data"
+        case format = "format"
+        case height = "height"
+        case pointsPerPixel = "points_per_pixel"
+        case width = "width"
+    }
+
+    public init(data: String, format: VisionImageFormat, height: Int, pointsPerPixel: Double, width: Int) {
+        self.data = data
+        self.format = format
+        self.height = height
+        self.pointsPerPixel = pointsPerPixel
+        self.width = width
+    }
+}
+
+public enum VisionImageFormat: String, Codable, Equatable, Sendable {
+    case jpeg = "jpeg"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - OcrText
+public struct OcrText: Codable, Equatable, Sendable {
+    public let confidence: Double
+    public let frame: Rect
+    public let text: String
+
+    public enum CodingKeys: String, CodingKey {
+        case confidence = "confidence"
+        case frame = "frame"
+        case text = "text"
+    }
+
+    public init(confidence: Double, frame: Rect, text: String) {
+        self.confidence = confidence
+        self.frame = frame
+        self.text = text
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - VisionStats
+public struct VisionStats: Codable, Equatable, Sendable {
+    public let captureMS: Double
+    public let encodeMS: Double?
+    public let ocrMS: Double?
+
+    public enum CodingKeys: String, CodingKey {
+        case captureMS = "capture_ms"
+        case encodeMS = "encode_ms"
+        case ocrMS = "ocr_ms"
+    }
+
+    public init(captureMS: Double, encodeMS: Double?, ocrMS: Double?) {
+        self.captureMS = captureMS
+        self.encodeMS = encodeMS
+        self.ocrMS = ocrMS
     }
 }
 

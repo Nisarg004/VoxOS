@@ -36,6 +36,8 @@ public enum MessageType: String, CaseIterable, Sendable {
     case uiState = "ui.state"
     case userInterrupt = "user.interrupt"
     case userResponse = "user.response"
+    case visionCapture = "vision.capture"
+    case visionResult = "vision.result"
     case voiceEvent = "voice.event"
     case voiceHold = "voice.hold"
     case voiceListen = "voice.listen"
@@ -75,6 +77,8 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .uiState: return UIState.self
         case .userInterrupt: return UserInterrupt.self
         case .userResponse: return UserResponse.self
+        case .visionCapture: return VisionCapture.self
+        case .visionResult: return VisionResult.self
         case .voiceEvent: return VoiceEvent.self
         case .voiceHold: return VoiceHold.self
         case .voiceListen: return VoiceListen.self
@@ -115,6 +119,8 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .uiState: return "brain->app"
         case .userInterrupt: return "app->brain"
         case .userResponse: return "app->brain"
+        case .visionCapture: return "brain->app"
+        case .visionResult: return "app->brain"
         case .voiceEvent: return "app->brain"
         case .voiceHold: return "brain->app"
         case .voiceListen: return "brain->app"
