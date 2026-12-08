@@ -115,11 +115,20 @@ Families registered (measured, `VoxOS --face-selftest`): Inter, JetBrains Mono, 
 | Background rendering | `--disable-backgrounding-occluded-windows`, `--disable-renderer-backgrounding`, `--disable-background-timer-throttling` keep a VoxOS Chrome behind other windows rendering (Playwright's actionability checks wait for animation frames) | Chromium switches (also used by Playwright's own launcher); S11 runs with the window in the background and the screen locked |
 | Test browser | Playwright's Chrome for Testing build (`~/Library/Caches/ms-playwright/chromium-1255`, from bench-web's `@playwright/test` 1.65.2) runs the brain's headless T3 tests; skipped when absent (CI) | `tests/test_browser.py` |
 
+## Vision tier (T4, S12, checked 2026-12-08 on this Mac)
+| Item | Fact | How checked |
+|---|---|---|
+| ScreenCaptureKit | `SCShareableContent` + `SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow:))` captures one window (2400×1642 px for a 1200×821 pt window) in 76–95 ms; a bare CLI must initialize AppKit (`NSApplication.shared`) first or CoreGraphics asserts | S12 spike + the app's `vision.capture` (capture p50 178 ms incl. OCR request setup in the suite run) |
+| Screen Recording (TCC) | `CGPreflightScreenCaptureAccess()` = true for processes started from this IDE's terminal (the responsible app holds the grant) | S12 spike, live runs |
+| Apple Vision OCR | `VNRecognizeTextRequest.supportedRecognitionLanguages` includes **hi-IN** and **mr-IN** (and en-US). `.accurate` en-US on a 2400×1642 capture: 140–230 ms warm; the first pass in a new process 23–25 s (model load); `hi-IN` + `en-US`: 11.5 s on its first use; `.fast` 74 ms | S12 spike; `VisionCaptureTests` |
+| Window hit test | `CGWindowListCopyWindowInfo` lists the Dock's transparent full-screen window (layer 20) above all apps: it can't say who gets a click. `AXUIElementCopyElementAtPosition` + `AXUIElementGetPid` does (it returns the app even for a Canvas with no AX children) | S12 live run (0/18 → 18/18 after the change) |
+| VLM | OpenRouter `anthropic/claude-sonnet-5.5` with a JPEG `image_url` part and strict JSON output: grounding p50 2.6 s, p95 4.9 s; 12 icon groundings cost $0.052 in total | `vision_nolabel` run 20261208-184136 |
+
 ## Pending checks by phase
 - **S5/S6 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS done (above). WhisperKit dropped (user, ADR-0009). AVSpeech Hindi voice availability on the user's Mac: check in S8.
 - **S11 (Phase 5a):** Playwright CDP done (above).
-- **S12 (Phase 5b):** ScreenCaptureKit exclusion filters, Vision OCR Hindi support, VLM grounding (OpenRouter Sonnet 5.5 vision).
+- **S12 (Phase 5b):** ScreenCaptureKit, Vision OCR (Hindi supported), VLM grounding done (above).
 - **S17 (Phase 9):** Next.js, R3F, drei, Motion, GSAP, Lenis (licenses).
 
 ## Code signing (dev)

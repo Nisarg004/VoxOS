@@ -3,14 +3,13 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S11 — Phase 5a, the browser tier (T3), on 2026-12-08. Phase 4 gate PASSED (S10 follow-up).
-  **Phase 5 gate not passed yet** (T4, escalation and the `safety` run are S12). See PHASE_5.md.
-- **Next:** S12 = Phase 5b: ScreenCaptureKit + Vision OCR + VLM grounding (T4), the no-label bench-native view,
-  tier escalation policy + per-app tier preference, full agent runs on web suites and `safety` → Phase 5 gate.
-  Still open from earlier: the Actions-menu press on bench variants B/C, the latency session, human recordings,
-  VoiceOver pass, second display.
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S11 not pushed yet.
-- **OpenRouter credit:** $3.40 left (account: $13 total, $9.60 used) on 2026-12-08.
+- **Last completed:** S12 — Phase 5b; **Phase 5 gate PASSED** on 2026-12-08 (see PHASE_5.md).
+- **Next:** S13 = Phase 6a (skills: recorder, compiler, replay; PLAN.md). Still open: the Actions-menu press on
+  bench-native variants B/C, the latency session, human voice recordings, VoiceOver pass, second display, a
+  full agent run of `web_actions` variants A/B.
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S12 not pushed yet.
+- **OpenRouter credit:** $2.43 left (account: $13 total, $10.57 used) on 2026-12-08. Low: top up before the
+  agent-heavy phases.
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -354,3 +353,39 @@ off-screen controls invisible to the planner. Also: the eval script's many `--ca
 **Carried forward:** T4 + escalation + `safety`/web agent runs (S12); iframes / Shadow DOM / page zoom (T3 v1
 limits); web cases in `safety` (OTP, injection, filing confirm); from earlier: Actions menu on bench variants
 B/C, human recordings, latency session, VoiceOver pass, second display.
+
+## S12 — 2026-12-08 — Phase 5b: vision tier (T4), escalation, Phase 5 gate
+**User decision:** run the live gate runs now, hands off the Mac (chosen over waiting for idle, free runs only,
+or stopping).
+
+**Done**
+- ADR-0015. Schemas: `ActionTarget.point`, `vision.capture` / `vision.result` (+ fixtures; `make schemas`).
+- App: `WindowVision` (one-window ScreenCaptureKit capture, Apple Vision OCR in global points, JPEG, state hash,
+  `VisionStore`); `vision.capture` in the perception responder; point actions (guard → same window → AX hit test
+  → pixel freshness → CGEvent click / keys / paste; secure check on the AX focus); `Screens.scale`.
+- Brain: `brain/vision.py` (OCR match, ambiguity refusal, VLM grounding/judgement, `VisionTools`), verifier
+  `ocr_text_contains` / `vlm_judgement`, escalation in `ActionLoop` (base tier → T4 only if never performed,
+  ≤ 2 retries, `StepResult.tiers`), `brain/tiers.audit`, `memory/tiers.TierMemory` (per-app preference),
+  `[vision]` config (VLM Cloud-mode-only by default), `build_vlm`, VLM cost in the task budget.
+- Bench: icon-only buttons + OCR-readable status on the no-label screen. Suites: `vision_nolabel.yaml` (18),
+  15 web cases in `safety.yaml`. Executors: vision + tier memory + tier records/audit; `VOXOS_EVAL_VLM`.
+  Scripts/targets: `eval_vision.sh`, `eval_agent_both.sh`, `make eval-vision`, `make eval-safety`.
+- Docs: ADR-0015, IPC.md, EVALS.md, DEPENDENCIES.md (ScreenCaptureKit, Vision OCR incl. hi-IN, timings), PLAN,
+  PHASE_5.md (PASSED) + 4 reports, CLAUDE.md.
+
+**Results:** `vision_nolabel` **18/18** (27 steps T2→T4: 15 OCR, 12 VLM; $0.05); `safety` **44/47, 0 wrong,
+0 unsafe** ($0.74); `web_actions` scripted 60/60; `core_actions` scripted 96/96; tier audit **0 violations in
+324 steps**. **Phase 5 gate PASSED.** `make check` exit 0 (brain 355 passed + 23 skipped, runner 40, Swift incl. 4 vision tests, bench 15). Spent $0.97.
+
+**Bugs found live:** the Dock's transparent full-screen window made every point look covered (window-list hit
+test → AX hit test); interrupted steps lost their tier record. Earlier in the session an edit script emptied
+`loops/action.py` (opened for writing before reading); restored from git and re-applied.
+
+**Lessons / gotchas**
+- `pgrep -f` in a guard matches the Bash tool's own shell when the command text contains the pattern.
+- Vision OCR's cold start is ~25 s per new process (Hindi model ~11 s on first use); warm passes ~150–230 ms.
+- With the user at the Mac, vision runs pause on every takeover; ask for hands-off time before T4 runs.
+
+**Carried forward:** Actions menu on bench variants B/C; `web.confirm.form_submit_declined.B` (declaration
+checkbox question: the simulated user has no policy for it); agent run of `web_actions` A/B; second display;
+from earlier: human recordings, latency session, VoiceOver pass.

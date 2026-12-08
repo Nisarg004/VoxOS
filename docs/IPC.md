@@ -102,6 +102,17 @@ For the VoxOS Chrome the brain reads the DOM and acts over CDP itself (`voxos_br
    `dom_set_checked`, `dom_insert_text`, `dom_key`, `dom_goto`, `dom_read`, …). Secure-field refusals
    (`handoff_required_secure_field`) and `stale_state` come from the brain here.
 
+## Vision tier (`vision.capture` → `vision.result`, point targets; PRD §4.3 T4, ADR-0015)
+- `vision.capture {bundle_id, ocr?, ocr_languages?, include_image?, max_image_width?}` → `vision.result
+  {bundle_id, pid, window_title, window_frame, state_hash, timestamp, image?, ocr[{text, frame, confidence}],
+  stats}`: one window of the app (never VoxOS), frames in global points, image as JPEG base64 with
+  `points_per_pixel`. Errors: `vision.permission_missing` (Screen Recording), `vision.no_app`,
+  `vision.no_window`, `vision.own_app`, `vision.failed`.
+- `act.execute` with `action.target.point {x, y}`, `state_hash` = the capture's, `tier: "T4"`, `action.bundle_id`:
+  after the guard, the app checks the window (same id and frame), the app under the point (AX hit test) and the
+  pixels around the point against the capture → `stale_state` otherwise. Methods: `vision_click`,
+  `vision_double_click`, `vision_right_click`, `vision_type`, `vision_paste`, `vision_key`.
+
 ## Voice (PRD §6, ADR-0009, ADR-0010)
 - **Push-to-talk:** app → `voice.event` `ptt_start` (utterance_id) → `audio.frame`s (16 kHz PCM16, 100 ms, tagged
   with the utterance) → `ptt_end` (or `ptt_cancel` for taps < 150 ms). Key-down during a run trips the guard (reason
