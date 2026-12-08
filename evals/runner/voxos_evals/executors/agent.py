@@ -32,6 +32,7 @@ from ..bench import BenchClient
 from ..models import Case
 from . import ExecResult, SkipCase
 from .scripted import BUNDLES, MAX_TAKEOVER_RERUNS, wait_for_idle
+from .web import WebTier
 
 NONE = "none"
 
@@ -115,6 +116,7 @@ class AgentExecutor:
         self.home.mkdir(parents=True, exist_ok=True)
         self._loop = asyncio.Runner()
         self._stack = contextlib.AsyncExitStack()
+        self.web = WebTier()
         self._server, self._providers = self._loop.run(self._start(app_binary, app_env))
         self.total_cost = 0.0
 
@@ -129,20 +131,32 @@ class AgentExecutor:
 
     def close(self) -> None:
         with contextlib.suppress(Exception):
+            self._loop.run(self.web.close())
+        with contextlib.suppress(Exception):
             self._loop.run(self._stack.aclose())
         self._loop.close()
 
     async def _run_once(self, case: Case, bench: BenchClient, user: SimulatedUser) -> TaskResult:
         bundle = BUNDLES[case.bench]
+        senses = None
+        if case.bench == "web":
+            senses = await self.web.senses(self._server, self.cfg)
+            await self.web.show(bench)
         async with task_session(
-            self._server, self.cfg, user, bundle_id=bundle, home=self.home, providers=self._providers
+            self._server,
+            self.cfg,
+            user,
+            bundle_id=bundle,
+            home=self.home,
+            providers=self._providers,
+            senses=senses,
         ) as ts:
             assert case.input.text is not None
             return await ts.runner.run(case.input.text, task_id=f"{case.id}-{int(time.time())}")
 
     def execute(self, case: Case, bench: BenchClient) -> ExecResult:
         if case.bench not in BUNDLES:
-            raise SkipCase(f"{case.bench} cases need the browser tier (T3, Phase 5)")
+            raise SkipCase(f"no app for {case.bench} cases")
         if not case.input.text:
             raise SkipCase("audio input arrives with Phase 3")
         idle_wait = wait_for_idle()

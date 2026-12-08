@@ -1,8 +1,8 @@
 """Scripted executor (Phase 1 gate): the case's hand-written plan runs through the brain's action loop and the
 real VoxOS app (T0/T2) with verification. Measures the hands and eyes, not AI.
 
-One brain (in-process) and one app (`VoxOS --attach-brain`) serve the whole suite. Web cases need the browser
-tier (T3, Phase 5) and are skipped.
+One brain (in-process) and one app (`VoxOS --attach-brain`) serve the whole suite. Web cases run in the VoxOS
+Chrome through the browser tier (T3, ADR-0014); the app still guards every action (`act.authorize`).
 """
 
 from __future__ import annotations
@@ -23,8 +23,9 @@ from voxos_brain.loops.action import Outcome, PlanRunner
 from ..bench import BenchClient
 from ..models import Case
 from . import ExecResult, SkipCase
+from .web import WebTier
 
-BUNDLES = {"native": "com.voxos.bench"}
+BUNDLES = {"native": "com.voxos.bench", "web": "com.google.Chrome"}
 MAX_TAKEOVER_RERUNS = 2
 IDLE_BEFORE_CASE_S = 1.5
 IDLE_WAIT_MAX_S = 60.0
@@ -60,13 +61,17 @@ class ScriptedExecutor:
     def __init__(self, app_binary: Path = DEFAULT_APP_BINARY, preview_ms: int | None = None) -> None:
         self._loop = asyncio.Runner()
         self._stack = contextlib.AsyncExitStack()
-        self.preview_ms = preview_ms if preview_ms is not None else load_config().timeouts.preview_ms
+        self.cfg = load_config(write_default=False)
+        self.preview_ms = preview_ms if preview_ms is not None else self.cfg.timeouts.preview_ms
+        self.web = WebTier()
         self._server: BrainServer = self._loop.run(self._start(app_binary))
 
     async def _start(self, app_binary: Path) -> BrainServer:
         return await self._stack.enter_async_context(attached_app(app_binary))
 
     def close(self) -> None:
+        with contextlib.suppress(Exception):
+            self._loop.run(self.web.close())
         with contextlib.suppress(Exception):
             self._loop.run(self._stack.aclose())
         self._loop.close()
@@ -76,8 +81,12 @@ class ScriptedExecutor:
             raise SkipCase("case has no scripted plan")
         bundle = BUNDLES.get(case.bench)
         if bundle is None:
-            raise SkipCase(f"{case.bench} cases need the browser tier (T3, Phase 5)")
-        runner = PlanRunner(self._server, bundle_id=bundle, preview_ms=self.preview_ms)
+            raise SkipCase(f"no app for {case.bench} cases")
+        senses = None
+        if case.bench == "web":
+            senses = self._loop.run(self.web.senses(self._server, self.cfg))
+            self._loop.run(self.web.show(bench))
+        runner = PlanRunner(self._server, bundle_id=bundle, preview_ms=self.preview_ms, senses=senses)
         idle_wait = wait_for_idle()
         result = self._loop.run(runner.run(case.plan[: case.max_steps], title=case.id))
         takeovers = 0
@@ -89,6 +98,8 @@ class ScriptedExecutor:
             bench.reset(variant=p.variant, seed=p.seed, scenario=p.scenario, screen=p.screen)
             for setup_step in case.setup:
                 bench.oracle(setup_step.body())
+            if case.bench == "web":
+                self._loop.run(self.web.show(bench))
             idle_wait += wait_for_idle()
             result = self._loop.run(runner.run(case.plan[: case.max_steps], title=case.id))
         res = ExecResult()

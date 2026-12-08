@@ -11,7 +11,7 @@ RUNNER := evals/runner
 BRAIN_EXTRAS ?= --extra laya
 
 .PHONY: help bootstrap schemas schemas-check lint lint-py lint-swift lint-web typecheck test test-py test-swift \
-	test-bench test-perception test-live test-providers providers eval-core eval-phase2 perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
+	test-bench test-perception test-live test-providers providers eval-core eval-phase2 eval-web perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
 	eval-selftest clean
 
 help: ## Show targets
@@ -80,6 +80,9 @@ eval-core: ## Phase 1 gate: core_actions with scripted plans through the real ap
 
 eval-phase2: ## Phase 2 gate: safety, multi_step, core_actions with the agent (spends OpenRouter credit; hands off)
 	scripts/eval_phase2.sh
+
+eval-web: ## Phase 5 (T3): web_actions on bench-web in the VoxOS Chrome, scripted plans (ARGS='--executor agent' spends credit)
+	scripts/eval_web.sh web_actions $(ARGS)
 
 perceive: ## Dev: perceive the frontmost app (or ARGS='--bundle-id X --goal "..." --settle') via the built app
 	cd brain && uv run python -m voxos_brain perceive $(ARGS)

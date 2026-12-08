@@ -1,6 +1,7 @@
 // Vanilla DOM rendering of the fictional "Returns Portal (Demo)" for layout variants A/B/C.
 // Rules:
-//  - Every interactive element carries a stable data-bench-id (same ids in every variant).
+//  - Every interactive element carries a stable data-bench-id (same ids in every variant), mirrored as
+//    data-testid.
 //  - data-bench-ui tells main.ts how to report it: press | text | select | check | radio | segment.
 //  - Variants change DOM structure, CSS classes, labels and order, never ids or state meaning.
 //  - Variant C puts some ids on wrapper elements and has no ARIA roles on table rows.
@@ -18,6 +19,9 @@ export function h(tag: string, attrs: Attrs = {}, ...kids: Child[]): HTMLElement
     if (k === "value") (el as HTMLInputElement).value = String(v);
     else if (k === "checked") (el as HTMLInputElement).checked = !!v;
     else el.setAttribute(k, v === true ? "" : String(v));
+    // The common test-id convention, mirrored from the bench id: the DOM analogue of the AXIdentifier that
+    // bench-native sets (VoxOS reads data-testid as `identifier`; the harness keeps judging by data-bench-id).
+    if (k === "data-bench-id") el.setAttribute("data-testid", String(v));
   }
   for (const k of kids) {
     if (k === null || k === undefined || k === false) continue;
