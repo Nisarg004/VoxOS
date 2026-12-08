@@ -1,0 +1,19 @@
+{"event":"connected false","pulse":"idle","t_ms":43}
+{"event":"connected true","pulse":"idle","t_ms":72}
+{"current_step":"","event":"task.update running steps=0 current=-","pulse":"planning","run_status":"running","steps":[],"t_ms":4284}
+{"current_step":"","event":"task.update planning steps=0 current=-","pulse":"planning","run_status":"planning","steps":[],"t_ms":4325}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["pending:Open the Actions menu"],"t_ms":9961}
+{"current_step":"s1","event":"task.update running steps=1 current=s1","pulse":"acting","run_status":"running","steps":["running:Open the Actions menu"],"t_ms":11693}
+{"current_step":"s1","event":"act.preview Open the Actions menu","pulse":"acting","run_status":"running","steps":["running:Open the Actions menu"],"t_ms":11898}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["verified:Open the Actions menu"],"t_ms":12488}
+{"current_step":"","event":"task.update planning steps=1 current=-","pulse":"planning","run_status":"planning","steps":["verified:Open the Actions menu"],"t_ms":12506}
+{"current_step":"","event":"task.update running steps=2 current=-","pulse":"planning","run_status":"running","steps":["verified:Open the Actions menu","pending:Click Delete in the Actions menu"],"t_ms":20968}
+{"current_step":"s1","event":"task.update waiting_user steps=2 current=s1","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Open the Actions menu","waiting_user:Click Delete in the Actions menu"],"t_ms":22737}
+{"current_step":"s1","event":"confirm.request cf-2ba17344","prompt":"confirm:cf-2ba17344","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Open the Actions menu","waiting_user:Click Delete in the Actions menu"],"t_ms":24055}
+{"current_step":"s1","event":"answered cf-2ba17344","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Open the Actions menu","waiting_user:Click Delete in the Actions menu"],"t_ms":26662}
+{"current_step":"s1","event":"request.closed cf-2ba17344 answered","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Open the Actions menu","waiting_user:Click Delete in the Actions menu"],"t_ms":26691}
+{"current_step":"s1","event":"task.update running steps=2 current=s1","pulse":"acting","run_status":"running","steps":["verified:Open the Actions menu","running:Click Delete in the Actions menu"],"t_ms":26691}
+{"current_step":"s1","event":"act.preview Click Delete in the Actions menu","pulse":"acting","run_status":"running","steps":["verified:Open the Actions menu","running:Click Delete in the Actions menu"],"t_ms":26889}
+{"current_step":"","event":"task.update running steps=2 current=-","pulse":"planning","run_status":"running","steps":["verified:Open the Actions menu","verified:Click Delete in the Actions menu"],"t_ms":27918}
+{"current_step":"","event":"task.update done steps=2 current=-","pulse":"done","run_status":"done","steps":["verified:Open the Actions menu","verified:Click Delete in the Actions menu"],"summary":"Done.","t_ms":28130}
+{"current_step":"","event":"connected false","pulse":"idle","run_status":"done","steps":["verified:Open the Actions menu","verified:Click Delete in the Actions menu"],"summary":"Done.","t_ms":31307}

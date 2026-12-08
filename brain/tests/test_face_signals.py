@@ -234,3 +234,29 @@ async def test_stop_a_named_paused_task_from_the_inbox() -> None:
     await _msg(srv, "run.control", RunControl(action=RunControlAction.stop, task_id="t-7"))
     assert fs.saved == [("t-7", "cancelled")]
     assert srv.of("task.update")[-1].trace_id == "t-7"
+
+
+async def test_interrupt_between_rounds_stops_before_the_next_round(voxos_home: Path) -> None:
+    """A stop that arrives while the brain plans must not lead to more planning or questions (S10 flow D)."""
+    app = form_app()
+    second = check("element_value_equals", "c-name", value="Asha")
+    llm = ScriptedLLM(
+        [
+            reply(steps=[SET_NAME], finished=False, intent="multi_step"),
+            reply(steps=[SET_NAME], goal_check=[second]),
+        ]
+    )
+    async with serve_app(voxos_home, app) as srv:
+        r, conv = runner(srv, llm, laya=laya_picks("c-name"))
+        orig = r._publish
+
+        async def publish(st: Any, status: TaskStatus, res: TaskResult, *, final: bool = False) -> None:
+            await orig(st, status, res, final=final)
+            if status == TaskStatus.running and res.steps:  # the first step is verified: the user stops now
+                r.interrupt("screen_locked")
+
+        r._publish = publish  # type: ignore[method-assign]
+        res = await r.run("Fill name Asha")
+    assert res.status == TaskStatus.paused and res.outcome == "paused"
+    assert len(llm.prompts) == 1  # no second planning round
+    assert not conv.asked

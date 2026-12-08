@@ -24,6 +24,7 @@ public enum AccessibilityAudit {
         public let elements: Int
         public let interactive: Int
         public let focusable: Int
+        public var disabled: Int = 0
         public let findings: [Finding]
     }
 
@@ -113,7 +114,7 @@ public enum AccessibilityAudit {
         surfaces = surfaces.map { s in
             Surface(
                 surface: s.surface, elements: s.elements, interactive: s.interactive, focusable: s.focusable,
-                findings: s.findings.filter { fka || $0.problem != "not keyboard-focusable" })
+                disabled: s.disabled, findings: s.findings.filter { fka || $0.problem != "not keyboard-focusable" })
         }
         let findingsCount = surfaces.reduce(0) { $0 + $1.findings.count }
         return Report(
@@ -160,6 +161,7 @@ public enum AccessibilityAudit {
         var elements = 0
         var interactive = 0
         var focusable = 0
+        var disabled = 0
         var findings: [Finding] = []
         func visit(_ e: AXUIElement, depth: Int) {
             guard depth < 80, elements < 5000 else { return }
@@ -182,8 +184,12 @@ public enum AccessibilityAudit {
                         "\(str(e, kAXSubroleAttribute) ?? "-") value=\(str(e, kAXValueAttribute) ?? "") help=\(str(e, kAXHelpAttribute) ?? "") kids=\(kids)"
                     findings.append(Finding(surface: surface, role: role, problem: "no label", detail: value))
                 }
+                // A disabled control can't take focus anywhere in macOS; its label is still checked above.
+                let enabled = (attr(e, kAXEnabledAttribute) as? Bool) ?? true
                 var settable: DarwinBoolean = false
-                if AXUIElementIsAttributeSettable(e, kAXFocusedAttribute as CFString, &settable) == .success,
+                if !enabled {
+                    disabled += 1
+                } else if AXUIElementIsAttributeSettable(e, kAXFocusedAttribute as CFString, &settable) == .success,
                     settable.boolValue
                 {
                     focusable += 1
@@ -196,6 +202,7 @@ public enum AccessibilityAudit {
         }
         visit(root, depth: 0)
         return Surface(
-            surface: surface, elements: elements, interactive: interactive, focusable: focusable, findings: findings)
+            surface: surface, elements: elements, interactive: interactive, focusable: focusable, disabled: disabled,
+            findings: findings)
     }
 }

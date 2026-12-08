@@ -283,3 +283,31 @@ onboarding run). See PHASE_4.md "To close the gate".
 screen); a11y audit with Keyboard navigation on; VoiceOver pass; Console against a live brain in the menu-bar app
 (only unit/IPC-tested); Keychain ACL prompt when the brain reads app-saved keys; from S8: Actions menu on bench
 variants B/C, human recordings, latency session.
+
+## S10 follow-up — 2026-12-08 — Phase 4 gate on the real bench
+**User decision:** run the flows myself on the unlocked Mac (option 2), no recordings by the user.
+
+**Done**
+- `tests/test_flows_bench_live.py` + `make flows-bench`: flows B, C (confirm / decline), D, H, I on bench-native with
+  the real brain and planner and the real app's whole face; scripted user via `VOXOS_FACE_SCRIPT`, password typed
+  by the bench oracle; `screencapture -v` per flow. `attached_app(args=...)`.
+- Flow A on the real menu-bar app's first launch: accessibility driver clicked all 7 onboarding steps and ran the
+  first command from onboarding (Category → Company); first-run state restored afterwards (`defaults delete
+  com.voxos.app`), config unchanged.
+- Keyboard audit with Keyboard navigation on (restored to unset afterwards); audit skips disabled controls for
+  focus.
+- **Fix (brain):** after a stop (screen lock, Esc, Pause…) the task kept planning and asked a question before
+  pausing; now it pauses at the next round or step (regression test).
+- Docs: PHASE_4.md (PASSED), stills from the recordings, CLAUDE.md.
+
+**Results:** 6/6 real-bench flows pass ($0.12 total) + flow A; keyboard audit: 63/63 enabled controls focusable,
+74 labelled, 0 findings. **Phase 4 gate PASSED.** `make check` exit 0 (brain 318 passed + 23 skipped).
+
+**Lessons / gotchas**
+- Idle auto-lock fires during long unattended runs and the guard pauses (correct); hold `caffeinate -d -i`.
+- `screencapture -v` records the whole screen (the IDE with the user's email showed in one video): videos stay in
+  git-ignored `build/recordings/`; only bench-only stills are committed.
+- `cacheDisplay` doesn't capture SwiftUI's layer-hosted drawing: verify on-screen drawing with recordings.
+
+**Carried forward:** human first-run, VoiceOver pass, second display / full-screen (F58); from S8: Actions menu on
+bench variants B/C, human voice recordings, latency session.

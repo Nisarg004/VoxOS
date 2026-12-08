@@ -1,19 +1,47 @@
-# Phase 4 — In-app frontend: gate report (S9 + S10)
+# Phase 4 — In-app frontend: gate report (S9 + S10 + S10 follow-up)
 
-**Status: NOT PASSED YET — 3 of 4 gate items pass; "flows demonstrated in recorded runs" is partly met
-(2026-12-05, S10).** The face, Console, Settings and Onboarding are built and tested; the recorded flows ran through
-the real brain and the real face against a fake target with a scripted planner, because the screen was locked
-for most of both sessions. Screen recordings of the flows on real apps, and a fresh-user onboarding run, need the
-user at an unlocked Mac (see "To close the gate"). Design: ADR-0012 (face), ADR-0013 (Console, Settings,
-Onboarding).
+**Status: PASSED (2026-12-08, S10 follow-up).** All four gate items pass. Flows A, B, C, D, H, I were run and
+screen-recorded on this Mac with the real app, the real brain and the real planner on bench-native; the user's
+part was played by a scripted user (answers through the face's own code path) and, for onboarding, an
+accessibility driver clicking the real buttons. Still open, outside the gate: a human first-run, a VoiceOver
+listen-through, a second display (none attached) and a full-screen app (see the end). Design: ADR-0012 (face),
+ADR-0013 (Console, Settings, Onboarding).
 
 ## Gate criteria (PRD §12, Phase 4)
 | Criterion | Result | Evidence |
 |---|---|---|
-| Flows A, B, C, D, H, I demonstrated in recorded runs | ⚠️ **Partly.** B, C (confirm + decline), D, H, I: 6/6 recorded runs pass through the real brain (`VoiceService` → `TaskRunner`, typed command over IPC) and the real VoxOS face (`--face-only --face-record`), scripted user answering through the cards' code path, **fake target app, scripted planner**; frames are rendered from the live face, not screen captures. A: every onboarding step renders and passes the a11y audit; **no fresh-user run yet**. No screen recording of any flow. | [PHASE_4_flows/](PHASE_4_flows/) (journal + frames per flow), `make flows`, [PHASE_4_face/onboarding_*.png](PHASE_4_face/) |
-| Overlays never steal focus (test) | ✅ Unit test: Pulse, target preview, voice bar, Mission Control and a confirm card all on screen: none key or main, all non-activating, click-through ones ignore the mouse, app not activated, frontmost unchanged. Real app (`--face-selftest`) 3/3 runs with the IDE in front: frontmost unchanged, no activation, no key window | `OverlayFocusTests`, [PHASE_4_face_selftest.json](PHASE_4_face_selftest.json) |
-| 60 fps Pulse animation, < 2 % CPU idle | ✅ Pulse animation changes on **every** display frame: 119.8–120.1 fps on this 120 Hz display (≥ 60). Idle CPU with the Pulse breathing: **0.01 %** of one core over 15 s | [PHASE_4_face_selftest.json](PHASE_4_face_selftest.json) |
-| Accessibility audit of VoxOS's own UI passes | ✅ for labels: 21 surfaces (6 Console sections, 7 onboarding steps, Mission Control + pill + handoff, voice bar, 4 trust cards), **74 interactive elements, 0 findings**, read through the real AX API. Contrast ≥ 4.5:1 for every text/surface pair (test). Reduce Motion: no running animation in any Pulse state (test). Never colour alone: glyph + word for every state. ⚠️ Keyboard focusability **not judged**: Keyboard navigation is off on this Mac (macOS then gives no button focus at all). | [PHASE_4_a11y_audit.json](PHASE_4_a11y_audit.json), `ThemeTests`, `ReduceMotionTests` |
+| Flows A, B, C, D, H, I demonstrated in recorded runs | ✅ **Real bench, real planner, screen-recorded**: B, C (confirmed), C (declined), D, H, I — 6/6 pass (`make flows-bench`); A — the real menu-bar app's first launch, all 7 onboarding steps clicked through, live provider check green, first command run from onboarding on the bench (Category → Company). Also 6/6 through the real brain + real face against a fake target (`make flows`). | [stills](PHASE_4_bench_flows/stills/), [bench journals + rendered frames](PHASE_4_bench_flows/), [fake-target flows](PHASE_4_flows/); videos kept locally in `build/recordings/` (git-ignored: they capture the whole screen) |
+| Overlays never steal focus (test) | ✅ Unit test (Pulse, target preview, voice bar, Mission Control, confirm card: none key or main, all non-activating, app not activated, frontmost unchanged). Real app `--face-selftest` 3/3 with another app in front. In the bench recordings the bench stays frontmost while cards and Mission Control are up; VoxOS activates the *target* app itself only to act (executor, by design) | `OverlayFocusTests`, [PHASE_4_face_selftest.json](PHASE_4_face_selftest.json) |
+| 60 fps Pulse animation, < 2 % CPU idle | ✅ 119.8–120.1 fps on this 120 Hz display (every frame); idle CPU 0.01 % | [PHASE_4_face_selftest.json](PHASE_4_face_selftest.json) |
+| Accessibility audit of VoxOS's own UI passes | ✅ 21 surfaces, 74 interactive elements, all labelled; with System Settings › Keyboard navigation on, **all 63 enabled controls take keyboard focus** (11 disabled ones can't, as everywhere in macOS); contrast ≥ 4.5:1; Reduce Motion: no animation in any Pulse state; never colour alone | [PHASE_4_a11y_audit.json](PHASE_4_a11y_audit.json), [PHASE_4_a11y_audit_keyboard.json](PHASE_4_a11y_audit_keyboard.json), `ThemeTests`, `ReduceMotionTests` |
+
+## Real-bench flows (S10 follow-up, 2026-12-08)
+Real brain (`VoiceService` → `TaskRunner`, Sonnet 5.5 planner, Laya + Jev second opinion), real VoxOS app
+(`--attach-brain --face --face-record`: eyes, hands, guard, whole face), bench-native variant A.
+
+| Flow | Command | Pulse on screen | Task statuses | Bench afterwards | Cost |
+|---|---|---|---|---|---|
+| A first run | 7 onboarding steps, then "Category ko Company kar do" typed in onboarding | done | → done | Category = Company | a few cents |
+| B everyday | "Category ko Company kar do" | idle → planning → acting → planning → done → idle | running → planning → running → done | Category = Company | $0.015 |
+| C risky, confirmed | "Delete this client using the actions menu" | … → needs you → acting → … → done | … → waiting_user → running → done | Delete pressed | $0.038 |
+| C risky, declined | same | … → needs you → stopped | … → waiting_user → cancelled | nothing deleted ("Okay, I didn't do it.") | $0.032 |
+| D handoff | "Fill name Asha Rao, then let me type the password, then save the form" | … → needs you (handoff) → … → needs you (confirm Save) → acting → done | … → waiting_user → planning → running → waiting_user → running → done | saved: Asha Rao, password set by the "user" (oracle), never typed by VoxOS | $0.021 |
+| H pause + resume | "Fill name Neha Gupta, email … and category Firm in the form" | acting → **stopped** → planning → acting ×3 → done | running → **paused** → running → done | all three values | $0.010 |
+| I cloud unreachable | "Category ko Company kar do" with the planner URL pointed at a closed port | planning → stopped, badge "planner unavailable" | → failed (`cloud_failed`) | unchanged | $0 |
+
+Seen in the recordings: the target preview (Ember outline, "Step 1/1 · Set Category to Company" chip, dashed
+trail from the Pulse), Mission Control stepping aside when the target lies under it and coming back with
+"Done · verified" and the step's tier · confidence · latency, the confirm card with read-back and countdown, the
+handoff card plus Mission Control's inline note, the Done card, the voice bar caption.
+
+**Events during the runs (reported as they happened):**
+- D's first attempt: the Mac's idle auto-lock fired mid-run; the guard paused the task (`screen_locked`)
+  correctly, but the brain still planned the next round and asked a confirm question before honouring the
+  pause (the app would have refused any action). **Fixed:** a stop now ends the task at the next round or step
+  (`_check_budget`; regression test). The paused task was later resumed from the app (not by the script) and
+  finished correctly. D was re-run cleanly with the display kept awake (`caffeinate`).
+- Before C started, the IDE window was in front (brought forward by my frame previews between runs); about 14 s
+  in, the executor activated the bench to act. Not an overlay.
 
 ## What was built
 - **Face (S9, ADR-0012):** Pulse (7 states, Core Animation, follows the cursor), target preview (per display,
@@ -31,7 +59,7 @@ Onboarding).
 - **Brain:** `planning` status, richer `task.update`, `request.closed`, `command.text`, `run.control`, `runs.query`,
   `config.get/set`, `providers.check`. **Bug fixed:** `BrainServer.request` used an arbitrary connection (set).
 
-## Recorded flows (fake target, scripted planner, real brain + real face)
+## Fake-target flows (S10: real brain + real face, fake target app, scripted planner)
 | Flow | Pulse sequence | Task statuses | Frames | Final message |
 |---|---|---|---|---|
 | B everyday command | idle → planning → acting → planning → done → idle | running → planning → running → done | 8 | Done. |
@@ -52,19 +80,18 @@ PRD's "automatic local fallback". In H the pause came from the Pause button path
 | Pulse animation frame rate | 119.8–120.1 fps (display 120 Hz) | presentation-layer change per display-link tick, 3 s per state (idle, planning, needs you) |
 | Overlays on screen in the focus check | 5 panels (Pulse, target preview, voice bar, Mission Control, confirm card) | `--face-selftest` |
 | A11y audit | 21 surfaces, 74 interactive elements, 0 findings | `--a11y-audit` |
-| Tests | brain 317 passed (+17 opt-in skipped), runner 40, Swift all suites (VoxFace 27) | `make check` exit 0 |
+| Tests | brain 318 passed (+23 opt-in skipped), runner 40, Swift all suites (VoxFace 28) | `make check` exit 0 |
 
 ## Honest caveats
 - One early `--face-selftest` run (before activation was measured per phase) recorded VoxOS becoming active during
   the idle phase, before any interactive overlay was shown. After adding a 2 s nothing-on-screen phase and
   per-phase activation tracking, 3/3 runs showed no activation at all. The cause of the single event is not known.
-- The screen was locked while the S9 self-test and the flow recordings ran (perception saw 0 eligible elements on
-  the bench), which is why the flows use a fake target.
+- The screen was locked during S9/S10, which is why the first flow recordings used a fake target; the real-bench
+  runs were made on 2026-12-08 with the Mac unlocked.
 - Keys typed in the app are stored with the app's Keychain access list; the brain reads them with `security`,
   which may ask the user once (S1 design, unchanged).
 
-## To close the gate (needs the user at an unlocked Mac)
-1. Screen-record flows B, C, D, H, I on the bench (`make run`, then type or say the commands) and flow A on a fresh
-   user account; check the overlays on a second display and in a full-screen app (F58).
-2. Turn on System Settings › Keyboard › Keyboard navigation and run `make a11y-audit` (judges focusability).
-3. A VoiceOver pass over the cards and the Console.
+## Still open (outside the gate)
+1. A human first-run on a fresh account (the recorded run A used an accessibility driver).
+2. A VoiceOver listen-through of the cards and the Console.
+3. Overlays on a second display and over a full-screen app (F58; no second display was attached).

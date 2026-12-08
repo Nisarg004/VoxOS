@@ -368,6 +368,14 @@ class TaskRunner:
         return res
 
     def _check_budget(self, st: TaskState, res: TaskResult) -> None:
+        # A stop (Esc, Pause, takeover, screen lock, voice) ends the task at the next round or step: no more
+        # planning, no more questions (the app would refuse the actions anyway; S10 bench flow D).
+        if self.interrupted.is_set():
+            raise _Stop(
+                TaskStatus.paused,
+                "paused",
+                self._progress_message(st, f"Paused ({self.interrupt_reason or 'stop'})."),
+            )
         b = st.budget
         b.elapsed_s = round(self._elapsed_before + (time.monotonic() - self._t0), 3)
         b.cost_used_usd = round(res.cost_usd, 6)

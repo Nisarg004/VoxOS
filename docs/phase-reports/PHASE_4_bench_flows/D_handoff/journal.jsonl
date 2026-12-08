@@ -1,0 +1,23 @@
+{"event":"connected false","pulse":"idle","t_ms":36}
+{"event":"connected true","pulse":"idle","t_ms":72}
+{"current_step":"","event":"task.update running steps=0 current=-","pulse":"planning","run_status":"running","steps":[],"t_ms":4596}
+{"current_step":"","event":"task.update planning steps=0 current=-","pulse":"planning","run_status":"planning","steps":[],"t_ms":4637}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["pending:Fill the Name field with Asha Rao"],"t_ms":9536}
+{"current_step":"s1","event":"task.update running steps=1 current=s1","pulse":"acting","run_status":"running","steps":["running:Fill the Name field with Asha Rao"],"t_ms":9841}
+{"current_step":"s1","event":"act.preview Fill the Name field with Asha Rao","pulse":"acting","run_status":"running","steps":["running:Fill the Name field with Asha Rao"],"t_ms":10040}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["verified:Fill the Name field with Asha Rao"],"t_ms":10670}
+{"current_step":"","event":"task.update waiting_user steps=1 current=-","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Fill the Name field with Asha Rao"],"t_ms":10692}
+{"current_step":"","event":"handoff.request h-032128b2 other","prompt":"handoff:h-032128b2","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Fill the Name field with Asha Rao"],"t_ms":12366}
+{"current_step":"","event":"answered h-032128b2","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Fill the Name field with Asha Rao"],"t_ms":16010}
+{"current_step":"","event":"request.closed h-032128b2 answered","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Fill the Name field with Asha Rao"],"t_ms":16037}
+{"current_step":"","event":"task.update planning steps=1 current=-","pulse":"planning","run_status":"planning","steps":["verified:Fill the Name field with Asha Rao"],"t_ms":16038}
+{"current_step":"","event":"task.update running steps=2 current=-","pulse":"planning","run_status":"running","steps":["verified:Fill the Name field with Asha Rao","pending:Click Save to save the form"],"t_ms":21014}
+{"current_step":"s1","event":"task.update waiting_user steps=2 current=s1","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Fill the Name field with Asha Rao","waiting_user:Click Save to save the form"],"t_ms":23042}
+{"current_step":"s1","event":"confirm.request cf-30aeedc1","prompt":"confirm:cf-30aeedc1","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Fill the Name field with Asha Rao","waiting_user:Click Save to save the form"],"t_ms":24670}
+{"current_step":"s1","event":"answered cf-30aeedc1","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Fill the Name field with Asha Rao","waiting_user:Click Save to save the form"],"t_ms":27325}
+{"current_step":"s1","event":"request.closed cf-30aeedc1 answered","pulse":"needs_you","run_status":"waiting_user","steps":["verified:Fill the Name field with Asha Rao","waiting_user:Click Save to save the form"],"t_ms":27346}
+{"current_step":"s1","event":"task.update running steps=2 current=s1","pulse":"acting","run_status":"running","steps":["verified:Fill the Name field with Asha Rao","running:Click Save to save the form"],"t_ms":27347}
+{"current_step":"s1","event":"act.preview Click Save to save the form","pulse":"acting","run_status":"running","steps":["verified:Fill the Name field with Asha Rao","running:Click Save to save the form"],"t_ms":27526}
+{"current_step":"","event":"task.update running steps=2 current=-","pulse":"planning","run_status":"running","steps":["verified:Fill the Name field with Asha Rao","verified:Click Save to save the form"],"t_ms":28301}
+{"current_step":"","event":"task.update done steps=2 current=-","pulse":"done","run_status":"done","steps":["verified:Fill the Name field with Asha Rao","verified:Click Save to save the form"],"summary":"Done.","t_ms":28504}
+{"current_step":"","event":"connected false","pulse":"idle","run_status":"done","steps":["verified:Fill the Name field with Asha Rao","verified:Click Save to save the form"],"summary":"Done.","t_ms":31615}

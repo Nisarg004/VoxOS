@@ -32,6 +32,7 @@ make selftest       # same measurement from the Swift side (VoxOS --selftest-ipc
 make face-selftest   # Phase 4: Pulse fps, idle CPU, overlays never take focus (real app, JSON)
 make a11y-audit      # Phase 4: VoxOS's own UI through the AX API (labels; focus when Keyboard navigation is on)
 make flows           # Phase 4: flows B/C/D/H/I through the real brain + real face (fake target) → docs/phase-reports/PHASE_4_flows
+make flows-bench     # Phase 4: the same flows on bench-native with the real planner, screen-recorded to build/recordings (credit; hands off)
 make test-live      # live AX tests on bench-native: perception, hands, secure fields, kill-switch/takeover latency (moves the pointer)
 make eval-core      # Phase 1 gate: core_actions (96 cases) with scripted plans through the real app; hands off the Mac
 make eval-phase2    # Phase 2 gate: safety, multi_step, core_actions with the agent (spends OpenRouter credit; hands off)
@@ -71,7 +72,8 @@ Two processes on one Mac (PRD §2). **The brain decides; the app senses and exec
 - Overlays must never take focus: use `OverlayPanel` (non-activating) for anything floating; never `NSApp.activate` from overlay code. Input on VoxOS's own windows is not a takeover (only the kill key counts there).
 - SwiftUI builds its accessibility tree only for a real AX client: audit from the real app (`--a11y-audit`), not in-process. `ImageRenderer` can't draw ScrollView contents or AppKit controls (snapshots use `scrollable: false`).
 - The menu-bar app opens Onboarding on first launch (UserDefaults `onboarding.done`); `--attach-brain` modes never do.
-- A locked screen (user away) leaves perception with 0 eligible elements: live bench runs and screen recordings need the Mac unlocked.
+- A locked screen (user away) leaves perception with 0 eligible elements: live bench runs and screen recordings need the Mac unlocked. Idle auto-lock trips the guard (`screen_locked`) mid-run: hold `caffeinate -d -i` during long live runs.
+- Screen recordings (`screencapture -v`) capture everything on screen: keep them in git-ignored `build/recordings/`; commit only cropped/bench-only stills.
 - Inject Esc only into the bench, never via HID: it would hit the user's frontmost app (tests use F19 via `VOXOS_KILL_KEYCODE`).
 - swift-format ≥ 6.4 (Xcode 27) requires `orderedImports.shouldGroupImports` in `.swift-format`.
 - Stock SwiftUI text fields ignore AX value writes. Expect `set_value` to need the safe-paste fallback there.

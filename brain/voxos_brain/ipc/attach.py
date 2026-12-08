@@ -12,7 +12,7 @@ import os
 import secrets
 import shutil
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -28,6 +28,7 @@ async def attached_app(
     connect_timeout: float = 15.0,
     env: dict[str, str] | None = None,
     keep_logs: Path | None = None,
+    args: Sequence[str] = (),
 ) -> AsyncIterator[BrainServer]:
     """`keep_logs`: copy the app's log (voxos.jsonl) there before the temporary home is removed."""
     if not os.path.exists(app_binary):  # noqa: ASYNC240 (dev tool, one stat before anything starts)
@@ -38,6 +39,7 @@ async def attached_app(
     proc = await asyncio.create_subprocess_exec(
         str(app_binary),
         "--attach-brain",
+        *args,
         env={**os.environ, **(env or {}), "VOXOS_HOME": str(home)},
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.DEVNULL,

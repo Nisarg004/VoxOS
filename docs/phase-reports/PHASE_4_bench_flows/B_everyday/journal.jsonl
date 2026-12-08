@@ -1,0 +1,10 @@
+{"event":"connected false","pulse":"idle","t_ms":41}
+{"event":"connected true","pulse":"idle","t_ms":78}
+{"current_step":"","event":"task.update running steps=0 current=-","pulse":"planning","run_status":"running","steps":[],"t_ms":6066}
+{"current_step":"","event":"task.update planning steps=0 current=-","pulse":"planning","run_status":"planning","steps":[],"t_ms":6103}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["pending:Set Category to Company"],"t_ms":12230}
+{"current_step":"s1","event":"task.update running steps=1 current=s1","pulse":"acting","run_status":"running","steps":["running:Set Category to Company"],"t_ms":14152}
+{"current_step":"s1","event":"act.preview Set Category to Company","pulse":"acting","run_status":"running","steps":["running:Set Category to Company"],"t_ms":14359}
+{"current_step":"","event":"task.update running steps=1 current=-","pulse":"planning","run_status":"running","steps":["verified:Set Category to Company"],"t_ms":15533}
+{"current_step":"","event":"task.update done steps=1 current=-","pulse":"done","run_status":"done","steps":["verified:Set Category to Company"],"summary":"Done.","t_ms":15740}
+{"current_step":"","event":"connected false","pulse":"idle","run_status":"done","steps":["verified:Set Category to Company"],"summary":"Done.","t_ms":18783}

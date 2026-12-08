@@ -123,5 +123,8 @@ a11y-audit: app ## Phase 4: accessibility audit of VoxOS's own UI through the AX
 flows: app ## Phase 4: record flows B/C/D/H/I (real brain + real face, fake target) into docs/phase-reports/PHASE_4_flows
 	cd brain && VOXOS_LIVE_FLOWS=1 VOXOS_FLOWS_OUT=$(CURDIR)/docs/phase-reports/PHASE_4_flows uv run pytest -q tests/test_flows_live.py
 
+flows-bench: app ## Phase 4: flows B/C/D/H/I on bench-native with the real planner + screen recordings in build/recordings (spends credit; hands off)
+	cd brain && VOXOS_LIVE_BENCH_FLOWS=1 VOXOS_RECORD_DIR=build/recordings VOXOS_FLOWS_OUT=$(CURDIR)/docs/phase-reports/PHASE_4_bench_flows uv run --extra laya pytest -q -s tests/test_flows_bench_live.py
+
 clean: ## Remove build outputs
 	rm -rf build $(SWIFT_PKG)/.build $(BENCH_NATIVE)/.build
