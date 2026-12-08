@@ -157,10 +157,34 @@ public final class Perceiver: @unchecked Sendable {
         return snapshot
     }
 
-    private func read(
-        _ target: TargetApp, request: PerceiveRequest, screens: [CGRect], settle: SettleInfo, unlock: UnlockKind
-    ) throws -> PerceptionSnapshot {
-        let started = ContinuousClock.now
+    /// The whole flattened, compressed tree of an app (with nearby text), as perception sees it before pruning.
+    public struct FlatRead: Sendable {
+        public var flat: [FlatNode]
+        public var windowInfo: WindowInfo?
+        public var windowFrame: CGRect?
+        public var url: String?
+        public var nodesRead: Int
+        public var truncated: Bool
+        /// Same hash as `perceive.result.state_hash` for this tree.
+        public func stateHash(bundleID: String) -> String {
+            StateHash.compute(bundleID: bundleID, windowTitle: windowInfo?.title, nodes: flat)
+        }
+    }
+
+    /// Waits for the app's AX tree to settle (teach recorder: the after-state of a user action).
+    public func waitForSettle(pid: pid_t) async -> SettleInfo {
+        await settle.waitForSettle(pid: pid)
+    }
+
+    /// Reads the focused window (plus open menus) of `target` into a flat list (teach recorder, ADR-0016).
+    public func readFlat(_ target: TargetApp, screens: [CGRect]) throws -> FlatRead {
+        guard isTrusted() else { throw PerceptionError.accessibilityNotGranted }
+        return try readFlat(target, scope: .window, region: nil, screens: screens)
+    }
+
+    private func readFlat(_ target: TargetApp, scope: PerceiveScope, region: Rect?, screens: [CGRect]) throws
+        -> FlatRead
+    {
         let app = AXUIElementCreateApplication(target.pid)
 
         // Roots to walk: the focused window (window/region scope) or every window (app scope), plus open menus.
@@ -175,7 +199,7 @@ public final class Perceiver: @unchecked Sendable {
         {
             focused = parent
         }
-        switch request.scope {
+        switch scope {
         case .app:
             for (i, w) in windows.enumerated() { roots.append((w, "AXWindow[\(i)]")) }
         case .window, .region:
@@ -196,7 +220,7 @@ public final class Perceiver: @unchecked Sendable {
         var windowInfo: WindowInfo?
         var windowFrame: CGRect?
         var url: String?
-        let regionClip = request.scope == .region ? request.region.map(CGRect.init(rect:)) : nil
+        let regionClip = scope == .region ? region.map(CGRect.init(rect:)) : nil
         for (element, path) in roots {
             let walk = reader.walk(element, budget: budget, clip: regionClip)
             nodesRead += walk.nodes
@@ -220,6 +244,22 @@ public final class Perceiver: @unchecked Sendable {
 
         Compressor.compress(&flat)
         NearbyText.fill(&flat)
+        return FlatRead(
+            flat: flat, windowInfo: windowInfo, windowFrame: windowFrame, url: url, nodesRead: nodesRead,
+            truncated: truncated)
+    }
+
+    private func read(
+        _ target: TargetApp, request: PerceiveRequest, screens: [CGRect], settle: SettleInfo, unlock: UnlockKind
+    ) throws -> PerceptionSnapshot {
+        let started = ContinuousClock.now
+        let read = try readFlat(target, scope: request.scope, region: request.region, screens: screens)
+        let flat = read.flat
+        let windowInfo = read.windowInfo
+        let windowFrame = read.windowFrame
+        let url = read.url
+        let nodesRead = read.nodesRead
+        let truncated = read.truncated
         let pruner = Pruner(
             includeTextBearing: request.includeTextBearing ?? false,
             maxCandidates: request.maxCandidates ?? Pruner.maxCandidates)

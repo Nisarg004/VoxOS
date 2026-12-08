@@ -128,3 +128,63 @@ public final class AXSettleObserver: @unchecked Sendable {
         return SettleInfo(notifications: tracker.notifications, outcome: outcome, waitedMS: waited)
     }
 }
+
+/// Calls back on every AX value change in one app (teach recorder, ADR-0016: typing is seen as the focused
+/// field's value changing, which also covers paste, dictation and autocomplete).
+public final class AXValueWatcher: @unchecked Sendable {
+    private final class Box: @unchecked Sendable {
+        let onChange: @Sendable (AXUIElement) -> Void
+        init(_ onChange: @escaping @Sendable (AXUIElement) -> Void) { self.onChange = onChange }
+    }
+
+    private let pid: pid_t
+    private var observer: AXObserver?
+    private var refcon: Unmanaged<Box>?
+    private static let notifications = [kAXValueChangedNotification]
+
+    /// `onChange` runs on the AX observer thread; hop to your own actor from it.
+    public init?(pid: pid_t, onChange: @escaping @Sendable (AXUIElement) -> Void) {
+        self.pid = pid
+        let box = Unmanaged.passRetained(Box(onChange))
+        let thread = AXObserverThread.shared
+        let obs: AXObserver? = thread.sync {
+            var obs: AXObserver?
+            let callback: AXObserverCallback = { _, element, _, refcon in
+                guard let refcon else { return }
+                Unmanaged<Box>.fromOpaque(refcon).takeUnretainedValue().onChange(element)
+            }
+            guard AXObserverCreate(pid, callback, &obs) == .success, let obs else { return nil }
+            let app = AXUIElementCreateApplication(pid)
+            var attached = 0
+            for name in Self.notifications
+            where AXObserverAddNotification(obs, app, name as CFString, box.toOpaque()) == .success {
+                attached += 1
+            }
+            guard attached > 0 else { return nil }
+            CFRunLoopAddSource(thread.runLoop, AXObserverGetRunLoopSource(obs), .defaultMode)
+            return obs
+        }
+        guard let obs else {
+            box.release()
+            return nil
+        }
+        observer = obs
+        refcon = box
+    }
+
+    public func stop() {
+        guard let observer else { return }
+        let pid = pid
+        let thread = AXObserverThread.shared
+        thread.sync {
+            CFRunLoopRemoveSource(thread.runLoop, AXObserverGetRunLoopSource(observer), .defaultMode)
+            let app = AXUIElementCreateApplication(pid)
+            for name in Self.notifications { AXObserverRemoveNotification(observer, app, name as CFString) }
+        }
+        self.observer = nil
+        refcon?.release()
+        refcon = nil
+    }
+
+    deinit { stop() }
+}
