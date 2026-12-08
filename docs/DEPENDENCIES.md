@@ -123,12 +123,16 @@ Families registered (measured, `VoxOS --face-selftest`): Inter, JetBrains Mono, 
 | Apple Vision OCR | `VNRecognizeTextRequest.supportedRecognitionLanguages` includes **hi-IN** and **mr-IN** (and en-US). `.accurate` en-US on a 2400×1642 capture: 140–230 ms warm; the first pass in a new process 23–25 s (model load); `hi-IN` + `en-US`: 11.5 s on its first use; `.fast` 74 ms | S12 spike; `VisionCaptureTests` |
 | Window hit test | `CGWindowListCopyWindowInfo` lists the Dock's transparent full-screen window (layer 20) above all apps: it can't say who gets a click. `AXUIElementCopyElementAtPosition` + `AXUIElementGetPid` does (it returns the app even for a Canvas with no AX children) | S12 live run (0/18 → 18/18 after the change) |
 | VLM | OpenRouter `anthropic/claude-sonnet-5.5` with a JPEG `image_url` part and strict JSON output: grounding p50 2.6 s, p95 4.9 s; 12 icon groundings cost $0.052 in total | `vision_nolabel` run 20261208-184136 |
+| pyobjc-framework-Quartz 13.1 (eval runner only) | PyPI latest 13.1, Python ≥ 3.11; `CGEventCreateMouseEvent` / `CGEventPost` / `CGEventPostToPid` / `CGEventKeyboardSetUnicodeString` used by the teach demonstrator | PyPI JSON API 2026-12-08; `uv add` + import |
+| Synthetic input from another process (S13) | Mouse events posted at `kCGHIDEventTap` from the eval process reach the bench **and** NSEvent global monitors. Keyboard events posted there never reached the bench's text field (three variants tried: unicode string on keycode 0, real key codes, an HID-state event source); posted with `CGEventPostToPid` they do, but global monitors don't see them. So the teach recorder detects typing from the app's AX value changes (`kAXValueChangedNotification` on the focused text input), not from key events | live tests on this Mac, S13 (scratch scripts, bench state read back) |
+| AX hit test at input time | `AXUIElementCopyElementAtPosition` + parent chain (role, identifier, title, frame) names the clicked element reliably; a geometric hit test on the last settled read picked a stale context-menu item still in the tree (S13 `teach.note` 0/1 → 10/10 after the change) | S13 live runs |
 
 ## Pending checks by phase
 - **S5/S6 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS done (above). WhisperKit dropped (user, ADR-0009). AVSpeech Hindi voice availability on the user's Mac: check in S8.
 - **S11 (Phase 5a):** Playwright CDP done (above).
 - **S12 (Phase 5b):** ScreenCaptureKit, Vision OCR (Hindi supported), VLM grounding done (above).
+- **S13 (Phase 6a):** teach recorder input sources and the eval demonstrator (above). openpyxl/pandas for batch → S14.
 - **S17 (Phase 9):** Next.js, R3F, drei, Motion, GSAP, Lenis (licenses).
 
 ## Code signing (dev)

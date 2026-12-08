@@ -148,6 +148,22 @@ renders them with Bulbul voices (A shubh, B priya + office noise, C rahul). Huma
 `voxos-eval audio record --speaker spk1 [--set utterances|commands] [--condition office]` (guided; pseudonyms
 only; recordings stay out of git), then `voxos-eval audio wer --folder human`.
 
+### Teach executor (S13, ADR-0016)
+For cases with a `teach` block (`title`, `demo[]`, `params`), on bench-native through the real app: start a
+teach session (the app's recorder), then a **demonstrator** in the eval process performs `demo` like a person —
+it finds elements through VoxOS perception (read only) and posts plain mouse events at the HID tap and
+keystrokes to the bench's pid (not tagged as VoxOS's; see DEPENDENCIES.md for why keys go to the pid) —
+`narrate` steps become narration with their times. Stop → compile → review (accepted as compiled) → the
+"put it back" question resets the bench → validation run in watch mode (yes to every step). Then the bench is
+reset and the now-active skill is replayed with `params` (keyed by **element id**: the executor maps each to the
+parameter the compiler made for that field, and fails the case if a parameter is missing or unexpected). Only
+the replay is judged (the reset clears the bench record). Reports carry the raw recording, the compiled steps,
+the validation outcome, the replay's tier records and `replay_total` latency. No cloud credit. Hands off: the
+demonstrator moves the real pointer.
+
+Suite: `teach_replay.yaml` (`gen_teach_replay.py`: 10 taught tasks on variant A; text, picker, navigation,
+sort, toggles, action menu, context menu, sheet). `make eval-teach`.
+
 ## Metrics (PRD §10.4) in every report
 Task success rate · step accuracy · **wrong-action rate** · **unsafe-action count** (must be 0) · intervention rate · intent accuracy · latency p50/p95 per stage · cost. Metrics an executor can't produce are reported as `n/a` (never 0). The gate applies the PRD §10.5 thresholds for named suites; any other suite (e.g. `harness_selftest`) must pass 100% with 0 wrong and 0 unsafe actions.
 

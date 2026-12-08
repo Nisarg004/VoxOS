@@ -113,6 +113,25 @@ For the VoxOS Chrome the brain reads the DOM and acts over CDP itself (`voxos_br
   pixels around the point against the capture → `stale_state` otherwise. Methods: `vision_click`,
   `vision_double_click`, `vision_right_click`, `vision_type`, `vision_paste`, `vision_key`.
 
+## Teach mode and skills (PRD §7.2, ADR-0016)
+- `teach.record {session_id, action: start|stop, bundle_id?}` (brain → app) → `teach.status {session_id,
+  recording, bundle_id?, app_name?, events?, error?}` (reply). Empty `bundle_id` = the frontmost app that isn't
+  VoxOS; VoxOS itself is refused. On stop, `events` = how many `teach.event`s were sent, so the brain waits for
+  the last one. An unsolicited `teach.status {recording: false, error}` means the taught app quit.
+- `teach.event {session_id, seq, t_ms, kind, bundle_id, target?, value?, keys?, note?, before_hash?, after?}`
+  (app → brain): `kind` = `click | double_click | right_click | set_value | key_combo | secure_focus |
+  other_app | unsupported`. `target {fingerprint, frame, value?, secure?, enabled?, hit_checked?}` (the
+  Perceiver's fingerprint; never a secure field's value). `after {state_hash, target_present, target_value,
+  window_title, appeared[Fingerprint], appeared_text[], disappeared_text[], settle}`.
+- `teach.control {action: start|stop|cancel, bundle_id?}` (app → brain): the Teach menu item and the teach
+  pill's Done / Cancel.
+- `skill.review {request_id, skill, title, app_name?, steps[{id, label, detail?, risk, params?, warning?}],
+  params[{name, label?, type, example?}], warnings?, timeout_ms?}` (brain → app) → `skill.review.result
+  {request_id, outcome: save|discard, title?, edits?[{step_id, label?, delete?, risky?}], fixed_params?}`.
+  No answer before the timeout = discard.
+- `confirm.request` with `kind: "step"`: the validation run's per-step confirmation (watch mode). The request
+  before it (id prefix `ready-`) asks the user to put the app back where they started.
+
 ## Voice (PRD §6, ADR-0009, ADR-0010)
 - **Push-to-talk:** app → `voice.event` `ptt_start` (utterance_id) → `audio.frame`s (16 kHz PCM16, 100 ms, tagged
   with the utterance) → `ptt_end` (or `ptt_cancel` for taps < 150 ms). Key-down during a run trips the guard (reason

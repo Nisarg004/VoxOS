@@ -3,13 +3,16 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S12 — Phase 5b; **Phase 5 gate PASSED** on 2026-12-08 (see PHASE_5.md).
-- **Next:** S13 = Phase 6a (skills: recorder, compiler, replay; PLAN.md). Still open: the Actions-menu press on
-  bench-native variants B/C, the latency session, human voice recordings, VoiceOver pass, second display, a
-  full agent run of `web_actions` variants A/B.
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S12 not pushed yet.
-- **OpenRouter credit:** $2.43 left (account: $13 total, $10.57 used) on 2026-12-08. Low: top up before the
-  agent-heavy phases.
+- **Last completed:** S13 — Phase 6a (teach recorder, compiler, review, validation, replay); `teach_replay`
+  10/10 twice. Phase 6 gate still open (PHASE_6.md: in progress).
+- **Next:** S14 = Phase 6b: self-healing + versions/rollback, bandits + suspension, command → skill invocation
+  (planner reuse + parameter filling), batch mode (CSV/XLSX → mapping → per-row checkpoints → parking → new XLSX),
+  `self_heal` (≥ 15) and `batch` (≥ 5 files) suites, replay vs first-time-plan latency (agent runs, credit), then
+  the Phase 6 gate. Still open from earlier: the Actions-menu press on bench-native variants B/C, the latency
+  session, human voice recordings, VoiceOver pass, second display, a full agent run of `web_actions` A/B.
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S13 not pushed yet.
+- **OpenRouter credit:** $2.43 left (account: $13 total, $10.57 used) on 2026-12-08; S13 spent none. Top up before
+  S14's agent runs.
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -389,3 +392,41 @@ test → AX hit test); interrupted steps lost their tier record. Earlier in the 
 **Carried forward:** Actions menu on bench variants B/C; `web.confirm.form_submit_declined.B` (declaration
 checkbox question: the simulated user has no policy for it); agent run of `web_actions` A/B; second display;
 from earlier: human recordings, latency session, VoiceOver pass.
+
+## S13 — 2026-12-08 — Phase 6a: teach mode, skill compiler, replay
+**User decision:** run the live teach → replay runs at once, hands off the Mac (chosen over finishing the UI
+first or deferring them to S14).
+
+**Done**
+- ADR-0016. Schemas: `teach.record/status/event/control`, `skill.review(.result)` (+ fixtures), `ConfirmKind.step`,
+  skill `title/description`, param `label/example`; `make schemas`.
+- App: `TeachRecorder` + `TeachResponder` (VoxHands), pure `TeachLogic`; `Perceiver.readFlat`, `AXValueWatcher`
+  (VoxEyes); face: teach frame + timer pill (Done / Cancel), Teach menu item, review card window, watch-mode card
+  copy, EN/HI strings.
+- Brain `skills/`: compiler, binding, store, replay (T1, permissions, watch mode, handoffs), teach (session,
+  review, validation), service (in `VoiceService`: teach wording / menu starts it, push-to-talk = narration,
+  "done / ho gaya" ends). `ActionLoop.record_tier/allow_escalation`, tier audit knows T1, `risk_rank`.
+- Evals: `teach_replay.yaml` (10, `gen_teach_replay.py`), `teach` executor + demonstrator (pyobjc Quartz 13.1),
+  `scripts/eval_teach.sh`, `make eval-teach`.
+- Docs: ADR-0016, IPC.md, EVALS.md, DEPENDENCIES.md, PLAN (S13/S14 split), PHASE_6.md (in progress) + report,
+  CLAUDE.md.
+
+**Results:** `teach_replay` **10/10, 0 wrong, 0 unsafe** in two consecutive full runs (step accuracy 100 %, 21
+replayed actions; replay p50 1.4 s, p95 3.0 s; steps p50 674 ms). `make check` exit 0 (brain 413 passed + 23
+skipped incl. 52 new skill tests, runner 40, Swift all suites incl. 7 `TeachLogicTests` and the teach panels in
+the focus test). No cloud credit spent.
+
+**Bugs found live and fixed:** the demonstrator's HID keystrokes never reached the bench and pid-posted ones
+bypass global monitors (typing is now detected from AX value changes); a focus click before typing compiled into
+a weak extra step (folded); a stale context-menu item in the AX tree won a geometric hit test (live AX hit chain).
+
+**Lessons / gotchas**
+- Synthetic keys from another process: HID tap → not delivered to the text field; `CGEventPostToPid` → delivered
+  but invisible to NSEvent global monitors. Record typing from the app's AX value changes.
+- Closed menus can linger in the AX tree with on-screen frames: never trust geometry alone for "what was clicked".
+- A teach eval's bench reset between demonstration, validation and replay keeps the judged record replay-only.
+
+**Not verified (carried forward):** review card / teach frame / Teach menu clicked through by a person; real
+push-to-talk narration live; command → skill invocation (S14); web teaching (DOM recorder); an app changing the
+focused field itself right after a click may be recorded as typing. Plus everything carried from S12.
+
