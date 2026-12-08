@@ -129,35 +129,7 @@ public actor ActionExecutor {
                 error: ActError(code: f.code, message: f.message), method: nil, ok: false, postStateHash: nil,
                 value: nil)
         }
-        // Hands-free speech during the run (ADR-0010): wait until the brain says whether it was a control phrase.
-        if let hold = guardState.hold {
-            log.info("hands.held", ["action": request.action.type.rawValue, "utterance": hold.utteranceID])
-            await guardState.waitWhileHeld()
-            log.info(
-                "hands.hold_over", ["waited_ms": String(format: "%.0f", (ContinuousClock.now - started).milliseconds)])
-        }
-        if let stop = guardState.paused {
-            return fail(ActFailure(.paused, "run is paused (\(stop.reason.rawValue)); waiting for the brain to resume"))
-        }
-        guardState.arm()
-        let action = request.action
-        if Self.hasSideEffect(action.type) {
-            guard let p = previews.removeValue(forKey: request.actionID) else {
-                return fail(ActFailure(.noPreview, "no act.preview for \(request.actionID)"))
-            }
-            let risky = (request.risk ?? p.risk ?? .low) != .low
-            if risky, p.previewMs == 0 {
-                return fail(ActFailure(.noPreview, "risky steps need a non-zero preview"))
-            }
-            let shown = ContinuousClock.now - p.received
-            if shown + options.previewTolerance < .milliseconds(p.previewMs) {
-                return fail(
-                    ActFailure(.noPreview, "executed \(shown.milliseconds) ms after a \(p.previewMs) ms preview"))
-            }
-            guard limiter.allow() else {
-                return fail(ActFailure(.rateLimited, "more than \(options.rateLimit) actions per second"))
-            }
-        }
+        if let refusal = await admit(request) { return fail(refusal) }
 
         let work = Task { [self] () -> ActResult in
             do {
@@ -200,6 +172,62 @@ public actor ActionExecutor {
                 ])
         }
         return result
+    }
+
+    /// The guard checks every action passes before anything happens (ADR-0006 §3): hold, pause, preview shown for
+    /// its full time (non-zero when risky), rate limit. Nil = admitted. Consumes the action's preview.
+    private func admit(_ request: ActExecute) async -> ActFailure? {
+        // Hands-free speech during the run (ADR-0010): wait until the brain says whether it was a control phrase.
+        if let hold = guardState.hold {
+            let started = ContinuousClock.now
+            log.info("hands.held", ["action": request.action.type.rawValue, "utterance": hold.utteranceID])
+            await guardState.waitWhileHeld()
+            log.info(
+                "hands.hold_over", ["waited_ms": String(format: "%.0f", (ContinuousClock.now - started).milliseconds)])
+        }
+        if let stop = guardState.paused {
+            return ActFailure(.paused, "run is paused (\(stop.reason.rawValue)); waiting for the brain to resume")
+        }
+        guardState.arm()
+        guard Self.hasSideEffect(request.action.type) else { return nil }
+        guard let p = previews.removeValue(forKey: request.actionID) else {
+            return ActFailure(.noPreview, "no act.preview for \(request.actionID)")
+        }
+        let risky = (request.risk ?? p.risk ?? .low) != .low
+        if risky, p.previewMs == 0 {
+            return ActFailure(.noPreview, "risky steps need a non-zero preview")
+        }
+        let shown = ContinuousClock.now - p.received
+        if shown + options.previewTolerance < .milliseconds(p.previewMs) {
+            return ActFailure(.noPreview, "executed \(shown.milliseconds) ms after a \(p.previewMs) ms preview")
+        }
+        guard limiter.allow() else {
+            return ActFailure(.rateLimited, "more than \(options.rateLimit) actions per second")
+        }
+        return nil
+    }
+
+    // MARK: Authorize (T3, ADR-0014)
+
+    /// `act.authorize`: the brain performs a browser (DOM) action itself over CDP, but only after the app's guard
+    /// admits it here, with exactly the checks `execute` runs. Nothing is performed. Only tier T3 is accepted.
+    public func authorize(_ request: ActExecute) async -> ActResult {
+        let started = ContinuousClock.now
+        func reply(_ failure: ActFailure?) -> ActResult {
+            if let failure {
+                log.info(
+                    "hands.refused",
+                    ["action": request.action.type.rawValue, "code": failure.code.rawValue, "tier": "T3"])
+            }
+            return ActResult(
+                actionID: request.actionID, durationMS: (ContinuousClock.now - started).milliseconds,
+                error: failure.map { ActError(code: $0.code, message: $0.message) },
+                method: failure == nil ? "authorized" : nil, ok: failure == nil, postStateHash: nil, value: nil)
+        }
+        guard request.tier == .t3 else {
+            return reply(ActFailure(.unsupported, "act.authorize is for browser (T3) actions only"))
+        }
+        return reply(await admit(request))
     }
 
     static func hasSideEffect(_ t: ActionType) -> Bool { t != .read && t != .waitFor }

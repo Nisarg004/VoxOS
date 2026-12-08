@@ -4,6 +4,7 @@ import Foundation
 
 /// Every IPC message type (shared/ipc_types.json).
 public enum MessageType: String, CaseIterable, Sendable {
+    case actAuthorize = "act.authorize"
     case actExecute = "act.execute"
     case actPreview = "act.preview"
     case actResult = "act.result"
@@ -42,6 +43,7 @@ public enum MessageType: String, CaseIterable, Sendable {
     /// The Codable payload type for this message type.
     public var payloadType: any (Codable & Sendable).Type {
         switch self {
+        case .actAuthorize: return ActExecute.self
         case .actExecute: return ActExecute.self
         case .actPreview: return ActPreview.self
         case .actResult: return ActResult.self
@@ -81,6 +83,7 @@ public enum MessageType: String, CaseIterable, Sendable {
 
     public var direction: String {
         switch self {
+        case .actAuthorize: return "brain->app"
         case .actExecute: return "brain->app"
         case .actPreview: return "brain->app"
         case .actResult: return "app->brain"

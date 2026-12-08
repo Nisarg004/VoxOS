@@ -7,6 +7,10 @@ from .. import common
 
 
 class ActExecute(BaseModel):
+    """
+    act.execute: the app performs one action (T0/T2). act.authorize (same payload, tier T3): the brain asks the app's guard for permission before it performs a DOM action itself over CDP (ADR-0014); the app runs the same checks as for act.execute (pause, hold, preview, rate limit) and replies act.result with method 'authorized' without acting.
+    """
+
     model_config = ConfigDict(
         extra="forbid",
     )

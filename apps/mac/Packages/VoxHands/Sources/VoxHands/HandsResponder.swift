@@ -45,6 +45,17 @@ public actor HandsResponder {
                     else { return }
                     try? await client.send(reply)
                 }
+            case .actAuthorize:
+                // T3 (ADR-0014): the guard admits or refuses; the brain performs the DOM action itself.
+                guard let request = try? env.decodePayload(as: ActExecute.self) else { continue }
+                Task {
+                    let result = await executor.authorize(request)
+                    guard
+                        let reply = try? Envelope.make(
+                            .actResult, payload: result, replyTo: env.id, taskID: env.taskID, stepID: env.stepID)
+                    else { return }
+                    try? await client.send(reply)
+                }
             case .taskUpdate:
                 guard let update = try? env.decodePayload(as: TaskUpdate.self) else { continue }
                 switch update.status {

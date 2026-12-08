@@ -38,6 +38,7 @@ from .ipc.voice_hold import VoiceHold
 from .ipc.voice_listen import VoiceListen
 
 PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
+    "act.authorize": ActExecute,
     "act.execute": ActExecute,
     "act.preview": ActPreview,
     "act.result": ActResult,
@@ -75,6 +76,7 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
 }
 
 DIRECTIONS: dict[str, str] = {
+    "act.authorize": "brain->app",
     "act.execute": "brain->app",
     "act.preview": "brain->app",
     "act.result": "app->brain",

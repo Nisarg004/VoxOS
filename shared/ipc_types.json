@@ -66,6 +66,11 @@
       "title": "ActExecute",
       "direction": "brain->app"
     },
+    "act.authorize": {
+      "schema": "act_execute.json",
+      "title": "ActExecute",
+      "direction": "brain->app"
+    },
     "act.result": {
       "schema": "act_result.json",
       "title": "ActResult",
