@@ -13,6 +13,13 @@
       "type": "integer",
       "minimum": 1
     },
+    "title": {
+      "type": "string",
+      "description": "Human-readable name (the review card's title)."
+    },
+    "description": {
+      "type": "string"
+    },
     "app": {
       "title": "SkillApp",
       "type": "object",
@@ -53,6 +60,14 @@
               "client"
             ],
             "title": "SkillParamType"
+          },
+          "label": {
+            "type": "string",
+            "description": "The field it was typed into."
+          },
+          "example": {
+            "type": "string",
+            "description": "The value used in the demonstration."
           }
         },
         "required": [
@@ -66,7 +81,8 @@
       "type": "array",
       "items": {
         "$ref": "step.json"
-      }
+      },
+      "description": "Step contracts; strings may hold {param} placeholders, bound before replay (ADR-0016)."
     },
     "fingerprints": {
       "type": "object",

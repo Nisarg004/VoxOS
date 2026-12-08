@@ -1,0 +1,38 @@
+{
+  "id": "00000000-0000-4000-8000-000000000054",
+  "type": "skill.review",
+  "ts": 1764745200054,
+  "payload": {
+    "request_id": "r-skill-1",
+    "skill": "add_client",
+    "title": "Add a client",
+    "app_name": "VoxOS Test Bench",
+    "steps": [
+      {
+        "id": "s1",
+        "label": "Type the name",
+        "detail": "Name ← {name}",
+        "risk": "low",
+        "params": [
+          "name"
+        ]
+      },
+      {
+        "id": "s2",
+        "label": "Save",
+        "detail": "Click Save",
+        "risk": "low"
+      }
+    ],
+    "params": [
+      {
+        "name": "name",
+        "label": "Name",
+        "type": "string",
+        "example": "Kiran Rao"
+      }
+    ],
+    "warnings": [],
+    "timeout_ms": 600000
+  }
+}

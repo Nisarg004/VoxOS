@@ -185,6 +185,36 @@
       "schema": "vision_result.json",
       "title": "VisionResult",
       "direction": "app->brain"
+    },
+    "teach.record": {
+      "schema": "teach_record.json",
+      "title": "TeachRecord",
+      "direction": "brain->app"
+    },
+    "teach.status": {
+      "schema": "teach_status.json",
+      "title": "TeachStatus",
+      "direction": "app->brain"
+    },
+    "teach.control": {
+      "schema": "teach_control.json",
+      "title": "TeachControl",
+      "direction": "app->brain"
+    },
+    "teach.event": {
+      "schema": "teach_event.json",
+      "title": "TeachEvent",
+      "direction": "app->brain"
+    },
+    "skill.review": {
+      "schema": "skill_review.json",
+      "title": "SkillReview",
+      "direction": "brain->app"
+    },
+    "skill.review.result": {
+      "schema": "skill_review_result.json",
+      "title": "SkillReviewResult",
+      "direction": "app->brain"
     }
   }
 }

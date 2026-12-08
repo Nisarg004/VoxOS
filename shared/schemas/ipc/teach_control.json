@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/teach_control.json",
+  "title": "TeachControl",
+  "description": "App -> brain: the Teach menu item and the teach frame's Stop / Cancel buttons (ADR-0016). start: teach the frontmost app (or bundle_id); stop: finish and review; cancel: discard the recording.",
+  "type": "object",
+  "properties": {
+    "action": {"title": "TeachControlAction", "type": "string", "enum": ["start", "stop", "cancel"]},
+    "bundle_id": {"type": "string"}
+  },
+  "required": ["action"],
+  "additionalProperties": false
+}

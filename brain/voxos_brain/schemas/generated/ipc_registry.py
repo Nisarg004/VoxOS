@@ -27,9 +27,15 @@ from .ipc.run_control import RunControl
 from .ipc.runs_query import RunsQuery
 from .ipc.runs_result import RunsResult
 from .ipc.secrets_provide import SecretsProvide
+from .ipc.skill_review import SkillReview
+from .ipc.skill_review_result import SkillReviewResult
 from .ipc.speak import Speak
 from .ipc.stt_local import SttLocal
 from .ipc.task_update import TaskUpdate
+from .ipc.teach_control import TeachControl
+from .ipc.teach_event import TeachEvent
+from .ipc.teach_record import TeachRecord
+from .ipc.teach_status import TeachStatus
 from .ipc.ui_state import UIState
 from .ipc.user_interrupt import UserInterrupt
 from .ipc.user_response import UserResponse
@@ -65,10 +71,16 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "runs.query": RunsQuery,
     "runs.result": RunsResult,
     "secrets.provide": SecretsProvide,
+    "skill.review": SkillReview,
+    "skill.review.result": SkillReviewResult,
     "speak": Speak,
     "stt.local.final": SttLocal,
     "stt.local.partial": SttLocal,
     "task.update": TaskUpdate,
+    "teach.control": TeachControl,
+    "teach.event": TeachEvent,
+    "teach.record": TeachRecord,
+    "teach.status": TeachStatus,
     "ui.state": UIState,
     "user.interrupt": UserInterrupt,
     "user.response": UserResponse,
@@ -105,10 +117,16 @@ DIRECTIONS: dict[str, str] = {
     "runs.query": "app->brain",
     "runs.result": "brain->app",
     "secrets.provide": "app->brain",
+    "skill.review": "brain->app",
+    "skill.review.result": "app->brain",
     "speak": "brain->app",
     "stt.local.final": "app->brain",
     "stt.local.partial": "app->brain",
     "task.update": "brain->app",
+    "teach.control": "app->brain",
+    "teach.event": "app->brain",
+    "teach.record": "brain->app",
+    "teach.status": "app->brain",
     "ui.state": "brain->app",
     "user.interrupt": "app->brain",
     "user.response": "app->brain",

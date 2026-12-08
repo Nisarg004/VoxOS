@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/teach_status.json",
+  "title": "TeachStatus",
+  "description": "App -> brain: the recorder's state after teach.record (reply_to = that request), or when it stops by itself (app quit, VoxOS stop). events = events sent in this session.",
+  "type": "object",
+  "properties": {
+    "session_id": {"type": "string"},
+    "recording": {"type": "boolean"},
+    "bundle_id": {"type": "string"},
+    "app_name": {"type": "string"},
+    "events": {"type": "integer", "minimum": 0},
+    "error": {"type": "string"}
+  },
+  "required": ["session_id", "recording"],
+  "additionalProperties": false
+}

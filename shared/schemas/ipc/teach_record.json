@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/teach_record.json",
+  "title": "TeachRecord",
+  "description": "Brain -> app: arm (start) or disarm (stop) the teach recorder (ADR-0016). The app answers with teach.status. An empty bundle_id means the frontmost app that isn't VoxOS.",
+  "type": "object",
+  "properties": {
+    "session_id": {"type": "string"},
+    "action": {"title": "TeachRecordAction", "type": "string", "enum": ["start", "stop"]},
+    "bundle_id": {"type": "string"}
+  },
+  "required": ["session_id", "action"],
+  "additionalProperties": false
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/teach_event.json",
+  "title": "TeachEvent",
+  "description": "App -> brain: one user action seen by the teach recorder, with its target and the settled after-state (ADR-0016). Secure fields never carry a value.",
+  "type": "object",
+  "properties": {
+    "session_id": {"type": "string"},
+    "seq": {"type": "integer", "minimum": 0},
+    "t_ms": {"type": "integer", "description": "When the input happened (epoch ms)."},
+    "kind": {
+      "title": "TeachEventKind",
+      "type": "string",
+      "enum": ["click", "double_click", "right_click", "set_value", "key_combo", "secure_focus", "other_app", "unsupported"]
+    },
+    "bundle_id": {"type": "string"},
+    "target": {
+      "title": "TeachTarget",
+      "type": "object",
+      "properties": {
+        "fingerprint": {"$ref": "../common.json#/$defs/Fingerprint"},
+        "frame": {"$ref": "../common.json#/$defs/Rect"},
+        "value": {"type": "string", "description": "The target's value before the action (never for secure fields)."},
+        "secure": {"type": "boolean"},
+        "enabled": {"type": "boolean"},
+        "hit_checked": {"type": "boolean", "description": "The AX hit test at input time agreed with the snapshot."}
+      },
+      "required": ["fingerprint"],
+      "additionalProperties": false
+    },
+    "value": {"type": "string", "description": "set_value: the field's value when typing ended."},
+    "keys": {"type": "array", "items": {"type": "string"}, "description": "key_combo, e.g. [\"cmd\",\"s\"]."},
+    "note": {"type": "string"},
+    "before_hash": {"type": "string"},
+    "after": {
+      "title": "TeachAfter",
+      "type": "object",
+      "properties": {
+        "state_hash": {"type": "string"},
+        "target_present": {"type": "boolean"},
+        "target_value": {"type": "string"},
+        "window_title": {"type": "string"},
+        "appeared": {"type": "array", "items": {"$ref": "../common.json#/$defs/Fingerprint"},
+          "description": "Visible elements that were not there before (identifiers first, at most 8)."},
+        "appeared_text": {"type": "array", "items": {"type": "string"}},
+        "disappeared_text": {"type": "array", "items": {"type": "string"}},
+        "settle": {"type": "string"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": ["session_id", "seq", "t_ms", "kind"],
+  "additionalProperties": false
+}

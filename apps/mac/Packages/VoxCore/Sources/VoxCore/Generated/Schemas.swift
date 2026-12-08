@@ -671,6 +671,7 @@ public struct ScreenStateRef: Codable, Equatable, Sendable {
 // MARK: - Skill
 public struct Skill: Codable, Equatable, Sendable {
     public let app: SkillApp
+    public let description: String?
     public let fingerprints: [String: Fingerprint]?
     public let params: [SkillParam]
     public let permissions: SkillPermissions
@@ -679,11 +680,15 @@ public struct Skill: Codable, Equatable, Sendable {
     public let skill: String
     public let stats: SkillStats?
     public let status: SkillStatus?
+    /// Step contracts; strings may hold {param} placeholders, bound before replay (ADR-0016).
     public let steps: [Step]
+    /// Human-readable name (the review card's title).
+    public let title: String?
     public let version: Int
 
     public enum CodingKeys: String, CodingKey {
         case app = "app"
+        case description = "description"
         case fingerprints = "fingerprints"
         case params = "params"
         case permissions = "permissions"
@@ -692,11 +697,13 @@ public struct Skill: Codable, Equatable, Sendable {
         case stats = "stats"
         case status = "status"
         case steps = "steps"
+        case title = "title"
         case version = "version"
     }
 
-    public init(app: SkillApp, fingerprints: [String: Fingerprint]?, params: [SkillParam], permissions: SkillPermissions, provenance: SkillProvenance, skill: String, stats: SkillStats?, status: SkillStatus?, steps: [Step], version: Int) {
+    public init(app: SkillApp, description: String?, fingerprints: [String: Fingerprint]?, params: [SkillParam], permissions: SkillPermissions, provenance: SkillProvenance, skill: String, stats: SkillStats?, status: SkillStatus?, steps: [Step], title: String?, version: Int) {
         self.app = app
+        self.description = description
         self.fingerprints = fingerprints
         self.params = params
         self.permissions = permissions
@@ -705,6 +712,7 @@ public struct Skill: Codable, Equatable, Sendable {
         self.stats = stats
         self.status = status
         self.steps = steps
+        self.title = title
         self.version = version
     }
 }
@@ -739,15 +747,23 @@ public struct SkillApp: Codable, Equatable, Sendable {
 
 // MARK: - SkillParam
 public struct SkillParam: Codable, Equatable, Sendable {
+    /// The value used in the demonstration.
+    public let example: String?
+    /// The field it was typed into.
+    public let label: String?
     public let name: String
     public let type: SkillParamType
 
     public enum CodingKeys: String, CodingKey {
+        case example = "example"
+        case label = "label"
         case name = "name"
         case type = "type"
     }
 
-    public init(name: String, type: SkillParamType) {
+    public init(example: String?, label: String?, name: String, type: SkillParamType) {
+        self.example = example
+        self.label = label
         self.name = name
         self.type = type
     }
@@ -1302,7 +1318,8 @@ public struct ConfigChange: Codable, Equatable, Sendable {
 public struct ConfirmRequest: Codable, Equatable, Sendable {
     /// risk (default): approve a high-risk step. requests: a spoken command was heard as several
     /// unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never
-    /// approves a risky step.
+    /// approves a risky step. step: watch-mode validation of a newly taught skill, one
+    /// confirmation before each step (ADR-0016).
     public let kind: ConfirmKind?
     public let readback: [ReadbackField]
     public let requestID: String
@@ -1331,10 +1348,12 @@ public struct ConfirmRequest: Codable, Equatable, Sendable {
 
 /// risk (default): approve a high-risk step. requests: a spoken command was heard as several
 /// unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never
-/// approves a risky step.
+/// approves a risky step. step: watch-mode validation of a newly taught skill, one
+/// confirmation before each step (ADR-0016).
 public enum ConfirmKind: String, Codable, Equatable, Sendable {
     case requests = "requests"
     case risk = "risk"
+    case step = "step"
 }
 
 //
@@ -2130,6 +2149,177 @@ public struct SecretsProvide: Codable, Equatable, Sendable {
 // for types that require the use of JSONValue, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
+/// Brain -> app: the review card for a freshly compiled skill (PRD 7.2 step 4, ADR-0016).
+/// Answered by skill.review.result; timeout = discard.
+// MARK: - SkillReview
+public struct SkillReview: Codable, Equatable, Sendable {
+    public let appName: String?
+    public let params: [ReviewParam]
+    public let requestID: String
+    public let skill: String
+    public let steps: [ReviewStep]
+    public let timeoutMS: Int?
+    public let title: String
+    public let warnings: [String]?
+
+    public enum CodingKeys: String, CodingKey {
+        case appName = "app_name"
+        case params = "params"
+        case requestID = "request_id"
+        case skill = "skill"
+        case steps = "steps"
+        case timeoutMS = "timeout_ms"
+        case title = "title"
+        case warnings = "warnings"
+    }
+
+    public init(appName: String?, params: [ReviewParam], requestID: String, skill: String, steps: [ReviewStep], timeoutMS: Int?, title: String, warnings: [String]?) {
+        self.appName = appName
+        self.params = params
+        self.requestID = requestID
+        self.skill = skill
+        self.steps = steps
+        self.timeoutMS = timeoutMS
+        self.title = title
+        self.warnings = warnings
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - ReviewParam
+public struct ReviewParam: Codable, Equatable, Sendable {
+    public let example: String?
+    public let label: String?
+    public let name: String
+    public let type: String
+
+    public enum CodingKeys: String, CodingKey {
+        case example = "example"
+        case label = "label"
+        case name = "name"
+        case type = "type"
+    }
+
+    public init(example: String?, label: String?, name: String, type: String) {
+        self.example = example
+        self.label = label
+        self.name = name
+        self.type = type
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - ReviewStep
+public struct ReviewStep: Codable, Equatable, Sendable {
+    public let detail: String?
+    public let id: String
+    public let label: String
+    public let params: [String]?
+    public let risk: Risk
+    public let warning: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case detail = "detail"
+        case id = "id"
+        case label = "label"
+        case params = "params"
+        case risk = "risk"
+        case warning = "warning"
+    }
+
+    public init(detail: String?, id: String, label: String, params: [String]?, risk: Risk, warning: String?) {
+        self.detail = detail
+        self.id = id
+        self.label = label
+        self.params = params
+        self.risk = risk
+        self.warning = warning
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App -> brain: the user's edits on the review card. save keeps the edited draft and starts
+/// the validation run; discard drops it.
+// MARK: - SkillReviewResult
+public struct SkillReviewResult: Codable, Equatable, Sendable {
+    public let edits: [ReviewEdit]?
+    /// Parameters to keep at their example value.
+    public let fixedParams: [String]?
+    public let outcome: SkillReviewOutcome
+    public let requestID: String
+    public let title: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case edits = "edits"
+        case fixedParams = "fixed_params"
+        case outcome = "outcome"
+        case requestID = "request_id"
+        case title = "title"
+    }
+
+    public init(edits: [ReviewEdit]?, fixedParams: [String]?, outcome: SkillReviewOutcome, requestID: String, title: String?) {
+        self.edits = edits
+        self.fixedParams = fixedParams
+        self.outcome = outcome
+        self.requestID = requestID
+        self.title = title
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - ReviewEdit
+public struct ReviewEdit: Codable, Equatable, Sendable {
+    public let delete: Bool?
+    public let label: String?
+    public let risky: Bool?
+    public let stepID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case delete = "delete"
+        case label = "label"
+        case risky = "risky"
+        case stepID = "step_id"
+    }
+
+    public init(delete: Bool?, label: String?, risky: Bool?, stepID: String) {
+        self.delete = delete
+        self.label = label
+        self.risky = risky
+        self.stepID = stepID
+    }
+}
+
+public enum SkillReviewOutcome: String, Codable, Equatable, Sendable {
+    case discard = "discard"
+    case save = "save"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
 // MARK: - Speak
 public struct Speak: Codable, Equatable, Sendable {
     /// Synthesized speech (cloud TTS). Absent: the app speaks `text` with the local voice
@@ -2334,6 +2524,247 @@ public enum StepStatus: String, Codable, Equatable, Sendable {
     case skipped = "skipped"
     case verified = "verified"
     case waitingUser = "waiting_user"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App -> brain: the Teach menu item and the teach frame's Stop / Cancel buttons (ADR-0016).
+/// start: teach the frontmost app (or bundle_id); stop: finish and review; cancel: discard
+/// the recording.
+// MARK: - TeachControl
+public struct TeachControl: Codable, Equatable, Sendable {
+    public let action: TeachControlAction
+    public let bundleID: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case action = "action"
+        case bundleID = "bundle_id"
+    }
+
+    public init(action: TeachControlAction, bundleID: String?) {
+        self.action = action
+        self.bundleID = bundleID
+    }
+}
+
+public enum TeachControlAction: String, Codable, Equatable, Sendable {
+    case cancel = "cancel"
+    case start = "start"
+    case stop = "stop"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App -> brain: one user action seen by the teach recorder, with its target and the settled
+/// after-state (ADR-0016). Secure fields never carry a value.
+// MARK: - TeachEvent
+public struct TeachEvent: Codable, Equatable, Sendable {
+    public let after: TeachAfter?
+    public let beforeHash: String?
+    public let bundleID: String?
+    /// key_combo, e.g. ["cmd","s"].
+    public let keys: [String]?
+    public let kind: TeachEventKind
+    public let note: String?
+    public let seq: Int
+    public let sessionID: String
+    /// When the input happened (epoch ms).
+    public let tMS: Int
+    public let target: TeachTarget?
+    /// set_value: the field's value when typing ended.
+    public let value: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case after = "after"
+        case beforeHash = "before_hash"
+        case bundleID = "bundle_id"
+        case keys = "keys"
+        case kind = "kind"
+        case note = "note"
+        case seq = "seq"
+        case sessionID = "session_id"
+        case tMS = "t_ms"
+        case target = "target"
+        case value = "value"
+    }
+
+    public init(after: TeachAfter?, beforeHash: String?, bundleID: String?, keys: [String]?, kind: TeachEventKind, note: String?, seq: Int, sessionID: String, tMS: Int, target: TeachTarget?, value: String?) {
+        self.after = after
+        self.beforeHash = beforeHash
+        self.bundleID = bundleID
+        self.keys = keys
+        self.kind = kind
+        self.note = note
+        self.seq = seq
+        self.sessionID = sessionID
+        self.tMS = tMS
+        self.target = target
+        self.value = value
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - TeachAfter
+public struct TeachAfter: Codable, Equatable, Sendable {
+    /// Visible elements that were not there before (identifiers first, at most 8).
+    public let appeared: [Fingerprint]?
+    public let appearedText: [String]?
+    public let disappearedText: [String]?
+    public let settle: String?
+    public let stateHash: String?
+    public let targetPresent: Bool?
+    public let targetValue: String?
+    public let windowTitle: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case appeared = "appeared"
+        case appearedText = "appeared_text"
+        case disappearedText = "disappeared_text"
+        case settle = "settle"
+        case stateHash = "state_hash"
+        case targetPresent = "target_present"
+        case targetValue = "target_value"
+        case windowTitle = "window_title"
+    }
+
+    public init(appeared: [Fingerprint]?, appearedText: [String]?, disappearedText: [String]?, settle: String?, stateHash: String?, targetPresent: Bool?, targetValue: String?, windowTitle: String?) {
+        self.appeared = appeared
+        self.appearedText = appearedText
+        self.disappearedText = disappearedText
+        self.settle = settle
+        self.stateHash = stateHash
+        self.targetPresent = targetPresent
+        self.targetValue = targetValue
+        self.windowTitle = windowTitle
+    }
+}
+
+public enum TeachEventKind: String, Codable, Equatable, Sendable {
+    case click = "click"
+    case doubleClick = "double_click"
+    case keyCombo = "key_combo"
+    case otherApp = "other_app"
+    case rightClick = "right_click"
+    case secureFocus = "secure_focus"
+    case setValue = "set_value"
+    case unsupported = "unsupported"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - TeachTarget
+public struct TeachTarget: Codable, Equatable, Sendable {
+    public let enabled: Bool?
+    public let fingerprint: Fingerprint
+    public let frame: Rect?
+    /// The AX hit test at input time agreed with the snapshot.
+    public let hitChecked: Bool?
+    public let secure: Bool?
+    /// The target's value before the action (never for secure fields).
+    public let value: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case enabled = "enabled"
+        case fingerprint = "fingerprint"
+        case frame = "frame"
+        case hitChecked = "hit_checked"
+        case secure = "secure"
+        case value = "value"
+    }
+
+    public init(enabled: Bool?, fingerprint: Fingerprint, frame: Rect?, hitChecked: Bool?, secure: Bool?, value: String?) {
+        self.enabled = enabled
+        self.fingerprint = fingerprint
+        self.frame = frame
+        self.hitChecked = hitChecked
+        self.secure = secure
+        self.value = value
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// Brain -> app: arm (start) or disarm (stop) the teach recorder (ADR-0016). The app answers
+/// with teach.status. An empty bundle_id means the frontmost app that isn't VoxOS.
+// MARK: - TeachRecord
+public struct TeachRecord: Codable, Equatable, Sendable {
+    public let action: TeachRecordAction
+    public let bundleID: String?
+    public let sessionID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case action = "action"
+        case bundleID = "bundle_id"
+        case sessionID = "session_id"
+    }
+
+    public init(action: TeachRecordAction, bundleID: String?, sessionID: String) {
+        self.action = action
+        self.bundleID = bundleID
+        self.sessionID = sessionID
+    }
+}
+
+public enum TeachRecordAction: String, Codable, Equatable, Sendable {
+    case start = "start"
+    case stop = "stop"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App -> brain: the recorder's state after teach.record (reply_to = that request), or when
+/// it stops by itself (app quit, VoxOS stop). events = events sent in this session.
+// MARK: - TeachStatus
+public struct TeachStatus: Codable, Equatable, Sendable {
+    public let appName: String?
+    public let bundleID: String?
+    public let error: String?
+    public let events: Int?
+    public let recording: Bool
+    public let sessionID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case appName = "app_name"
+        case bundleID = "bundle_id"
+        case error = "error"
+        case events = "events"
+        case recording = "recording"
+        case sessionID = "session_id"
+    }
+
+    public init(appName: String?, bundleID: String?, error: String?, events: Int?, recording: Bool, sessionID: String) {
+        self.appName = appName
+        self.bundleID = bundleID
+        self.error = error
+        self.events = events
+        self.recording = recording
+        self.sessionID = sessionID
+    }
 }
 
 //

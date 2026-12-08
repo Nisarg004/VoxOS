@@ -29,10 +29,16 @@ public enum MessageType: String, CaseIterable, Sendable {
     case runsQuery = "runs.query"
     case runsResult = "runs.result"
     case secretsProvide = "secrets.provide"
+    case skillReview = "skill.review"
+    case skillReviewResult = "skill.review.result"
     case speak = "speak"
     case sttLocalFinal = "stt.local.final"
     case sttLocalPartial = "stt.local.partial"
     case taskUpdate = "task.update"
+    case teachControl = "teach.control"
+    case teachEvent = "teach.event"
+    case teachRecord = "teach.record"
+    case teachStatus = "teach.status"
     case uiState = "ui.state"
     case userInterrupt = "user.interrupt"
     case userResponse = "user.response"
@@ -70,10 +76,16 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .runsQuery: return RunsQuery.self
         case .runsResult: return RunsResult.self
         case .secretsProvide: return SecretsProvide.self
+        case .skillReview: return SkillReview.self
+        case .skillReviewResult: return SkillReviewResult.self
         case .speak: return Speak.self
         case .sttLocalFinal: return SttLocal.self
         case .sttLocalPartial: return SttLocal.self
         case .taskUpdate: return TaskUpdate.self
+        case .teachControl: return TeachControl.self
+        case .teachEvent: return TeachEvent.self
+        case .teachRecord: return TeachRecord.self
+        case .teachStatus: return TeachStatus.self
         case .uiState: return UIState.self
         case .userInterrupt: return UserInterrupt.self
         case .userResponse: return UserResponse.self
@@ -112,10 +124,16 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .runsQuery: return "app->brain"
         case .runsResult: return "brain->app"
         case .secretsProvide: return "app->brain"
+        case .skillReview: return "brain->app"
+        case .skillReviewResult: return "app->brain"
         case .speak: return "brain->app"
         case .sttLocalFinal: return "app->brain"
         case .sttLocalPartial: return "app->brain"
         case .taskUpdate: return "brain->app"
+        case .teachControl: return "app->brain"
+        case .teachEvent: return "app->brain"
+        case .teachRecord: return "brain->app"
+        case .teachStatus: return "app->brain"
         case .uiState: return "brain->app"
         case .userInterrupt: return "app->brain"
         case .userResponse: return "app->brain"

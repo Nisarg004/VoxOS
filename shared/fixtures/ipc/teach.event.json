@@ -1,0 +1,53 @@
+{
+  "id": "00000000-0000-4000-8000-000000000053",
+  "type": "teach.event",
+  "ts": 1764745200053,
+  "payload": {
+    "session_id": "teach-1",
+    "seq": 3,
+    "t_ms": 1764745203000,
+    "kind": "set_value",
+    "bundle_id": "com.voxos.bench",
+    "target": {
+      "fingerprint": {
+        "role": "AXTextField",
+        "identifier": "form_name",
+        "label": "Name",
+        "path": "AXWindow/AXGroup[0]/AXTextField[0]",
+        "near_text": [
+          "Name"
+        ]
+      },
+      "frame": {
+        "x": 300,
+        "y": 200,
+        "w": 220,
+        "h": 22
+      },
+      "value": "",
+      "secure": false,
+      "enabled": true,
+      "hit_checked": true
+    },
+    "value": "Kiran Rao",
+    "before_hash": "s-1",
+    "after": {
+      "state_hash": "s-2",
+      "target_present": true,
+      "target_value": "Kiran Rao",
+      "window_title": "VoxOS Test Bench",
+      "appeared": [
+        {
+          "role": "AXStaticText",
+          "identifier": "form_saved_summary",
+          "title": "Saved: Kiran Rao"
+        }
+      ],
+      "appeared_text": [
+        "Saved: Kiran Rao"
+      ],
+      "disappeared_text": [],
+      "settle": "settled"
+    }
+  }
+}

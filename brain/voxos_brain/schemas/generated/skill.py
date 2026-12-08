@@ -35,6 +35,12 @@ class SkillParam(BaseModel):
     )
     name: str
     type: Annotated[SkillParamType, Field(title="SkillParamType")]
+    label: Annotated[str | None, Field(description="The field it was typed into.")] = (
+        None
+    )
+    example: Annotated[
+        str | None, Field(description="The value used in the demonstration.")
+    ] = None
 
 
 class SkillStats(BaseModel):
@@ -84,9 +90,18 @@ class Skill(BaseModel):
     )
     skill: Annotated[str, Field(description="Skill name (slug).")]
     version: Annotated[int, Field(ge=1)]
+    title: Annotated[
+        str | None, Field(description="Human-readable name (the review card's title).")
+    ] = None
+    description: str | None = None
     app: Annotated[SkillApp, Field(title="SkillApp")]
     params: list[SkillParam]
-    steps: list[step.Step]
+    steps: Annotated[
+        list[step.Step],
+        Field(
+            description="Step contracts; strings may hold {param} placeholders, bound before replay (ADR-0016)."
+        ),
+    ]
     fingerprints: dict[str, common.Fingerprint] | None = None
     stats: Annotated[SkillStats | None, Field(title="SkillStats")] = None
     permissions: Annotated[SkillPermissions, Field(title="SkillPermissions")]

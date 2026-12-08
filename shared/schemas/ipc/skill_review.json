@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/skill_review.json",
+  "title": "SkillReview",
+  "description": "Brain -> app: the review card for a freshly compiled skill (PRD 7.2 step 4, ADR-0016). Answered by skill.review.result; timeout = discard.",
+  "type": "object",
+  "properties": {
+    "request_id": {"type": "string"},
+    "skill": {"type": "string"},
+    "title": {"type": "string"},
+    "app_name": {"type": "string"},
+    "steps": {
+      "type": "array",
+      "items": {
+        "title": "ReviewStep",
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "label": {"type": "string"},
+          "detail": {"type": "string"},
+          "risk": {"$ref": "../common.json#/$defs/Risk"},
+          "params": {"type": "array", "items": {"type": "string"}},
+          "warning": {"type": "string"}
+        },
+        "required": ["id", "label", "risk"],
+        "additionalProperties": false
+      }
+    },
+    "params": {
+      "type": "array",
+      "items": {
+        "title": "ReviewParam",
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"},
+          "label": {"type": "string"},
+          "type": {"type": "string"},
+          "example": {"type": "string"}
+        },
+        "required": ["name", "type"],
+        "additionalProperties": false
+      }
+    },
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "timeout_ms": {"type": "integer"}
+  },
+  "required": ["request_id", "skill", "title", "steps", "params"],
+  "additionalProperties": false
+}

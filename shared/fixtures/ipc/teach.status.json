@@ -1,0 +1,13 @@
+{
+  "id": "00000000-0000-4000-8000-000000000051",
+  "type": "teach.status",
+  "ts": 1764745200051,
+  "payload": {
+    "session_id": "teach-1",
+    "recording": true,
+    "bundle_id": "com.voxos.bench",
+    "app_name": "VoxOS Test Bench",
+    "events": 0
+  },
+  "reply_to": "00000000-0000-4000-8000-000000000050"
+}

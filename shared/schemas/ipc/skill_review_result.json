@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/skill_review_result.json",
+  "title": "SkillReviewResult",
+  "description": "App -> brain: the user's edits on the review card. save keeps the edited draft and starts the validation run; discard drops it.",
+  "type": "object",
+  "properties": {
+    "request_id": {"type": "string"},
+    "outcome": {"title": "SkillReviewOutcome", "type": "string", "enum": ["save", "discard"]},
+    "title": {"type": "string"},
+    "edits": {
+      "type": "array",
+      "items": {
+        "title": "ReviewEdit",
+        "type": "object",
+        "properties": {
+          "step_id": {"type": "string"},
+          "label": {"type": "string"},
+          "delete": {"type": "boolean"},
+          "risky": {"type": "boolean"}
+        },
+        "required": ["step_id"],
+        "additionalProperties": false
+      }
+    },
+    "fixed_params": {"type": "array", "items": {"type": "string"}, "description": "Parameters to keep at their example value."}
+  },
+  "required": ["request_id", "outcome"],
+  "additionalProperties": false
+}
