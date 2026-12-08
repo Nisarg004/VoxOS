@@ -37,7 +37,7 @@ NAME = "laya"
 def _load_agent(checkpoint: str, device: str) -> Any:
     os.environ.setdefault("USE_TF", "0")
     try:
-        import laya  # type: ignore[import-untyped]
+        import laya  # optional extra, untyped: see [tool.mypy.overrides] in pyproject.toml
     except ImportError:
         raise ProviderError(
             NAME, ErrorKind.not_installed, "the laya package is not installed (uv sync --extra laya)"

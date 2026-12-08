@@ -58,6 +58,12 @@ exclude = ["voxos_brain/schemas/generated/"]
 module = "voxos_brain.schemas.generated.*"
 ignore_errors = true
 
+# Laya is an optional extra (installed locally, not in CI) and ships no type information: the same rule must
+# hold whether it is installed or not.
+[[tool.mypy.overrides]]
+module = ["laya", "laya.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
