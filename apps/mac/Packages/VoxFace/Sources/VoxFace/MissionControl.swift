@@ -63,12 +63,8 @@ public struct MissionControlView: View {
             if let b = run.batch {
                 VStack(alignment: .leading, spacing: 6) {
                     ProgressView(value: Double(b.done), total: Double(max(b.total, 1))).tint(Theme.ember)
-                    Text(
-                        L10n.f("mc.of", b.done, b.total)
-                            + (b.parked.map { " · " + L10n.f("mc.need_you_n", $0) } ?? "")
-                            + (b.failed.map { " · " + L10n.f("mc.failed_n", $0) } ?? "")
-                    )
-                    .font(Typo.ui(12)).foregroundStyle(Theme.muted)
+                    Text(Self.batchLine(done: b.done, total: b.total, parked: b.parked, failed: b.failed))
+                        .font(Typo.ui(12)).foregroundStyle(Theme.muted)
                 }
             }
             if run.steps.isEmpty {
@@ -154,6 +150,21 @@ func statusColor(_ s: TaskStatus) -> Color {
 }
 
 /// One step: a glyph *and* a word for its state (never colour alone, PRD §11.1), tier, confidence, latency.
+extension MissionControlView {
+    /// "3 of 10 · 1 needs you · 2 failed". Built in steps with explicit types: as one `+` chain over optional
+    /// maps it exceeded the type checker's time limit on CI's Xcode 26.4 (it compiled locally on Xcode 27).
+    static func batchLine(done: Int, total: Int, parked: Int?, failed: Int?) -> String {
+        var line: String = L10n.f("mc.of", done, total)
+        if let parked {
+            line += " · " + L10n.f("mc.need_you_n", parked)
+        }
+        if let failed {
+            line += " · " + L10n.f("mc.failed_n", failed)
+        }
+        return line
+    }
+}
+
 struct StepRow: View {
     let step: TaskStepView
     let current: Bool
