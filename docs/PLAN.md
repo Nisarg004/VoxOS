@@ -23,7 +23,8 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 | S8 | Phase 3b: voice yes/no confirmations + read-back, hands-free control phrases during runs (+ "ruko" latency test), `hinglish_commands` (≥ 40, audio + text) with an audio executor, human recording tool | **Phase 3 gate** (provisional until human recordings) |
 | S9 | Phase 4a: design tokens + fonts, Pulse (7 states, Core Animation), target preview, voice bar, Mission Control, trust cards, menu bar; brain face signals (`command.text`, `run.control`, `request.closed`, richer `task.update`) (ADR-0012) | focus test, Pulse fps + idle CPU measured in the real app |
 | S10 | Phase 4b: Console (Home, Runs, Skills, Needs you, Memory, Settings), Onboarding (flow A), Settings via the brain's config, Hindi UI strings, accessibility audit, flow recordings (ADR-0013) | **Phase 4 gate** ✅ (passed 2026-12-08 on the real bench) |
-| S11–S12 | Phase 5: Chrome profile + CDP (T3), ScreenCaptureKit + OCR + VLM (T4), escalation policy | **Phase 5 gate** |
+| S11 | Phase 5a: VoxOS Chrome profile + CDP (T3) guarded by the app (`act.authorize`), DOM perception/actions in AX vocabulary, `Senses` routing, `web_actions` suite (ADR-0014) | `web_actions` scripted ✔ (60/60) |
+| S12 | Phase 5b: ScreenCaptureKit + OCR + VLM grounding (T4), no-label bench view, escalation policy + per-app tier preference, agent runs on web suites + `safety` | **Phase 5 gate** |
 | S13–S14 | Phase 6: recorder, compiler, replay, self-healing, bandits, batch mode | **Phase 6 gate** |
 | S15 | Phase 7: trust + audit hardening | **Phase 7 gate** |
 | S16 | Phase 8: memory, hindsight labels, calibration, fine-tune/shadow/promote | **Phase 8 gate** |

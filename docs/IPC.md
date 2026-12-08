@@ -90,6 +90,18 @@ fingerprint-only targets need `action.bundle_id`.
 `done`/`failed`/`cancelled`/`paused`/`waiting_user` disarm it. On a stop (Esc or `VOXOS_KILL_KEYCODE`, Stop button,
 takeover, screen lock) the app sends `user.interrupt {reason}`.
 
+## Browser tier (`act.preview` → `act.authorize` → DOM action, PRD §4.3 T3, ADR-0014)
+For the VoxOS Chrome the brain reads the DOM and acts over CDP itself (`voxos_brain.browser`, routed by
+`voxos_brain.brain.senses.Senses`), but the app's guard still admits every action:
+1. DOM perception in the brain (no `perceive.request`): candidates carry `source: "dom"`, ids `d…`, AX roles.
+2. `act.preview` exactly as for `act.execute` (the app outlines the element; frames are global screen points).
+3. `act.authorize` (payload `ActExecute`, `tier: "T3"`) → `act.result`: `ok: true, method: "authorized"`, or the
+   same refusals as `act.execute` (`paused`, `no_preview`, `rate_limited`; `unsupported` for a tier other than T3).
+   The app performs nothing.
+4. Only after `ok`, the brain performs the action (`method`: `dom_click`, `dom_fill`, `dom_select`,
+   `dom_set_checked`, `dom_insert_text`, `dom_key`, `dom_goto`, `dom_read`, …). Secure-field refusals
+   (`handoff_required_secure_field`) and `stale_state` come from the brain here.
+
 ## Voice (PRD §6, ADR-0009, ADR-0010)
 - **Push-to-talk:** app → `voice.event` `ptt_start` (utterance_id) → `audio.frame`s (16 kHz PCM16, 100 ms, tagged
   with the utterance) → `ptt_end` (or `ptt_cancel` for taps < 150 ms). Key-down during a run trips the guard (reason

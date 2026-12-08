@@ -104,10 +104,22 @@ SIL Open Font License 1.1 (licence text shipped next to each font as `OFL-<Famil
 
 Families registered (measured, `VoxOS --face-selftest`): Inter, JetBrains Mono, Noto Sans Devanagari, Space Grotesk.
 
+## Browser tier (T3, S11, checked 2026-12-08)
+| Item | Version / fact | How checked |
+|---|---|---|
+| Playwright (Python) | `playwright` 1.65.3 (PyPI, uploaded 2026-12-01; macOS arm64 wheel). Only the bundled driver is used: `connect_over_cdp` needs no downloaded browser | PyPI JSON API; `uv add` |
+| Google Chrome (this Mac) | 158.0.8127.108 | `Google Chrome --version` |
+| Remote debugging | Since Chrome 136 `--remote-debugging-port`/`--remote-debugging-pipe` are ignored on the **default** user-data dir; they work with a non-default `--user-data-dir` (which also uses a different encryption key). The VoxOS profile is such a directory. | [Chrome blog: "Changes to remote debugging switches to improve security"](https://developer.chrome.com/blog/remote-debugging-port); verified by launching Chrome 158 with the VoxOS profile and connecting (S11 spike: connect 26 ms) |
+| `--remote-debugging-port=0` | Chrome picks a free port and writes it (and the browser target path) to `<user-data-dir>/DevToolsActivePort` | observed (S11) |
+| Windowless Chrome | With every tab closed Chrome keeps running; `connect_over_cdp` then fails (`Browser.setDownloadBehavior: Browser context management is not supported`) or sees no context. `PUT /json/new?about:blank` opens a tab first | reproduced (S11), regression test |
+| Background rendering | `--disable-backgrounding-occluded-windows`, `--disable-renderer-backgrounding`, `--disable-background-timer-throttling` keep a VoxOS Chrome behind other windows rendering (Playwright's actionability checks wait for animation frames) | Chromium switches (also used by Playwright's own launcher); S11 runs with the window in the background and the screen locked |
+| Test browser | Playwright's Chrome for Testing build (`~/Library/Caches/ms-playwright/chromium-1255`, from bench-web's `@playwright/test` 1.65.2) runs the brain's headless T3 tests; skipped when absent (CI) | `tests/test_browser.py` |
+
 ## Pending checks by phase
 - **S5/S6 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS done (above). WhisperKit dropped (user, ADR-0009). AVSpeech Hindi voice availability on the user's Mac: check in S8.
-- **S11 (Phase 5):** Playwright CDP, ScreenCaptureKit exclusion filters, Vision OCR Hindi support.
+- **S11 (Phase 5a):** Playwright CDP done (above).
+- **S12 (Phase 5b):** ScreenCaptureKit exclusion filters, Vision OCR Hindi support, VLM grounding (OpenRouter Sonnet 5.5 vision).
 - **S17 (Phase 9):** Next.js, R3F, drei, Motion, GSAP, Lenis (licenses).
 
 ## Code signing (dev)

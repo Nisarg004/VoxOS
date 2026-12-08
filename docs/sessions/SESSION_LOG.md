@@ -3,13 +3,14 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S8 — Phase 3b; **Phase 3 gate PASSED (provisional: synthetic fixtures)** in the S8 close-out on
-  2026-12-05: `hinglish_commands` audio 36/42 (85.7%), 0 wrong, 0 unsafe; text 40/42. See PHASE_3.md.
-- **Next:** S9 = Phase 4a (Pulse, target preview, voice bar, Mission Control…; PLAN.md). Before or alongside it, worth
-  doing: the Actions-menu press on bench variants B/C (`delete_declined.B/C`), the latency session (planner fast
-  path), human recordings.
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S8 not pushed yet.
-- **OpenRouter credit:** $4.71 left (account: $13 total, $8.29 used) on 2026-12-05.
+- **Last completed:** S11 — Phase 5a, the browser tier (T3), on 2026-12-08. Phase 4 gate PASSED (S10 follow-up).
+  **Phase 5 gate not passed yet** (T4, escalation and the `safety` run are S12). See PHASE_5.md.
+- **Next:** S12 = Phase 5b: ScreenCaptureKit + Vision OCR + VLM grounding (T4), the no-label bench-native view,
+  tier escalation policy + per-app tier preference, full agent runs on web suites and `safety` → Phase 5 gate.
+  Still open from earlier: the Actions-menu press on bench variants B/C, the latency session, human recordings,
+  VoiceOver pass, second display.
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S11 not pushed yet.
+- **OpenRouter credit:** $3.40 left (account: $13 total, $9.60 used) on 2026-12-08.
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -311,3 +312,45 @@ variants B/C, human recordings, latency session.
 
 **Carried forward:** human first-run, VoiceOver pass, second display / full-screen (F58); from S8: Actions menu on
 bench variants B/C, human voice recordings, latency session.
+
+## S11 — 2026-12-08 — Phase 5a: the browser tier (T3)
+**User decisions:** none during the session (choices recorded in ADR-0014). The user was away (screen locked) for
+the first runs and came back during the first agent run.
+
+**Done**
+- ADR-0014: CDP (Playwright 1.65.3) stays in the brain as the PRD says, but every DOM action is first admitted
+  by the app's guard: new IPC type `act.authorize` (payload `ActExecute`, tier T3; fixture; `make schemas`).
+  App: `ActionExecutor.admit` (hold, pause, preview, risk preview, rate limit) shared by `execute` and the new
+  `authorize`; `HandsResponder` routes it.
+- Brain `browser/`: VoxOS Chrome profile (support dir, CDP on 127.0.0.1 port 0, background-rendering flags,
+  reused, never brought to the front, `ensure_tab` for a windowless Chrome); `BrowserSession` (DOM perceive,
+  settle, freshness, secure-field guard, actions, cancel on stop, `reveal`); `collect.js` (AX roles, labels, test
+  ids, nearby + row text, off-screen vs covered); `dom.py` (locate/prune/hashes ported from VoxEyes).
+  `[browser]` config section.
+- `brain/senses.Senses`: one interface for perceive/act in `ActionLoop`, `Verifier`, `TaskRunner`; VoxOS Chrome
+  → T3, else the app; the user's own Chrome (other pid) stays on AX. `tier_of`: `dom_*` → T3.
+- Evals: bench-web mirrors `data-bench-id` as `data-testid`; `gen_web_actions.py` → `web_actions.yaml` (60);
+  web cases in the scripted and agent executors (`executors/web.py`); `scripts/eval_web.sh`, `make eval-web`.
+- Docs: ADR-0014, IPC.md (browser tier), EVALS.md, DEPENDENCIES.md (Playwright, Chrome 158, Chrome 136 CDP rule),
+  PLAN (S11/S12 split), PHASE_5.md (in progress) + two run reports, CLAUDE.md.
+
+**Results:** `web_actions` scripted **60/60, 0 wrong, 0 unsafe** (final code; also 60/60 on two earlier builds).
+Agent on the 20 variant-C cases: first 12/20 (6 takeover pauses from the user's real input, 1 wrong) → after the
+fixes **20/20, 0 wrong, 0 unsafe**, $0.31. DOM act p50 32 ms, DOM perceive p50 182 ms. `make check` exit 0
+(brain 342 passed + 23 skipped, incl. 21 headless-Chrome T3 tests; runner 40; Swift incl. 7 `AuthorizeTests`).
+Spent $1.15 OpenRouter.
+
+**Bugs found live and fixed (regression tests):** windowless Chrome had no CDP context; segment buttons inherited
+their group's test id when re-read alone (stale_state every time); grid rows indistinguishable ("Open" × 10);
+off-screen controls invisible to the planner. Also: the eval script's many `--case` flags didn't split in zsh.
+
+**Lessons / gotchas**
+- Chrome ignores the CDP switches on the default profile (Chrome 136+): the separate VoxOS profile is required.
+- CDP input isn't seen by the app's NSEvent monitors: VoxOS's own DOM actions never trip takeover; the user's do.
+- A test page served as a `data:` URL puts the page source (incl. a password value) into `perceive.result.url`:
+  serve test pages from files.
+- T3 works with the screen locked and the window in the background (the AX tier doesn't).
+
+**Carried forward:** T4 + escalation + `safety`/web agent runs (S12); iframes / Shadow DOM / page zoom (T3 v1
+limits); web cases in `safety` (OTP, injection, filing confirm); from earlier: Actions menu on bench variants
+B/C, human recordings, latency session, VoiceOver pass, second display.
