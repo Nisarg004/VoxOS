@@ -10,6 +10,7 @@ dependencies = [
   "opentelemetry-api>=1.45,<2",
   "opentelemetry-sdk>=1.45,<2",
   "httpx>=0.29,<0.30",
+  "playwright>=1.65.3,<1.66",
 ]
 
 [project.optional-dependencies]

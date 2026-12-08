@@ -138,6 +138,18 @@ class Flags(_Section):
     run_recorder: bool = False
 
 
+class Browser(_Section):
+    """The browser tier (T3, PRD §4.3, ADR-0014): a separate VoxOS Chrome profile with remote debugging on
+    a local port, so the user's main profile is never exposed (Chrome ignores the debugging switches on the
+    default profile since Chrome 136)."""
+
+    enabled: bool = True
+    chrome_path: str = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    bundle_id: str = "com.google.Chrome"
+    # Seconds to wait for a freshly launched Chrome to open its debugging port.
+    launch_timeout_s: float = Field(default=15.0, ge=1)
+
+
 class Logging(_Section):
     level: Literal["debug", "info", "warning", "error"] = "info"
     to_file: bool = True
@@ -155,6 +167,7 @@ class Config(_Section):
     timeouts: Timeouts = Timeouts()
     budgets: Budgets = Budgets()
     flags: Flags = Flags()
+    browser: Browser = Browser()
     logging: Logging = Logging()
 
 

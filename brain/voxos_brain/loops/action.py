@@ -20,7 +20,8 @@ from enum import StrEnum
 
 from websockets.asyncio.server import ServerConnection
 
-from voxos_brain.brain.perception import PerceptionFailed, perceive
+from voxos_brain.brain.perception import PerceptionFailed
+from voxos_brain.brain.senses import Senses
 from voxos_brain.brain.verifier import Check, Verifier
 from voxos_brain.ipc.codec import Message
 from voxos_brain.ipc.server import BrainServer, NoClientError
@@ -36,7 +37,7 @@ from voxos_brain.schemas.generated.common import (
 )
 from voxos_brain.schemas.generated.ipc.act_execute import ActExecute
 from voxos_brain.schemas.generated.ipc.act_preview import ActPreview
-from voxos_brain.schemas.generated.ipc.act_result import ActErrorCode, ActResult
+from voxos_brain.schemas.generated.ipc.act_result import ActErrorCode
 from voxos_brain.schemas.generated.ipc.error import ErrorMessage
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffReason, HandoffRequest
 from voxos_brain.schemas.generated.ipc.task_update import StepStatus, TaskStatus, TaskStepView, TaskUpdate
@@ -99,11 +100,13 @@ class ActionLoop:
         interrupted: asyncio.Event | None = None,
         announce_handoff: bool = True,
         retry_unverified: bool = True,
+        senses: Senses | None = None,
     ) -> None:
         self.server = server
+        self.senses = senses or Senses(server)
         self.bundle_id = bundle_id
         self.preview_ms = preview_ms
-        self.verifier = Verifier(server, bundle_id)
+        self.verifier = Verifier(server, bundle_id, senses=self.senses)
         self.interrupted = interrupted or asyncio.Event()
         # False when the caller (the task loop) runs the handoff conversation itself.
         self.announce_handoff = announce_handoff
@@ -157,7 +160,7 @@ class ActionLoop:
                     break
         res.latency_ms["step"] = (time.perf_counter() - t_step) * 1000
         if step.on_fail.value == "escalate_tier":
-            res.error = f"{res.error} (no higher tier before Phase 5)"
+            res.error = f"{res.error} (no higher tier before the escalation policy, S12)"
         return res
 
     async def _verify(self, step: Step, timeout_s: float, baseline: str | None = None) -> list[Check]:
@@ -192,14 +195,14 @@ class ActionLoop:
             deadline = time.monotonic() + timeout_s
             while True:
                 try:
-                    r = await perceive(
-                        self.server,
+                    r = await self.senses.perceive(
                         goal=step.goal,
                         bundle_id=self.bundle_id,
                         settle=True,
                         locate=[_target_query(action.target)],
                         task_id=task_id,
                         step_id=step.id,
+                        reveal=True,
                     )
                 except PerceptionFailed as e:
                     res.error = f"perception failed: {e.code}"
@@ -217,7 +220,7 @@ class ActionLoop:
             frame, state_hash = cand.frame, r.state_hash
         elif self._needs_baseline(step):
             try:
-                r = await perceive(self.server, bundle_id=self.bundle_id, settle=True, max_candidates=1)
+                r = await self.senses.perceive(bundle_id=self.bundle_id, settle=True, max_candidates=1)
             except PerceptionFailed as e:
                 res.error = f"perception failed: {e.code}"
                 return False, False
@@ -226,7 +229,7 @@ class ActionLoop:
             res.baseline_hash = state_hash
 
         action_id = f"{step.id}-{uuid.uuid4().hex[:8]}"
-        tier = Tier.T0 if action.type in T0_ACTIONS else Tier.T2
+        tier = self.senses.tier(self.bundle_id) or (Tier.T0 if action.type in T0_ACTIONS else Tier.T2)
         if action.type not in NO_SIDE_EFFECT:
             preview = ActPreview(
                 action_id=action_id,
@@ -255,18 +258,22 @@ class ActionLoop:
         )
         t0 = time.perf_counter()
         try:
-            reply = await self.server.request(
-                "act.execute", execute, timeout=timeout_s + 5, task_id=task_id, step_id=step.id
+            payload = await self.senses.execute(
+                execute,
+                bundle_id=self.bundle_id,
+                timeout=timeout_s + 5,
+                task_id=task_id,
+                step_id=step.id,
+                cancel=self.interrupted,
             )
         except (TimeoutError, NoClientError) as e:
             res.error = f"act.execute: {type(e).__name__}"
             return False, False
         res.latency_ms["act"] = (time.perf_counter() - t0) * 1000
-        if isinstance(reply.payload, ErrorMessage):
-            res.error = f"app error {reply.payload.code}"
+        if isinstance(payload, ErrorMessage):
+            res.error = f"app error {payload.code}"
             return False, False
-        assert isinstance(reply.payload, ActResult)
-        result = reply.payload
+        result = payload
         res.method, res.value = result.method, result.value
         if result.ok:
             return True, False
@@ -293,12 +300,19 @@ class ActionLoop:
 class PlanRunner:
     """Runs a list of step contracts in order (L2 without re-planning, which arrives with the planner)."""
 
-    def __init__(self, server: BrainServer, *, bundle_id: str | None = None, preview_ms: int = 250) -> None:
+    def __init__(
+        self,
+        server: BrainServer,
+        *,
+        bundle_id: str | None = None,
+        preview_ms: int = 250,
+        senses: Senses | None = None,
+    ) -> None:
         self.server = server
         self.interrupted = asyncio.Event()
         self.interrupt_reason: str | None = None
         self.loop = ActionLoop(
-            server, bundle_id=bundle_id, preview_ms=preview_ms, interrupted=self.interrupted
+            server, bundle_id=bundle_id, preview_ms=preview_ms, interrupted=self.interrupted, senses=senses
         )
         server.on("user.interrupt", self._on_interrupt)
 

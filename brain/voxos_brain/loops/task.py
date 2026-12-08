@@ -28,10 +28,11 @@ from websockets.asyncio.server import ServerConnection
 
 from voxos_brain.brain.gates import DecisionGate, GateResult, Verdict, candidate_label
 from voxos_brain.brain.normalizer import Normalized, normalize
-from voxos_brain.brain.perception import PerceptionFailed, perceive
+from voxos_brain.brain.perception import PerceptionFailed
 from voxos_brain.brain.planner import Plan, PlanContext, Planner, ScreenView, fingerprint_of
 from voxos_brain.brain.risk import RiskGate
 from voxos_brain.brain.router import UNSUPPORTED, Intent, Route, Router
+from voxos_brain.brain.senses import Senses
 from voxos_brain.brain.verifier import Verifier
 from voxos_brain.config import Config
 from voxos_brain.ipc.codec import Message
@@ -150,8 +151,10 @@ class TaskRunner:
         bundle_id: str | None = None,
         risk_gate: RiskGate | None = None,
         tz: str = "Asia/Kolkata",
+        senses: Senses | None = None,
     ) -> None:
         self.server = server
+        self.senses = senses or Senses(server)
         self.cfg = cfg
         self.planner = planner
         self.router = Router(selector, decisions)
@@ -172,8 +175,9 @@ class TaskRunner:
             interrupted=self.interrupted,
             announce_handoff=False,
             retry_unverified=False,
+            senses=self.senses,
         )
-        self.verifier = Verifier(server, bundle_id)
+        self.verifier = Verifier(server, bundle_id, senses=self.senses)
         server.on("user.interrupt", self._on_interrupt)
         self._t0 = time.monotonic()
         self._elapsed_before = 0.0
@@ -192,10 +196,15 @@ class TaskRunner:
         if self.bundle_id is not None:
             return
         try:
-            r = await perceive(self.server, settle=False, max_candidates=1)
+            r = await self.senses.perceive(settle=False, max_candidates=1)
         except (PerceptionFailed, TimeoutError, NoClientError):
             return
         if r.app.bundle_id:
+            # The user's own Chrome shares the VoxOS Chrome's bundle id: only the VoxOS Chrome (its pid) is
+            # driven through the DOM; another Chrome window stays on the Accessibility tier.
+            self.senses.dom_allowed = True
+            if self.senses.dom(r.app.bundle_id) and not self.senses.is_browser_pid(r.app.pid):
+                self.senses.dom_allowed = False
             self._set_app(r.app.bundle_id)
 
     def _set_app_none(self) -> None:
@@ -461,16 +470,14 @@ class TaskRunner:
         the goal alone can cut a control whose label shares no word with the command (S6: a Devanagari
         command lost the "Filter clients" field)."""
         try:
-            actionable = await perceive(
-                self.server,
+            actionable = await self.senses.perceive(
                 goal=st.goal,
                 bundle_id=self.bundle_id,
                 settle=True,
                 max_candidates=PLANNER_VIEW,
                 task_id=st.task_id,
             )
-            r = await perceive(
-                self.server,
+            r = await self.senses.perceive(
                 goal=st.goal,
                 bundle_id=self.bundle_id,
                 include_text_bearing=True,
@@ -783,8 +790,7 @@ class TaskRunner:
         deadline = time.monotonic() + (step.timeout_ms or 4000) / 1000
         while True:
             try:
-                r = await perceive(
-                    self.server,
+                r = await self.senses.perceive(
                     goal=step.goal,
                     bundle_id=self.bundle_id,
                     settle=True,
@@ -999,11 +1005,13 @@ def _step_ms(r: StepResult) -> float | None:
 
 
 def tier_of(method: str | None) -> Tier | None:
-    """Execution tier of an app-side method (PRD §4.3): workspace opens are T0, everything else today is
-    Accessibility (T2). T1/T3/T4 arrive with skills, the browser tier and vision."""
+    """Execution tier of a method (PRD §4.3): workspace opens are T0, browser (DOM over CDP, `dom_*`) T3,
+    everything else Accessibility (T2). T1/T4 arrive with skills and vision."""
     if not method:
         return None
-    return Tier.T0 if method.startswith("workspace") else Tier.T2
+    if method.startswith("workspace"):
+        return Tier.T0
+    return Tier.T3 if method.startswith("dom_") else Tier.T2
 
 
 def _unsupported(intent: Intent) -> str:

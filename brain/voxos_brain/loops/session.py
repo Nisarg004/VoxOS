@@ -17,6 +17,7 @@ from pathlib import Path
 
 from voxos_brain.brain.planner import Planner
 from voxos_brain.brain.risk import RiskGate
+from voxos_brain.brain.senses import Senses
 from voxos_brain.config import Config, support_dir
 from voxos_brain.ipc.server import BrainServer
 from voxos_brain.learning.decision_log import DecisionLog
@@ -109,6 +110,7 @@ async def task_session(
     bundle_id: str | None = None,
     home: Path | None = None,
     providers: ProviderSet | None = None,
+    senses: Senses | None = None,
 ) -> AsyncIterator[TaskSession]:
     home = home or support_dir()
     own = providers is None
@@ -134,6 +136,7 @@ async def task_session(
         decisions=decisions,
         bundle_id=bundle_id,
         risk_gate=RiskGate.load(home),
+        senses=senses,
     )
     try:
         yield TaskSession(runner, providers, store, decisions)

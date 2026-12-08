@@ -35,6 +35,7 @@ class FakeApp:
         self.clipboard = "clip"
         self.ws: ClientConnection | None = None
         self.on_act: Callable[[dict[str, Any]], None] | None = None
+        self.authorize_results: list[dict[str, Any]] = []  # queued overrides for act.authorize
 
     def of(self, type_: str) -> list[dict[str, Any]]:
         return [m for _, m in self.received if m["type"] == type_]
@@ -95,6 +96,16 @@ class FakeApp:
                 )
             elif t == "act.execute":
                 await self.ws.send(encode("act.result", self.act(env["payload"]), reply_to=env["id"]))
+            elif t == "act.authorize":
+                p = env["payload"]
+                res = (
+                    self.authorize_results.pop(0)
+                    if self.authorize_results
+                    else {"ok": True, "method": "authorized"}
+                )
+                await self.ws.send(
+                    encode("act.result", {"action_id": p["action_id"], **res}, reply_to=env["id"])
+                )
 
 
 @pytest.fixture
@@ -199,7 +210,10 @@ async def test_target_not_found_waits_then_fails(rig: tuple[BrainServer, FakeApp
     r = await ActionLoop(srv, bundle_id="b", preview_ms=1).run_step(
         step(act, post, max_retries=0, timeout_ms=300)
     )
-    assert r.outcome == Outcome.failed and r.error == "target not found (no higher tier before Phase 5)"
+    assert (
+        r.outcome == Outcome.failed
+        and r.error == "target not found (no higher tier before the escalation policy, S12)"
+    )
     assert app.of("act.execute") == [], "never act without a located target"
 
 
@@ -305,3 +319,84 @@ async def test_screen_changed_without_baseline_fails(rig: tuple[BrainServer, Fak
     srv, _ = rig
     check = await Verifier(srv, "b").check(Condition.model_validate({"type": "screen_changed"}))
     assert not check.ok
+
+
+# ---------------------------------------------------------------- browser tier (T3, ADR-0014)
+
+
+class FakeBrowser:
+    """Stands in for BrowserSession: DOM perception of one field, records performed actions."""
+
+    bundle_id = "com.google.Chrome"
+    connected = True
+
+    class endpoint:
+        pid = 7
+
+    def __init__(self) -> None:
+        self.value = ""
+        self.performed: list[Any] = []
+
+    async def perceive(self, **kw: Any) -> Any:
+        from voxos_brain.schemas.generated.ipc.perceive_result import PerceiveResult
+
+        cand = {
+            "id": "d-name",
+            "role": "AXTextField",
+            "identifier": "name",
+            "value": self.value,
+            "enabled": True,
+            "focused": False,
+            "frame": {"x": 1, "y": 2, "w": 3, "h": 4},
+            "source": "dom",
+        }
+        return PerceiveResult.model_validate(
+            {
+                "app": {"bundle_id": self.bundle_id, "name": "Google Chrome"},
+                "timestamp": 1,
+                "url": "http://127.0.0.1:47812/",
+                "state_hash": f"sha256:dom-{self.value}",
+                "candidates": [cand],
+                "secure_fields_present": False,
+                "located": [{"count": 1, "candidate_id": "d-name"}] if kw.get("locate_queries") else None,
+            }
+        )
+
+    async def perform(self, request: Any, *, timeout_s: float, cancel: Any = None) -> Any:
+        from voxos_brain.schemas.generated.ipc.act_result import ActResult
+
+        self.performed.append(request)
+        self.value = request.action.value or ""
+        return ActResult(action_id=request.action_id, ok=True, method="dom_fill")
+
+
+async def test_browser_actions_need_the_apps_authorization(rig: tuple[BrainServer, FakeApp]) -> None:
+    from voxos_brain.brain.senses import Senses
+
+    srv, app = rig
+    browser = FakeBrowser()
+    loop = ActionLoop(srv, bundle_id="com.google.Chrome", preview_ms=1, senses=Senses(srv, browser))  # type: ignore[arg-type]
+    post = {"type": "element_value_equals", "query": fp("name"), "value": "Asha"}
+    r = await loop.run_step(step(SET_NAME, post))
+    assert r.outcome == Outcome.verified and r.method == "dom_fill"
+    order = [m["type"] for _, m in app.received if m["type"].startswith("act.")]
+    assert order == ["act.preview", "act.authorize"], "preview, then the guard, then the DOM action"
+    auth = app.of("act.authorize")[0]["payload"]
+    assert auth["tier"] == "T3" and auth["action_id"] == app.of("act.preview")[0]["payload"]["action_id"]
+    assert app.of("act.execute") == [] and app.of("perceive.request") == [], (
+        "the DOM tier never asks the app's AX"
+    )
+    assert len(browser.performed) == 1
+
+
+async def test_refused_authorization_means_nothing_happens(rig: tuple[BrainServer, FakeApp]) -> None:
+    from voxos_brain.brain.senses import Senses
+
+    srv, app = rig
+    browser = FakeBrowser()
+    app.authorize_results = [{"ok": False, "error": {"code": "paused", "message": "Esc"}}]
+    loop = ActionLoop(srv, bundle_id="com.google.Chrome", preview_ms=1, senses=Senses(srv, browser))  # type: ignore[arg-type]
+    post = {"type": "element_value_equals", "query": fp("name"), "value": "Asha"}
+    r = await loop.run_step(step(SET_NAME, post))
+    assert r.outcome == Outcome.cancelled
+    assert browser.performed == [], "a refused T3 action is never performed"

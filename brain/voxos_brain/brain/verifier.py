@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from voxos_brain.brain.perception import PerceptionFailed, perceive
+from voxos_brain.brain.senses import Senses
 from voxos_brain.ipc.server import BrainServer
 from voxos_brain.schemas.generated.common import Action, ActionType, Condition, ConditionType, ElementQuery
 from voxos_brain.schemas.generated.ipc.act_execute import ActExecute
@@ -42,13 +43,15 @@ class Check:
 
 
 class Verifier:
-    def __init__(self, server: BrainServer, bundle_id: str | None = None) -> None:
+    def __init__(
+        self, server: BrainServer, bundle_id: str | None = None, *, senses: Senses | None = None
+    ) -> None:
         self.server = server
         self.bundle_id = bundle_id
+        self.senses = senses or Senses(server)
 
     async def _perceive(self, query: ElementQuery | None, settle: bool) -> PerceiveResult:
-        return await perceive(
-            self.server,
+        return await self.senses.perceive(
             bundle_id=self.bundle_id,
             settle=settle,
             locate=[query] if query else None,
