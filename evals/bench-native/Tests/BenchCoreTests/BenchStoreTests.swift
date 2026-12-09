@@ -238,4 +238,29 @@ final class BenchStoreTests: XCTestCase {
         XCTAssertGreaterThan(star.minY, g.rect(for: "nolabel_approve")!.maxY, "icons sit below the text buttons")
         XCTAssertGreaterThan(g.canvasSize.height, g.statusY + 2 * NoLabelGeometry.statusLineHeight)
     }
+
+    func testRenamedAXIDsChangeOnlyWhatAXSees() throws {
+        let stable = LayoutDescriptor(variant: .b, seed: 0)
+        XCTAssertEqual(stable.axID("form_save"), "form_save")
+        let renamed = LayoutDescriptor(variant: .b, seed: 0, axIDs: .renamed)
+        let ax = renamed.axID("form_save")
+        XCTAssertNotEqual(ax, "form_save")
+        XCTAssertFalse(ax.contains("save"), "the renamed identifier carries nothing of the old one")
+        XCTAssertEqual(ax, LayoutDescriptor(variant: .b, seed: 7, axIDs: .renamed).axID("form_save"), "deterministic")
+        XCTAssertNotEqual(ax, LayoutDescriptor(variant: .c, seed: 0, axIDs: .renamed).axID("form_save"))
+        let ids = renamed.orderedElementIDs
+        XCTAssertEqual(Set(ids.map(renamed.axID)).count, Set(ids).count, "no collisions")
+        XCTAssertEqual(renamed.elementID(forAX: ax, among: ids + ["form_save"]), "form_save")
+
+        // Events and state keep the real ids; a reset without ax_ids goes back to stable.
+        let store = BenchStore()
+        store.reset(variant: .c, axIDs: .renamed)
+        XCTAssertEqual(store.snapshot.objectValue?["ax_ids"], "renamed")
+        try store.set("form_name", value: .string("Ravi"), via: .oracle)
+        try store.press("form_save", via: .oracle)
+        XCTAssertEqual(store.events.last?.id, "form_save")
+        XCTAssertEqual(store.events.last?.value.objectValue?["name"], "Ravi", "each save carries its record")
+        store.reset(variant: .c)
+        XCTAssertEqual(store.axIDs, .stable)
+    }
 }

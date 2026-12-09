@@ -16,9 +16,9 @@ struct ListScreen: View {
                 }
                 .tag(client.row)
                 .accessibilityElement(children: .combine)
-                .accessibilityIdentifier(client.elementID)
+                .accessibilityIdentifier(store.layout.axID(client.elementID))
             }
-            .accessibilityIdentifier("list_clients")
+            .accessibilityIdentifier(store.layout.axID("list_clients"))
             if store.layout.listSearchAtBottom { searchField }
             Text("Selected: \(store.string("list.selected"))")
                 .foregroundStyle(.secondary)
@@ -28,7 +28,10 @@ struct ListScreen: View {
     }
 
     private var searchField: some View {
-        BenchTextField(id: "list_search", label: store.layout.label("list_search"), text: store.string("list.query")) {
+        BenchTextField(
+            id: "list_search", axID: store.layout.axID("list_search"), label: store.layout.label("list_search"),
+            text: store.string("list.query")
+        ) {
             store.uiSet("list_search", .string($0))
         }
     }
@@ -51,7 +54,7 @@ struct TableScreen: View {
                 ForEach(order, id: \.self) { column in
                     let id = "table_sort_\(column.rawValue)"
                     Button(store.layout.label(id)) { store.uiPress(id) }
-                        .accessibilityIdentifier(id)
+                        .accessibilityIdentifier(store.layout.axID(id))
                 }
                 Spacer()
                 Text("Sort: \(store.state["table.sort"]?.stringValue ?? "none")").foregroundStyle(.secondary)
@@ -62,7 +65,7 @@ struct TableScreen: View {
                 column(order[2])
                 column(order[3])
             }
-            .accessibilityIdentifier("table_filings")
+            .accessibilityIdentifier(store.layout.axID("table_filings"))
             Text("Selected: \(store.state["table.selected"]?.stringValue ?? "none")").foregroundStyle(.secondary)
         }
         .padding(.horizontal)
@@ -75,7 +78,7 @@ struct TableScreen: View {
         switch column {
         case .client:
             TableColumn("Client", value: \.client) { row in
-                AnyView(Text(row.client).accessibilityIdentifier(row.elementID))
+                AnyView(Text(row.client).accessibilityIdentifier(store.layout.axID(row.elementID)))
             }
         case .period:
             TableColumn("Period", value: \.periodIndex) { row in AnyView(Text(row.period)) }
@@ -131,13 +134,13 @@ struct SlowScreen: View {
             if store.bool("slow.loaded") {
                 let count = store.int("slow.count")
                 List(SeedData.slowItems(seed: store.seed, count: count), id: \.self) { Text($0) }
-                    .accessibilityIdentifier("slow_items")
+                    .accessibilityIdentifier(store.layout.axID("slow_items"))
                 Button(store.layout.label("slow_more")) { store.uiPress("slow_more") }
                     .disabled(count >= BenchStore.slowMaxCount)
-                    .accessibilityIdentifier("slow_more")
+                    .accessibilityIdentifier(store.layout.axID("slow_more"))
             } else {
                 ProgressView("Loading…")
-                    .accessibilityIdentifier("slow_progress")
+                    .accessibilityIdentifier(store.layout.axID("slow_progress"))
             }
         }
         .padding(.horizontal)

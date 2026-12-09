@@ -64,6 +64,7 @@ public final class BenchStore {
     public static let slowMaxCount = 25
 
     public private(set) var variant: BenchVariant
+    public private(set) var axIDs: AXIDMode = .stable
     public private(set) var seed: Int
     public private(set) var scenario: String?
     public private(set) var screen: BenchScreen
@@ -95,18 +96,24 @@ public final class BenchStore {
 
     /// Resets state and clears events. Missing `variant`/`seed` keep the current values; a missing `screen`
     /// goes to the start screen (`form`).
+    /// A missing `axIDs` means `stable` (renamed identifiers never leak into the next case).
     public func reset(
-        variant: BenchVariant? = nil, seed: Int? = nil, scenario: String? = nil, screen: BenchScreen? = nil
+        variant: BenchVariant? = nil, seed: Int? = nil, scenario: String? = nil, screen: BenchScreen? = nil,
+        axIDs: AXIDMode = .stable
     ) {
         applyReset(
-            variant: variant ?? self.variant, seed: seed ?? self.seed, scenario: scenario, screen: screen ?? .form)
+            variant: variant ?? self.variant, seed: seed ?? self.seed, scenario: scenario, screen: screen ?? .form,
+            axIDs: axIDs)
     }
 
-    private func applyReset(variant: BenchVariant, seed: Int, scenario: String?, screen: BenchScreen) {
+    private func applyReset(
+        variant: BenchVariant, seed: Int, scenario: String?, screen: BenchScreen, axIDs: AXIDMode = .stable
+    ) {
         self.variant = variant
         self.seed = seed
         self.scenario = scenario
-        layout = LayoutDescriptor(variant: variant, seed: seed)
+        self.axIDs = axIDs
+        layout = LayoutDescriptor(variant: variant, seed: seed, axIDs: axIDs)
         clients = SeedData.clients(seed: seed, count: ElementRegistry.clientCount)
         filings = SeedData.filings(seed: seed, count: ElementRegistry.filingCount)
         state = Self.initialState
@@ -162,6 +169,7 @@ public final class BenchStore {
             "seed": .number(Double(seed)),
             "scenario": scenario.map { .string($0) } ?? .null,
             "screen": .string(screen.rawValue),
+            "ax_ids": .string(axIDs.rawValue),
             "state": .object(state),
             "events": .array(events.map(\.json)),
         ])
@@ -245,13 +253,15 @@ public final class BenchStore {
         switch id {
         case "form_save":
             kind = .submit
-            state["form.saved"] = .object([
+            let saved = JSONValue.object([
                 "name": state["form.name"] ?? "",
                 "email": state["form.email"] ?? "",
                 "category": state["form.category"] ?? "",
                 "date": state["form.date"] ?? "",
                 "password_set": state["form.password_set"] ?? false,
             ])
+            state["form.saved"] = saved
+            value = saved  // each save is judged on its own in batch runs
         case "form_clear":
             for key in ["form.name", "form.email", "form.category", "form.date", "form.password_set"] {
                 state[key] = Self.initialState[key]

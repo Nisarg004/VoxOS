@@ -7,6 +7,8 @@ import SwiftUI
 /// field being typed into).
 struct BenchTextField: NSViewRepresentable {
     let id: String
+    /// The identifier exposed to AX (`layout.axID(id)`; differs from `id` when identifiers are renamed).
+    var axID: String? = nil
     let label: String
     var secure = false
     /// The value to show; nil leaves the field alone (secure fields: the store never holds the text).
@@ -15,7 +17,7 @@ struct BenchTextField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSTextField {
         let field: NSTextField = secure ? ReportingSecureTextField() : ReportingTextField()
-        field.identifier = NSUserInterfaceItemIdentifier(id)
+        field.identifier = NSUserInterfaceItemIdentifier(axID ?? id)
         field.delegate = context.coordinator
         field.bezelStyle = .roundedBezel
         field.lineBreakMode = .byTruncatingTail
@@ -27,6 +29,8 @@ struct BenchTextField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.onChange = onChange
+        let exposed = axID ?? id
+        if field.identifier?.rawValue != exposed { field.identifier = NSUserInterfaceItemIdentifier(exposed) }
         field.placeholderString = label
         field.setAccessibilityLabel(label)
         // Programmatic writes do not call the delegate, so this never echoes back into the store.

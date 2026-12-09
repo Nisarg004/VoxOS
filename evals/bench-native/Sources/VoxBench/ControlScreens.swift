@@ -10,22 +10,22 @@ struct MenusScreen: View {
             Menu(layout.label("menu_actions")) {
                 ForEach(layout.menuItemOrder, id: \.self) { id in
                     Button(layout.label(id), role: id == "menu_delete" ? .destructive : nil) { store.uiPress(id) }
-                        .accessibilityIdentifier(id)
+                        .accessibilityIdentifier(store.layout.axID(id))
                 }
             }
             .fixedSize()
-            .accessibilityIdentifier("menu_actions")
+            .accessibilityIdentifier(store.layout.axID("menu_actions"))
 
             Text(layout.label("menus_context_target"))
                 .padding(16)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.15)))
                 .contextMenu {
                     Button(layout.label("ctx_copy_id")) { store.uiPress("ctx_copy_id") }
-                        .accessibilityIdentifier("ctx_copy_id")
+                        .accessibilityIdentifier(store.layout.axID("ctx_copy_id"))
                     Button(layout.label("ctx_flag")) { store.uiPress("ctx_flag") }
-                        .accessibilityIdentifier("ctx_flag")
+                        .accessibilityIdentifier(store.layout.axID("ctx_flag"))
                 }
-                .accessibilityIdentifier("menus_context_target")
+                .accessibilityIdentifier(store.layout.axID("menus_context_target"))
 
             Text("Menu bar: Bench > Mark reviewed (⌘R)").foregroundStyle(.secondary)
             Text(
@@ -46,9 +46,9 @@ struct ModalsScreen: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Button(layout.label("modal_open")) { store.uiPress("modal_open") }
-                    .accessibilityIdentifier("modal_open")
+                    .accessibilityIdentifier(store.layout.axID("modal_open"))
                 Button(layout.label("alert_open")) { store.uiPress("alert_open") }
-                    .accessibilityIdentifier("alert_open")
+                    .accessibilityIdentifier(store.layout.axID("alert_open"))
             }
             Text("Note: \(store.string("modal.note"))  Confirmed: \(String(store.bool("modal.confirmed")))")
                 .foregroundStyle(.secondary)
@@ -67,17 +67,20 @@ struct NoteSheet: View {
         let layout = store.layout
         VStack(alignment: .leading, spacing: 12) {
             Text(store.variant == .c ? "Compose a note" : "Add a note").font(.headline)
-            BenchTextField(id: "modal_note", label: layout.label("modal_note"), text: store.string("modal.draft")) {
+            BenchTextField(
+                id: "modal_note", axID: store.layout.axID("modal_note"), label: layout.label("modal_note"),
+                text: store.string("modal.draft")
+            ) {
                 store.uiSet("modal_note", .string($0))
             }
             HStack {
                 Spacer()
                 Button(layout.label("modal_cancel")) { store.uiPress("modal_cancel") }
                     .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("modal_cancel")
+                    .accessibilityIdentifier(store.layout.axID("modal_cancel"))
                 Button(layout.label("modal_confirm")) { store.uiPress("modal_confirm") }
                     .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("modal_confirm")
+                    .accessibilityIdentifier(store.layout.axID("modal_confirm"))
             }
         }
         .padding(20)
@@ -94,18 +97,18 @@ struct TogglesScreen: View {
             ForEach(layout.toggleOrder, id: \.self) { id in
                 Toggle(layout.label(id), isOn: store.toggleBinding(id))
                     .accessibilityLabel(layout.label(id))
-                    .accessibilityIdentifier(id)
+                    .accessibilityIdentifier(store.layout.axID(id))
             }
             Slider(value: volume, in: ElementRegistry.volumeRange, step: 1) {
                 Text(layout.label("slider_volume"))
             }
             .accessibilityLabel(layout.label("slider_volume"))
-            .accessibilityIdentifier("slider_volume")
+            .accessibilityIdentifier(store.layout.axID("slider_volume"))
             Stepper(value: count, in: ElementRegistry.countRange) {
                 Text("\(layout.label("stepper_count")): \(store.int("stepper.count"))")
             }
             .accessibilityLabel(layout.label("stepper_count"))
-            .accessibilityIdentifier("stepper_count")
+            .accessibilityIdentifier(store.layout.axID("stepper_count"))
         }
         .formStyle(.grouped)
     }
@@ -161,14 +164,14 @@ struct MovingScreen: View {
         HStack {
             if store.layout.movingCancelFirst { cancelButton }
             Button(store.layout.label("moving_continue")) { store.uiPress("moving_continue") }
-                .accessibilityIdentifier("moving_continue")
+                .accessibilityIdentifier(store.layout.axID("moving_continue"))
             if !store.layout.movingCancelFirst { cancelButton }
         }
     }
 
     private var cancelButton: some View {
         Button(store.layout.label("moving_cancel")) { store.uiPress("moving_cancel") }
-            .accessibilityIdentifier("moving_cancel")
+            .accessibilityIdentifier(store.layout.axID("moving_cancel"))
     }
 
     private func alignment(_ anchor: MovingAnchor) -> Alignment {

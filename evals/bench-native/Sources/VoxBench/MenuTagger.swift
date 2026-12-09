@@ -48,8 +48,10 @@ final class MenuTagger: NSObject {
     private func apply(_ ids: [String], to menu: NSMenu) {
         let layout = store.layout
         for item in menu.items {
-            if let id = ids.first(where: { layout.label($0) == item.title }), item.identifier?.rawValue != id {
-                item.identifier = NSUserInterfaceItemIdentifier(id)
+            if let id = ids.first(where: { layout.label($0) == item.title }),
+                item.identifier?.rawValue != layout.axID(id)
+            {
+                item.identifier = NSUserInterfaceItemIdentifier(layout.axID(id))
             }
         }
     }

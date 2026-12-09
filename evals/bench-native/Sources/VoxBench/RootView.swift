@@ -10,10 +10,10 @@ struct RootView: View {
                 ForEach(store.layout.sidebarOrder) { screen in
                     Text(store.layout.title(screen))
                         .tag(screen)
-                        .accessibilityIdentifier(screen.navID)
+                        .accessibilityIdentifier(store.layout.axID(screen.navID))
                 }
             }
-            .accessibilityIdentifier("sidebar")
+            .accessibilityIdentifier(store.layout.axID("sidebar"))
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
             ScreenView(store: store, screen: store.screen)
@@ -25,9 +25,9 @@ struct RootView: View {
         }
         .alert(Text(alertTitle), isPresented: alertBinding) {
             Button(store.layout.label("alert_ok")) { store.uiPress("alert_ok") }
-                .accessibilityIdentifier("alert_ok")
+                .accessibilityIdentifier(store.layout.axID("alert_ok"))
             Button(store.layout.label("alert_cancel"), role: .cancel) { store.uiPress("alert_cancel") }
-                .accessibilityIdentifier("alert_cancel")
+                .accessibilityIdentifier(store.layout.axID("alert_cancel"))
         } message: {
             Text("This is a bench alert. Choose OK or Cancel.")
         }
@@ -76,7 +76,7 @@ struct ScreenView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(store.layout.title(screen))
                 .font(.title2.bold())
-                .accessibilityIdentifier("screen_title")
+                .accessibilityIdentifier(store.layout.axID("screen_title"))
                 .padding([.top, .horizontal])
             content
         }

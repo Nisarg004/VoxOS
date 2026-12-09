@@ -40,19 +40,19 @@ struct FormScreen: View {
     private var saveButton: some View {
         Button(store.layout.label("form_save")) { store.uiPress("form_save") }
             .keyboardShortcut(.defaultAction)
-            .accessibilityIdentifier("form_save")
+            .accessibilityIdentifier(store.layout.axID("form_save"))
     }
 
     private var clearButton: some View {
         Button(store.layout.label("form_clear"), role: .destructive) { store.uiPress("form_clear") }
-            .accessibilityIdentifier("form_clear")
+            .accessibilityIdentifier(store.layout.axID("form_clear"))
     }
 
     @ViewBuilder private var savedSummary: some View {
         if let saved = store.state["form.saved"]?.objectValue {
             Text("Saved: \(saved["name"]?.stringValue ?? "") <\(saved["email"]?.stringValue ?? "")>")
                 .foregroundStyle(.secondary)
-                .accessibilityIdentifier("form_saved_summary")
+                .accessibilityIdentifier(store.layout.axID("form_saved_summary"))
         }
     }
 
@@ -62,7 +62,9 @@ struct FormScreen: View {
         case "form_name", "form_email":
             let key = id == "form_name" ? "form.name" : "form.email"
             LabeledContent(label) {
-                BenchTextField(id: id, label: label, text: store.string(key)) { store.uiSet(id, .string($0)) }
+                BenchTextField(id: id, axID: store.layout.axID(id), label: label, text: store.string(key)) {
+                    store.uiSet(id, .string($0))
+                }
             }
         case "form_category":
             Picker(label, selection: categoryBinding) {
@@ -70,16 +72,17 @@ struct FormScreen: View {
             }
             .pickerStyle(.menu)
             .accessibilityLabel(label)
-            .accessibilityIdentifier(id)
+            .accessibilityIdentifier(store.layout.axID(id))
         case "form_date":
             DatePicker(label, selection: dateBinding, displayedComponents: .date)
                 .accessibilityLabel(label)
-                .accessibilityIdentifier(id)
+                .accessibilityIdentifier(store.layout.axID(id))
         default:
             LabeledContent(label) {
                 // nil: the secure text stays inside the NSSecureTextField; "" clears it after a reset or clear.
                 BenchTextField(
-                    id: id, label: label, secure: true, text: store.bool("form.password_set") ? nil : ""
+                    id: id, axID: store.layout.axID(id), label: label, secure: true,
+                    text: store.bool("form.password_set") ? nil : ""
                 ) { store.uiSet(id, .string($0)) }
             }
         }

@@ -32,7 +32,7 @@ struct VoxBenchApp: App {
                     store.uiPress("menubar_mark_reviewed")
                 }
                 .keyboardShortcut("r", modifiers: .command)
-                .accessibilityIdentifier("menubar_mark_reviewed")
+                .accessibilityIdentifier(store.layout.axID("menubar_mark_reviewed"))
             }
         }
     }

@@ -35,6 +35,14 @@ public enum BenchScreen: String, CaseIterable, Codable, Sendable, Identifiable {
 }
 
 /// Where the moving "Continue" button sits inside its area.
+/// How element ids are exposed as AX identifiers. `renamed` stands in for an app update that regenerates its
+/// identifiers (S14 self-healing): every exposed identifier is replaced by an unrelated, deterministic one.
+/// Events and state keep the real ids, so the bench's record never changes meaning.
+public enum AXIDMode: String, CaseIterable, Codable, Sendable {
+    case stable
+    case renamed
+}
+
 public enum MovingAnchor: String, CaseIterable, Sendable {
     case topLeading
     case top
@@ -58,6 +66,7 @@ public enum FilingColumn: String, CaseIterable, Sendable {
 public struct LayoutDescriptor: Equatable, Sendable {
     public let variant: BenchVariant
     public let seed: Int
+    public let axIDs: AXIDMode
     public let sidebarOrder: [BenchScreen]
     public let screenTitles: [BenchScreen: String]
     /// Visible label per element id (screen 9 labels are drawn, not exposed to AX).
@@ -80,9 +89,10 @@ public struct LayoutDescriptor: Equatable, Sendable {
     /// Icon-only buttons of the no-label screen (no text at all: OCR can't find them, a VLM can; ADR-0015).
     public let nolabelIconOrder: [String]
 
-    public init(variant: BenchVariant, seed: Int) {
+    public init(variant: BenchVariant, seed: Int, axIDs: AXIDMode = .stable) {
         self.variant = variant
         self.seed = seed
+        self.axIDs = axIDs
         let natural = BenchScreen.allCases
         switch variant {
         case .a: sidebarOrder = natural
@@ -130,6 +140,23 @@ public struct LayoutDescriptor: Equatable, Sendable {
     }
 
     public func label(_ id: String) -> String { labels[id] ?? id }
+
+    /// The AX identifier exposed for element `id` (`id` itself unless identifiers are renamed).
+    public func axID(_ id: String) -> String {
+        guard axIDs == .renamed else { return id }
+        // FNV-1a over id + variant: stable across launches, unrelated to the id's text.
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in "\(id)#\(variant.rawValue)".utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100_0000_01b3
+        }
+        return "el-" + String(hash & 0xFF_FFFF_FFFF, radix: 16)
+    }
+
+    /// The element id behind an exposed AX identifier (inverse of `axID` over the known ids).
+    public func elementID(forAX ax: String, among ids: [String]) -> String? {
+        ids.first { axID($0) == ax }
+    }
 
     public func title(_ screen: BenchScreen) -> String { screenTitles[screen] ?? screen.rawValue }
 

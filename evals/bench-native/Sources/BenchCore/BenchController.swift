@@ -71,7 +71,14 @@ public struct BenchController {
             }
             screen = parsed
         }
-        store.reset(variant: variant, seed: seed, scenario: scenario, screen: screen)
+        var axIDs = AXIDMode.stable
+        if let raw = body["ax_ids"], raw != .null {
+            guard let name = raw.stringValue, let parsed = AXIDMode(rawValue: name) else {
+                throw BenchError("ax_ids must be \"stable\" or \"renamed\"")
+            }
+            axIDs = parsed
+        }
+        store.reset(variant: variant, seed: seed, scenario: scenario, screen: screen, axIDs: axIDs)
     }
 
     private func oracle(_ body: [String: JSONValue]) throws(BenchError) {
