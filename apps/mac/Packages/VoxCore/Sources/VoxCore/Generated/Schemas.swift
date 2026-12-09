@@ -1319,7 +1319,9 @@ public struct ConfirmRequest: Codable, Equatable, Sendable {
     /// risk (default): approve a high-risk step. requests: a spoken command was heard as several
     /// unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never
     /// approves a risky step. step: watch-mode validation of a newly taught skill, one
-    /// confirmation before each step (ADR-0016).
+    /// confirmation before each step (ADR-0016). batch: run a skill for every row of a file,
+    /// after the column mapping preview in the readback (ADR-0017); risky steps inside still
+    /// confirm per row.
     public let kind: ConfirmKind?
     public let readback: [ReadbackField]
     public let requestID: String
@@ -1349,8 +1351,11 @@ public struct ConfirmRequest: Codable, Equatable, Sendable {
 /// risk (default): approve a high-risk step. requests: a spoken command was heard as several
 /// unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never
 /// approves a risky step. step: watch-mode validation of a newly taught skill, one
-/// confirmation before each step (ADR-0016).
+/// confirmation before each step (ADR-0016). batch: run a skill for every row of a file,
+/// after the column mapping preview in the readback (ADR-0017); risky steps inside still
+/// confirm per row.
 public enum ConfirmKind: String, Codable, Equatable, Sendable {
+    case batch = "batch"
     case requests = "requests"
     case risk = "risk"
     case step = "step"

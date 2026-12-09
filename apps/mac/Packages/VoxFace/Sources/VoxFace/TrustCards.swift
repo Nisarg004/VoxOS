@@ -40,6 +40,7 @@ enum TrustCopy {
         switch k {
         case .requests: L10n.t("card.heard_right")
         case .step: L10n.t("card.trying_skill")
+        case .batch: L10n.t("card.batch")
         default: L10n.t("card.waiting")
         }
     }
@@ -48,6 +49,7 @@ enum TrustCopy {
         switch k {
         case .requests: L10n.t("card.yes_all")
         case .step: L10n.t("card.yes_step")
+        case .batch: L10n.t("card.yes_batch")
         default: L10n.t("card.yes")
         }
     }

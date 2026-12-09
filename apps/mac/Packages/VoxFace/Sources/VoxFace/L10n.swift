@@ -36,6 +36,8 @@ public enum L10n {
         "card.yes": ("Yes, do it", "हाँ, कर दो"),
         "card.trying_skill": ("Trying the new skill", "नई स्किल आज़मा रहे हैं"),
         "card.yes_step": ("Yes, this step", "हाँ, यह स्टेप"),
+        "card.batch": ("Check the columns before I start", "शुरू करने से पहले कॉलम देख लीजिए"),
+        "card.yes_batch": ("Yes, run every row", "हाँ, सारी पंक्तियाँ चलाओ"),
         "card.yes_all": ("Yes, do all of it", "हाँ, सब कर दो"),
         "card.cancel": ("Cancel", "रद्द करें"),
         "card.say_yes_no": ("Or say “haan” or “nahi”.", "या बोलिए “हाँ” या “नहीं”।"),

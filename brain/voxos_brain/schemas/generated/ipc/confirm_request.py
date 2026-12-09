@@ -10,12 +10,13 @@ from .. import common
 
 class ConfirmKind(StrEnum):
     """
-    risk (default): approve a high-risk step. requests: a spoken command was heard as several unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never approves a risky step. step: watch-mode validation of a newly taught skill, one confirmation before each step (ADR-0016).
+    risk (default): approve a high-risk step. requests: a spoken command was heard as several unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never approves a risky step. step: watch-mode validation of a newly taught skill, one confirmation before each step (ADR-0016). batch: run a skill for every row of a file, after the column mapping preview in the readback (ADR-0017); risky steps inside still confirm per row.
     """
 
     risk = "risk"
     requests = "requests"
     step = "step"
+    batch = "batch"
 
 
 class ReadbackField(BaseModel):
@@ -40,7 +41,7 @@ class ConfirmRequest(BaseModel):
     kind: Annotated[
         ConfirmKind | None,
         Field(
-            description="risk (default): approve a high-risk step. requests: a spoken command was heard as several unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never approves a risky step. step: watch-mode validation of a newly taught skill, one confirmation before each step (ADR-0016).",
+            description="risk (default): approve a high-risk step. requests: a spoken command was heard as several unrelated requests; approve doing all of them (ADR-0011). A requests confirmation never approves a risky step. step: watch-mode validation of a newly taught skill, one confirmation before each step (ADR-0016). batch: run a skill for every row of a file, after the column mapping preview in the readback (ADR-0017); risky steps inside still confirm per row.",
             title="ConfirmKind",
         ),
     ] = None
