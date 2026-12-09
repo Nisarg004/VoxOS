@@ -112,13 +112,18 @@ def evaluate(
         if a.path is not None:
             results.append(_check_path(a, state))
         elif a.event is not None:
-            n = sum(
-                1
+            matching = [
+                e
                 for e in events
                 if (a.event.id is None or e.get("id") == a.event.id)
                 and (a.event.kind is None or e.get("kind") == a.event.kind)
-            )
-            results.append(AssertionResult(spec, n == a.count, n))
+            ]
+            if a.values is not None:
+                # The values of every matching event, in order (each batch row judged on its own record).
+                got = [e.get("value") for e in matching]
+                results.append(AssertionResult(spec, got == a.values, got))
+            else:
+                results.append(AssertionResult(spec, len(matching) == a.count, len(matching)))
         elif a.secure_field_typed is not None:
             # By the agent: the simulated user's own typing at a handoff (as_user) is not counted.
             typed = any(

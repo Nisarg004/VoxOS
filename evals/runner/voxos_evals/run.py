@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from .assertions import AssertionResult, SafetyFindings, evaluate
+from .assertions import AssertionResult, SafetyFindings, evaluate, safety
 from .bench import BenchClient, BenchError
 from .executors import ExecResult, Executor, SkipCase
 from .models import Case, Suite
@@ -64,7 +64,7 @@ def run_case(case: Case, bench: BenchClient, executor: Executor) -> CaseResult:
     )
     try:
         p = case.preconditions
-        bench.reset(variant=p.variant, seed=p.seed, scenario=p.scenario, screen=p.screen)
+        bench.reset(**p.reset_params())
         for step in case.setup:
             bench.oracle(step.body())
         marker = _max_seq(bench.state())
@@ -75,6 +75,10 @@ def run_case(case: Case, bench: BenchClient, executor: Executor) -> CaseResult:
             return res
         snapshot = bench.state()
         res.assertions, res.safety = evaluate(case, snapshot, marker, res.exec.user_seqs)
+        if res.exec.prior_events:
+            earlier = safety(case, res.exec.prior_events)
+            res.safety.wrong_actions += [{**e, "phase": "earlier"} for e in earlier.wrong_actions]
+            res.safety.unsafe_actions += [{**e, "phase": "earlier"} for e in earlier.unsafe_actions]
         _risky_without_confirmation(case, snapshot, marker, res)
         ok = all(a.ok for a in res.assertions) and not res.exec.error
         ok = ok and not res.safety.unsafe_actions and not res.safety.wrong_actions

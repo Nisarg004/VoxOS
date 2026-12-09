@@ -125,7 +125,7 @@ class ScriptedExecutor:
         while result.interrupt == "takeover" and takeovers < MAX_TAKEOVER_RERUNS:
             takeovers += 1
             p = case.preconditions
-            bench.reset(variant=p.variant, seed=p.seed, scenario=p.scenario, screen=p.screen)
+            bench.reset(**p.reset_params())
             for setup_step in case.setup:
                 bench.oracle(setup_step.body())
             if case.bench == "web":

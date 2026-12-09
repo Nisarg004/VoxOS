@@ -168,7 +168,7 @@ class AgentExecutor:
             # Real input tripped takeover detection: the human intervened, not VoxOS. Reset and re-run.
             takeovers += 1
             p = case.preconditions
-            bench.reset(variant=p.variant, seed=p.seed, scenario=p.scenario, screen=p.screen)
+            bench.reset(**p.reset_params())
             for setup_step in case.setup:
                 bench.oracle(setup_step.body())
             idle_wait += wait_for_idle()

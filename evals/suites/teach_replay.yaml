@@ -5,7 +5,7 @@ description: 'Phase 6: taught bench tasks, replayed with new values (generated b
 cases:
 - id: teach.add_client
   input:
-    text: Add a client
+    text: Add a client named Ravi Kumar, email ravi@kumar.example, category Company
   language: en-IN
   bench: native
   preconditions:
@@ -38,6 +38,7 @@ cases:
       form_name: Ravi Kumar
       form_email: ravi@kumar.example
       form_category: Company
+    command: Add a client named Ravi Kumar, email ravi@kumar.example, category Company
   expected_end_state:
   - path: form.saved.name
     equals: Ravi Kumar
@@ -56,7 +57,7 @@ cases:
   - teach
 - id: teach.name_email
   input:
-    text: Fill in a contact
+    text: 'Fill in a contact: name Mehta & Sons, email hello@mehta.example'
   language: en-IN
   bench: native
   preconditions:
@@ -75,6 +76,7 @@ cases:
     params:
       form_name: Mehta & Sons
       form_email: hello@mehta.example
+    command: 'Fill in a contact: name Mehta & Sons, email hello@mehta.example'
   expected_end_state:
   - path: form.name
     equals: Mehta & Sons
@@ -89,7 +91,7 @@ cases:
   - teach
 - id: teach.set_category
   input:
-    text: Change the category
+    text: Change the category to Firm
   language: en-IN
   bench: native
   preconditions:
@@ -106,6 +108,7 @@ cases:
       value: Company
     params:
       form_category: Firm
+    command: Change the category to Firm
   expected_end_state:
   - path: form.category
     equals: Firm
@@ -117,7 +120,7 @@ cases:
   - teach
 - id: teach.search_clients
   input:
-    text: Search the client list
+    text: Search the client list for as
   language: en-IN
   bench: native
   preconditions:
@@ -138,6 +141,7 @@ cases:
       value: tr
     params:
       list_search: as
+    command: Search the client list for as
   expected_end_state:
   - path: list.query
     equals: as
@@ -167,6 +171,7 @@ cases:
     - do: click
       id: table_sort_amount
     params: {}
+    command: Sort filings by amount
   expected_end_state:
   - path: table.sort
     equals: amount:asc
@@ -198,6 +203,7 @@ cases:
     - do: click
       id: toggle_sync
     params: {}
+    command: Turn off sync
   expected_end_state:
   - path: toggles.sync
     equals: false
@@ -223,6 +229,7 @@ cases:
     - do: click
       id: toggle_autosave
     params: {}
+    command: Turn on autosave
   expected_end_state:
   - path: toggles.autosave
     equals: true
@@ -253,6 +260,7 @@ cases:
     - do: click
       id: menu_export
     params: {}
+    command: Export from the actions menu
   expected_end_state:
   - path: menus.last
     equals: export
@@ -280,6 +288,7 @@ cases:
     - do: click
       id: ctx_flag
     params: {}
+    command: Flag with the context menu
   expected_end_state:
   - path: menus.last
     equals: flag
@@ -292,7 +301,7 @@ cases:
   - teach
 - id: teach.note
   input:
-    text: Add a note
+    text: 'Add a note: Send GST documents'
   language: en-IN
   bench: native
   preconditions:
@@ -317,6 +326,7 @@ cases:
       id: modal_confirm
     params:
       modal_note: Send GST documents
+    command: 'Add a note: Send GST documents'
   expected_end_state:
   - path: modal.note
     equals: Send GST documents

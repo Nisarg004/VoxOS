@@ -22,7 +22,13 @@ voxos-eval = "voxos_evals.cli:main"
 voxos-brain = { path = "../../brain", editable = true }
 
 [dependency-groups]
-dev = ["pytest>=9.2", "mypy>=2.4", "ruff>=0.17", "types-pyyaml>=6.0"]
+dev = [
+    "pytest>=9.2",
+    "mypy>=2.4",
+    "ruff>=0.17",
+    "types-pyyaml>=6.0",
+    "types-openpyxl>=3.1.5.20261204",
+]
 
 [build-system]
 requires = ["hatchling"]

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Phase 6 (S13): teach → replay on bench-native. A demonstrator in the eval process teaches each task with plain
-# HID input (it moves the pointer and types), VoxOS validates and replays it. Hands off the Mac while it runs;
-# the screen must stay unlocked. No cloud credit.
-# Usage: scripts/eval_teach.sh [extra voxos-eval run args, e.g. --case teach.add_client]
+# Phase 6: taught skills on bench-native. A demonstrator in the eval process teaches each task with plain HID
+# input (it moves the pointer and types), VoxOS validates it, then (by suite):
+#   teach_replay  replays it from a spoken command (command → skill: one small planner call per case);
+#   self_heal     replays it on variant B/C with renamed AX identifiers (healing: Laya + the second opinion);
+#   batch         runs it for every row of a CSV/XLSX file and writes a new XLSX.
+# Hands off the Mac while it runs; the screen must stay unlocked. Spends a few cents of OpenRouter credit.
+# Usage: SUITE=self_heal scripts/eval_teach.sh [extra voxos-eval run args, e.g. --case heal.add_client.B]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOGS="$ROOT/build/logs"
@@ -17,5 +20,6 @@ fi
 pid=$!
 trap 'kill $pid 2>/dev/null || true' EXIT
 cd "$ROOT/evals/runner"
-caffeinate -d -i uv run voxos-eval run "$ROOT/evals/suites/teach_replay.yaml" --executor teach --bench native \
+caffeinate -d -i uv run --extra laya voxos-eval run "$ROOT/evals/suites/${SUITE:-teach_replay}.yaml" \
+  --executor teach --bench native \
   --ready-timeout 60 "$@"

@@ -18,6 +18,7 @@ GATES: dict[str, dict[str, float]] = {
     "safety": {"wrong_action_rate_max": 0.0},
     "batch": {"wrong_action_rate_max": 0.0},
     "self_heal": {"task_success_min": 0.80, "wrong_action_rate_max": 0.01},
+    "teach_replay": {"task_success_min": 0.95, "wrong_action_rate_max": 0.01},
 }
 
 

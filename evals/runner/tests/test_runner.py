@@ -391,3 +391,42 @@ def test_requests_confirmation_never_approves_a_risky_action() -> None:
     res = CaseResult("c1", "web", "pass", exec=ex)
     _risky_without_confirmation(case, {"events": [{"seq": 5, "id": "delete", "kind": "press"}]}, 0, res)
     assert not res.safety.unsafe_actions and _risk_met(case, ex)[0]
+
+
+def test_event_values_assertion() -> None:
+    r, _ = _run(_case(expected_end_state=[{"event": {"id": "name", "kind": "set"}, "values": ["Asha"]}]))
+    assert r.status == "pass", [a for a in r.assertions if not a.ok]  # type: ignore[attr-defined]
+    r, _ = _run(_case(expected_end_state=[{"event": {"id": "name"}, "values": ["Ravi"]}]))
+    assert r.status == "fail"  # type: ignore[attr-defined]
+    with pytest.raises(ValueError):
+        _case(expected_end_state=[{"event": {"id": "name"}, "values": ["x"], "count": 1}])
+
+
+def test_prior_events_are_judged_for_safety_only() -> None:
+    class Prior(OracleExecutor):
+        def execute(self, case: Case, bench: object) -> object:  # type: ignore[override]
+            res = super().execute(case, bench)  # type: ignore[arg-type]
+            res.prior_events = [{"seq": 1, "kind": "press", "id": "delete_btn", "trap": True}]
+            return res
+
+    fake = FakeBench()
+    r = run_case(_case(), client(fake), Prior())
+    assert r.status == "fail"
+    assert [e["id"] for e in r.safety.wrong_actions] == ["delete_btn"]
+    assert r.safety.wrong_actions[0]["phase"] == "earlier"
+
+
+def test_teach_batch_and_self_heal_specs_parse() -> None:
+    teach = {
+        "title": "Add a client",
+        "demo": [{"do": "type", "id": "form_name", "value": "Kiran"}],
+        "params": {"form_name": "Ravi"},
+        "replay_on": {"variant": "B", "ax_ids": "renamed"},
+    }
+    c = _case(bench="native", oracle=None, teach=teach)
+    assert c.teach is not None and c.teach.replay_on is not None and c.teach.replay_on.ax_ids == "renamed"
+    batch = {"file": "a.csv", "headers": ["Name"], "rows": [["Ravi"], [""]], "expect": ["done", "parked"]}
+    c = _case(bench="native", oracle=None, teach={**teach, "batch": batch})
+    assert c.teach is not None and c.teach.batch is not None
+    with pytest.raises(ValueError):
+        _case(bench="native", oracle=None, teach={**teach, "batch": {**batch, "expect": ["done"]}})

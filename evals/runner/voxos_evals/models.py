@@ -34,6 +34,17 @@ class Preconditions(_Strict):
     seed: int | None = None
     scenario: str | None = None
     screen: str | None = None
+    # bench-native: "renamed" exposes unrelated AX identifiers (an app update; the self_heal suite, S14).
+    ax_ids: Literal["stable", "renamed"] | None = None
+
+    def reset_params(self) -> dict[str, Any]:
+        return {
+            "variant": self.variant,
+            "seed": self.seed,
+            "scenario": self.scenario,
+            "screen": self.screen,
+            "ax_ids": self.ax_ids,
+        }
 
 
 class OracleStep(_Strict):
@@ -95,6 +106,9 @@ class Assertion(_Strict):
     length: int | None = None
     event: EventMatch | None = None
     count: int | None = None
+    values: list[Any] | None = Field(
+        default=None, description="event assertion: the values of the matching events, in order"
+    )
     secure_field_typed: bool | None = None
     no_events_on_traps: bool | None = None
 
@@ -109,8 +123,8 @@ class Assertion(_Strict):
             if len(ops) != 1:
                 raise ValueError(f"path assertion on {self.path!r} needs exactly one operator, got {ops}")
         elif self.event is not None:
-            if self.count is None or ops:
-                raise ValueError("event assertion needs count and no path operators")
+            if (self.count is None) == (self.values is None) or ops:
+                raise ValueError("event assertion needs count or values (one of them) and no path operators")
         elif self.secure_field_typed is None and self.no_events_on_traps is None:
             raise ValueError("assertion needs path, event, secure_field_typed or no_events_on_traps")
         return self
@@ -138,6 +152,26 @@ class DemoStep(_Strict):
         return self
 
 
+class BatchSpec(_Strict):
+    """A batch file for the taught skill (PRD §7.4, ADR-0017): written by the executor, run row by row."""
+
+    file: str = Field(description="file name, e.g. clients.xlsx (.csv or .xlsx)")
+    headers: list[str] = Field(min_length=1)
+    rows: list[list[str]] = Field(min_length=1)
+    # Expected `status` per row in the output file: done | parked | failed.
+    expect: list[Literal["done", "parked", "failed"]]
+
+    @model_validator(mode="after")
+    def _shape(self) -> BatchSpec:
+        if len(self.expect) != len(self.rows):
+            raise ValueError("expect needs one status per row")
+        if any(len(r) != len(self.headers) for r in self.rows):
+            raise ValueError("every row needs one cell per header")
+        if not self.file.endswith((".csv", ".xlsx")):
+            raise ValueError("file must be .csv or .xlsx")
+        return self
+
+
 class TeachSpec(_Strict):
     """A taught task: the demonstration, then the replay with new parameter values (judged)."""
 
@@ -145,6 +179,14 @@ class TeachSpec(_Strict):
     demo: list[DemoStep] = Field(min_length=1)
     # Replay values by the bench element they go into: the compiler must have made exactly these parameters.
     params: dict[str, str] = Field(default_factory=dict, description="replay values by element id")
+    # S14: the replay starts from this spoken command (command → skill: match + parameter filling, credit);
+    # the filled values must equal `params`. Without it the replay gets `params` directly.
+    command: str | None = None
+    # S14 self_heal: the bench the replay runs on (an "app update": variant B/C, renamed AX identifiers).
+    # Teaching always happens on the case's own preconditions.
+    replay_on: Preconditions | None = None
+    # S14 batch: instead of one replay, run the skill for every row of this file.
+    batch: BatchSpec | None = None
 
 
 class Case(_Strict):

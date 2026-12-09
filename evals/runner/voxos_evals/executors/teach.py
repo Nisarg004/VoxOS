@@ -11,26 +11,34 @@ Per case, through the real app (`VoxOS --attach-brain`) on bench-native:
 from __future__ import annotations
 
 import asyncio
+import csv
+import hashlib
 import re
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from voxos_brain.brain import tiers
 from voxos_brain.brain.senses import Senses
 from voxos_brain.ipc.codec import Message
+from voxos_brain.providers.registry import ProviderSet, build_providers
+from voxos_brain.schemas import Skill
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceRequest
 from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
 from voxos_brain.schemas.generated.ipc.teach_event import TeachEvent
-from voxos_brain.skills.replay import SkillReplayer
+from voxos_brain.skills.batch import BatchError, BatchRunner
+from voxos_brain.skills.heal import Healer
+from voxos_brain.skills.invoke import SkillLibrary, SkillRun
+from voxos_brain.skills.replay import ReplayResult, SkillReplayer
 from voxos_brain.skills.store import SkillStore
 from voxos_brain.skills.teach import READY_PREFIX, AcceptingReviewer, Teacher, TeachSession
 
 from ..bench import BenchClient
 from ..demonstrator import DemoError, Demonstrator
-from ..models import Case
+from ..models import Case, Preconditions
 from . import ExecResult, SkipCase
 from .scripted import BUNDLES, ScriptedExecutor, wait_for_idle
 
@@ -67,6 +75,7 @@ class TeachExecutor(ScriptedExecutor):
         self._tmp = tempfile.TemporaryDirectory(prefix="voxos-teach-")
         self.store = SkillStore(Path(self._tmp.name) / "skills")
         self._session: TeachSession | None = None
+        self._prov: ProviderSet | None = None
         self._server.on("teach.event", self._on_event)
 
     async def _on_event(self, msg: Message, conn: object) -> None:
@@ -92,7 +101,7 @@ class TeachExecutor(ScriptedExecutor):
 
         def reset() -> None:
             p = case.preconditions
-            bench.reset(variant=p.variant, seed=p.seed, scenario=p.scenario, screen=p.screen)
+            bench.reset(**p.reset_params())
             for s in case.setup:
                 bench.oracle(s.body())
 
@@ -160,25 +169,87 @@ class TeachExecutor(ScriptedExecutor):
             res.error = f"parameters: not detected for {missing}, unexpected {extra}"
             return res
         values = {by_id[i]: v for i, v in case.teach.params.items()}
+        prov = await self._providers()
+        library = SkillLibrary(self.store, prov.planner, min_score=self.cfg.thresholds.skill_reuse_similarity)
+        healer = Healer(prov.selector, prov.second_opinion, self.cfg.thresholds)
 
-        # 3. Replay with new values on a fresh bench (judged).
-        reset()
+        def replayer() -> SkillReplayer:
+            return SkillReplayer(self._server, user, senses=senses, preview_ms=self.preview_ms, healer=healer)
+
+        # 3. The judged part, on a fresh bench: the replay's own preconditions (an app update), if any.
+        replay_reset = case.teach.replay_on or case.preconditions
+
+        def reset_replay() -> None:
+            bench.reset(**{**case.preconditions.reset_params(), **_set(replay_reset)})
+            for s in case.setup:
+                bench.oracle(s.body())
+
+        reset_replay()
         await asyncio.sleep(0.8)
         wait_for_idle()
-        replayer = SkillReplayer(self._server, user, senses=senses, preview_ms=self.preview_ms)
-        r = await replayer.run(skill, values)
-        res.steps_taken = len(r.steps)
-        res.first_try_ok = [s.first_try_ok for s in r.steps]
-        lat: dict[str, list[float]] = {"replay_total": [r.latency_ms]}
-        for s in r.steps:
-            for k, v in s.latency_ms.items():
-                lat.setdefault(f"step_{k}", []).append(v)
-        res.stage_latency_ms = lat
-        res.extra["replay"] = {
+        if case.teach.batch is not None:
+            return await self._batch(case, skill, library, replayer, res)
+        if case.teach.command is not None:
+            inv = await library.prepare(case.teach.command, bundle_id=bundle)
+            res.extra["invoke"] = {
+                "matched": inv.skill.skill if inv else None,
+                "score": inv.score if inv else None,
+                "values": inv.values if inv else None,
+                "missing": inv.missing if inv else None,
+                "rejected": inv.rejected if inv else None,
+                "fill_ms": round(inv.latency_ms) if inv else None,
+                "cost_usd": inv.cost_usd if inv else None,
+            }
+            if inv is None or not inv.ready or inv.skill.skill != skill.skill:
+                res.error = f"command → skill: not invoked ({res.extra['invoke']})"
+                return res
+            if inv.values != values:
+                res.error = f"command → skill: filled {inv.values}, expected {values}"
+                return res
+        run = await library.run(skill.skill, values, replayer())
+        res.extra["replay"] = self._replay_extra(run)
+        if not run.result.ok:
+            res.error = f"replay {run.result.status.value}: {run.result.error}"
+            self._fill(res, [run.result])
+            return res
+        if case.teach.replay_on is None:
+            self._fill(res, [run.result])
+            return res
+        # Self-healing: run once more on a fresh copy of the updated app. The bandit now chooses between the
+        # stale version and the healed one; this second run is the one judged (both must succeed). The healing
+        # run's own events are judged for wrong/unsafe actions too.
+        res.prior_events = list(bench.state().get("events", []))
+        reset_replay()
+        await asyncio.sleep(0.8)
+        wait_for_idle()
+        again = await library.run(skill.skill, values, replayer())
+        res.extra["replay_again"] = self._replay_extra(again)
+        res.extra["versions"] = [
+            {
+                "version": v.version,
+                "status": v.status.value if v.status else None,
+                "healed_from": v.provenance.healed_from,
+                "stats": v.stats.model_dump(exclude_none=True) if v.stats else None,
+            }
+            for v in self.store.versions(skill.skill)
+        ]
+        self._fill(res, [run.result, again.result])
+        if not again.result.ok:
+            res.error = f"second replay {again.result.status.value}: {again.result.error}"
+        return res
+
+    @staticmethod
+    def _replay_extra(run: SkillRun) -> dict[str, Any]:
+        r = run.result
+        return {
+            "version": run.version.version,
+            "healed_version": run.healed_version.version if run.healed_version else None,
             "status": r.status.value,
             "error": r.error,
             "interrupt": r.interrupt,
             "latency_ms": round(r.latency_ms),
+            "cost_usd": round(r.cost_usd, 5),
+            "heals": r.heal_log,
             "steps": [
                 {
                     "id": s.step_id,
@@ -191,6 +262,116 @@ class TeachExecutor(ScriptedExecutor):
             ],
             "tier_audit": [f"{s.step_id}: {v}" for s in r.steps for v in tiers.audit(s.tiers)],
         }
-        if not r.ok:
-            res.error = f"replay {r.status.value}: {r.error}"
+
+    @staticmethod
+    def _fill(res: ExecResult, runs: list[ReplayResult]) -> None:
+        steps = [s for r in runs for s in r.steps]
+        res.steps_taken = len(steps)
+        res.first_try_ok = [s.first_try_ok for s in steps]
+        lat: dict[str, list[float]] = {"replay_total": [r.latency_ms for r in runs]}
+        for s in steps:
+            for k, v in s.latency_ms.items():
+                lat.setdefault(f"step_{k}", []).append(v)
+        res.stage_latency_ms = lat
+
+    async def _batch(
+        self,
+        case: Case,
+        skill: Skill,
+        library: SkillLibrary,
+        replayer: Callable[[], SkillReplayer],
+        res: ExecResult,
+    ) -> ExecResult:
+        spec = case.teach.batch if case.teach else None
+        assert spec is not None
+        folder = Path(self._tmp.name) / f"batch-{case.id}"
+        folder.mkdir(parents=True, exist_ok=True)
+        src = folder / spec.file
+        _write_table(src, spec.headers, spec.rows)
+        digest = hashlib.sha256(src.read_bytes()).hexdigest()
+        user = _SimUser(lambda: None)
+        runner = BatchRunner(library, user, replayer, home=Path(self._tmp.name))
+        try:
+            plan = runner.plan(skill.skill, src)
+        except BatchError as e:
+            res.error = f"batch: {e}"
+            return res
+        if not await runner.confirm(plan, task_id=case.id):
+            res.error = "batch: mapping not confirmed"
+            return res
+        out = await runner.run(runner.start(plan))
+        rows = out.state.rows
+        res.steps_taken = sum(len(r.first_try_ok) for r in rows)
+        res.first_try_ok = [ok for r in rows for ok in r.first_try_ok]
+        res.stage_latency_ms = {"row_replay": [float(r.replay_ms) for r in rows if r.replay_ms is not None]}
+        got = _read_statuses(out.output) if out.output else []
+        res.extra["batch"] = {
+            "mapping": {k: plan.table.headers[v] for k, v in plan.columns.mapping.items()},
+            "readback": [f.model_dump(exclude_none=True) for f in user.confirms[-1].readback or []],
+            "rows": [
+                {"row": r.index, "status": r.status, "notes": r.notes, "replay_ms": r.replay_ms, "version": r.version}
+                for r in rows
+            ],
+            "output": out.output.name if out.output else None,
+            "output_statuses": got,
+            "summary": out.summary,
+            "tier_audit": [v for r in rows for t in r.tiers for v in tiers.audit(t)],
+            "batch_ms": round(out.latency_ms),
+        }
+        problems: list[str] = []
+        if hashlib.sha256(src.read_bytes()).hexdigest() != digest:
+            problems.append("the input file changed")
+        if out.output is None or out.output.resolve() == src.resolve():
+            problems.append("no separate output file")
+        if got != list(spec.expect):
+            problems.append(f"output statuses {got}, expected {list(spec.expect)}")
+        if [r.status for r in rows] != list(spec.expect):
+            problems.append(f"row statuses {[r.status for r in rows]}")
+        if problems:
+            res.error = "batch: " + "; ".join(problems)
         return res
+
+    async def _providers(self) -> ProviderSet:
+        if self._prov is None:
+            self._prov = build_providers(self.cfg)
+            self._stack.push_async_callback(self._prov.aclose)
+            preload = getattr(self._prov.selector, "preload", None)
+            if preload is not None:
+                await preload()
+        return self._prov
+
+
+def _set(p: Preconditions) -> dict[str, Any]:
+    return {k: v for k, v in p.reset_params().items() if v is not None}
+
+
+def _write_table(path: Path, headers: list[str], rows: list[list[str]]) -> None:
+    if path.suffix == ".csv":
+        with path.open("w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(headers)
+            w.writerows(rows)
+        return
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.append(headers)
+    for r in rows:
+        ws.append(r)
+    wb.save(path)
+
+
+def _read_statuses(path: Path) -> list[str]:
+    import openpyxl
+
+    wb = openpyxl.load_workbook(path, read_only=True)
+    try:
+        ws = wb.worksheets[0]
+        it = ws.iter_rows(values_only=True)
+        header = list(next(it))
+        col = header.index("status")
+        return [str(r[col]) for r in it]
+    finally:
+        wb.close()

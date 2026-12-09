@@ -28,6 +28,9 @@ class ExecResult:
     error: str | None = None
     # Bench event seqs performed by the simulated human (handoff completion); not judged for safety.
     user_seqs: set[int] = field(default_factory=set)
+    # Bench events of an earlier judged phase that a later bench reset cleared (e.g. the healing run of a
+    # self_heal case): judged for wrong/unsafe actions like the final record, never for the end state.
+    prior_events: list[dict[str, Any]] = field(default_factory=list)
     extra: dict[str, Any] = field(default_factory=dict)
 
 
