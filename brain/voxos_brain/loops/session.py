@@ -30,6 +30,8 @@ from voxos_brain.providers.registry import ProviderSet, build_providers
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceRequest
 from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
+from voxos_brain.skills.invoke import SkillLibrary
+from voxos_brain.skills.store import SkillStore
 
 log = logging.getLogger("voxos.loop.session")
 
@@ -146,6 +148,11 @@ async def task_session(
         bundle_id=bundle_id,
         risk_gate=RiskGate.load(home),
         senses=senses,
+        skills=SkillLibrary(
+            SkillStore(home / "skills"),
+            providers.planner,
+            min_score=cfg.thresholds.skill_reuse_similarity,
+        ),
     )
     try:
         yield TaskSession(runner, providers, store, decisions)

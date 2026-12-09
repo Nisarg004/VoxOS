@@ -39,6 +39,13 @@ class El:
     value: str | None = None
     secure: bool = False
     on_press: Callable[[ScreenApp], None] | None = None
+    near: list[str] | None = None
+    label: str | None = None
+    ax_id: str | None = None  # the identifier AX exposes (an app update may rename it); default = ident
+
+    @property
+    def exposed(self) -> str:
+        return self.ax_id or self.ident
 
 
 @dataclass
@@ -57,17 +64,24 @@ class ScreenApp:
     def find(self, ident: str) -> El | None:
         return next((e for e in self.elements() if e.ident == ident), None)
 
+    def by_exposed(self, exposed: str) -> El | None:
+        return next((e for e in self.elements() if e.exposed == exposed), None)
+
     def cand(self, e: El) -> dict[str, Any]:
         c: dict[str, Any] = {
-            "id": f"c-{e.ident}",
+            "id": f"c-{e.exposed}",
             "role": e.role,
-            "identifier": e.ident,
+            "identifier": e.exposed,
             "enabled": True,
             "focused": False,
             "frame": {"x": 1, "y": 2, "w": 3, "h": 4},
             "source": "ax",
-            "path_fingerprint": f"/{self.screen}/{e.ident}",
+            "path_fingerprint": f"/{self.screen}/{e.exposed}",
         }
+        if e.near:
+            c["nearby_text"] = e.near
+        if e.label:
+            c["label"] = e.label
         if e.title:
             c["title"] = e.title
         if e.secure:
@@ -83,7 +97,11 @@ class ScreenApp:
 
     def _matches(self, q: dict[str, Any], e: El) -> bool:
         fp = q.get("fingerprint") or {}
-        if fp.get("identifier") and fp["identifier"] != e.ident:
+        if fp.get("identifier") and fp["identifier"] != e.exposed:
+            return False
+        if fp.get("role") and fp["role"] != e.role:
+            return False
+        if not fp.get("identifier") and fp.get("title") and fp["title"] != e.title:
             return False
         if q.get("title_contains"):
             texts = [t for t in (e.title, e.value) if t]
@@ -91,7 +109,7 @@ class ScreenApp:
                 return False
         if q.get("role") and q["role"] != e.role:
             return False
-        return bool(fp.get("identifier") or q.get("title_contains"))
+        return bool(fp.get("identifier") or fp.get("title") or q.get("title_contains"))
 
     def perceive(self, p: dict[str, Any]) -> dict[str, Any]:
         located = []
@@ -99,7 +117,7 @@ class ScreenApp:
         for q in p.get("locate") or []:
             hits = [e for e in self.elements() if self._matches(q, e)]
             located.append(
-                {"count": len(hits), "candidate_id": f"c-{hits[0].ident}"} if hits else {"count": 0}
+                {"count": len(hits), "candidate_id": f"c-{hits[0].exposed}"} if hits else {"count": 0}
             )
             pinned += hits[:1]
         # Like the app's pruner: re-located elements are pinned first.
@@ -123,7 +141,7 @@ class ScreenApp:
             return {"action_id": p["action_id"], "ok": False, "error": {"code": "failed", "message": "fake"}}
         a = p["action"]
         target = (a.get("target") or {}).get("candidate_id", "").removeprefix("c-")
-        e = self.find(target) if target else None
+        e = self.by_exposed(target) if target else None
         if e is not None and e.secure and a["type"] in ("set_value", "type_text"):
             return {
                 "action_id": p["action_id"],

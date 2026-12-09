@@ -170,6 +170,102 @@ async def _run_task(args: argparse.Namespace) -> int:
     return 0 if res.status.value == "done" else 1
 
 
+async def _batch(args: argparse.Namespace) -> int:
+    """Batch mode from a file (flow F without the file picker): mapping → confirm → rows → new XLSX."""
+    from pathlib import Path
+
+    from voxos_brain.ipc.attach import DEFAULT_APP_BINARY, attached_app
+    from voxos_brain.loops.conversation import Conversation
+    from voxos_brain.loops.session import PolicyConversation, TTYConversation, task_session
+    from voxos_brain.skills.batch import BatchError, BatchRunner
+    from voxos_brain.skills.heal import Healer
+    from voxos_brain.skills.replay import SkillReplayer
+
+    cfg = load_config()
+    binary = Path(args.app) if args.app else DEFAULT_APP_BINARY
+    conv: Conversation = (
+        PolicyConversation(confirm_answer=args.yes, handoff_answer=False)
+        if args.non_interactive
+        else TTYConversation()
+    )
+    async with (
+        attached_app(binary) as server,
+        task_session(server, cfg, conv, bundle_id=args.bundle_id) as ts,
+    ):
+        tr = ts.runner
+        assert tr.skills is not None
+
+        def replayer() -> SkillReplayer:
+            return SkillReplayer(
+                server,
+                conv,
+                senses=tr.senses,
+                risk_gate=tr.risk,
+                preview_ms=cfg.timeouts.preview_ms,
+                healer=Healer(tr.gate.selector, tr.gate.second, cfg.thresholds, tr.decisions),
+            )
+
+        async def say(text: str) -> None:
+            print(text, file=sys.stderr, flush=True)
+
+        runner = BatchRunner(tr.skills, conv, replayer, home=support_dir(), say=say)
+        try:
+            if args.resume:
+                st = runner.batches.load(args.resume)
+            else:
+                plan = runner.plan(args.skill, Path(args.file).expanduser())  # noqa: ASYNC240 (CLI start-up)
+                if not await runner.confirm(plan, task_id="batch"):
+                    print(json.dumps({"status": "declined"}))
+                    return 1
+                st = runner.start(plan)
+            res = await runner.run(st)
+        except (BatchError, FileNotFoundError, ValueError) as e:
+            print(json.dumps({"status": "error", "error": str(e)}))
+            return 1
+    print(
+        json.dumps(
+            {
+                "batch_id": res.state.batch_id,
+                "output": str(res.output) if res.output else None,
+                "counts": res.state.counts(),
+                "summary": res.summary,
+            },
+            ensure_ascii=False,
+        )
+    )
+    return 0 if not res.state.stopped else 1
+
+
+def _skills(args: argparse.Namespace) -> int:
+    from voxos_brain.skills.store import SkillStore
+    from voxos_brain.skills.versions import rollback
+
+    store = SkillStore(support_dir() / "skills")
+    if args.rollback:
+        slug, version = args.rollback
+        s = rollback(store, slug, int(version))
+        print(json.dumps({"skill": s.skill, "active": s.version}))
+        return 0
+    for latest in store.all():
+        for v in store.versions(latest.skill):
+            st = v.stats
+            print(
+                json.dumps(
+                    {
+                        "skill": v.skill,
+                        "version": v.version,
+                        "title": v.title,
+                        "status": v.status.value if v.status else None,
+                        "runs": st.runs if st else 0,
+                        "success_rate": st.success_rate if st else None,
+                        "healed_from": v.provenance.healed_from,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+    return 0
+
+
 def _tasks() -> int:
     from voxos_brain.memory.tasks import TaskStore
 
@@ -218,6 +314,20 @@ def main(argv: list[str] | None = None) -> None:
         pr.add_argument("--yes", action="store_true", help="with --non-interactive: confirm high-risk steps")
         pr.add_argument("--app", help="VoxOS binary (default: build/VoxOS.app/Contents/MacOS/VoxOS)")
     sub.add_parser("tasks", help="list unfinished tasks")
+    pb = sub.add_parser(
+        "batch", help="run a taught skill for every row of a CSV/XLSX file (writes a new XLSX)"
+    )
+    pb.add_argument("skill", nargs="?", help="the skill's name (see `skills`)")
+    pb.add_argument("file", nargs="?", help="the .csv or .xlsx file (read only; never written)")
+    pb.add_argument("--resume", metavar="BATCH_ID", help="continue a stopped batch from its checkpoint")
+    pb.add_argument("--bundle-id", help="the skill's app")
+    pb.add_argument("--non-interactive", action="store_true", help="no prompts: decline handoffs")
+    pb.add_argument("--yes", action="store_true", help="with --non-interactive: approve the mapping")
+    pb.add_argument("--app", help="VoxOS binary (default: build/VoxOS.app/Contents/MacOS/VoxOS)")
+    ps = sub.add_parser("skills", help="list taught skills and their versions")
+    ps.add_argument(
+        "--rollback", nargs=2, metavar=("SKILL", "VERSION"), help="make that version the active one"
+    )
     args = p.parse_args(argv)
 
     if args.cmd == "serve":
@@ -240,6 +350,13 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(asyncio.run(_run_task(args)))
     elif args.cmd == "tasks":
         sys.exit(_tasks())
+    elif args.cmd == "batch":
+        if not args.resume and not (args.skill and args.file):
+            p.error("batch needs SKILL and FILE, or --resume BATCH_ID")
+        setup_logging(os.environ.get("VOXOS_LOG_LEVEL", "warning"))
+        sys.exit(asyncio.run(_batch(args)))
+    elif args.cmd == "skills":
+        sys.exit(_skills(args))
     elif args.cmd == "config":
         cfg = load_config()
         print(f"# {config_path()}")

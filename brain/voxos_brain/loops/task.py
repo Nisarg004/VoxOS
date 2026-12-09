@@ -22,7 +22,7 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from websockets.asyncio.server import ServerConnection
 
@@ -69,6 +69,9 @@ from voxos_brain.schemas.generated.ipc.user_interrupt import UserInterrupt
 from voxos_brain.schemas.generated.task_state import Budget, Checkpoint, HistoryEntry
 from voxos_brain.voice.readback import spoken
 
+if TYPE_CHECKING:
+    from voxos_brain.skills.invoke import SkillLibrary
+
 log = logging.getLogger("voxos.loop.task")
 
 MAX_FAILURE_REPLANS = 2
@@ -104,6 +107,8 @@ class TaskResult:
     tokens_out: int = 0
     latency_ms: dict[str, list[float]] = field(default_factory=dict)
     resumed: bool = False
+    # Command → skill (ADR-0017): what was matched, filled and run (None: no skill matched).
+    skill: dict[str, Any] | None = None
 
     def lat(self, key: str, ms: float) -> None:
         self.latency_ms.setdefault(key, []).append(ms)
@@ -152,8 +157,10 @@ class TaskRunner:
         risk_gate: RiskGate | None = None,
         tz: str = "Asia/Kolkata",
         senses: Senses | None = None,
+        skills: SkillLibrary | None = None,
     ) -> None:
         self.server = server
+        self.skills = skills
         self.senses = senses or Senses(server)
         self.cfg = cfg
         self.planner = planner
@@ -244,6 +251,10 @@ class TaskRunner:
         if route.intent in UNSUPPORTED:
             return await self._finish_early(res, TaskStatus.failed, "unsupported", _unsupported(route.intent))
         await self._bind_app()
+        if self.skills is not None:
+            ran = await self._try_skill(cmd, res, task_id)
+            if ran is not None:
+                return ran
         st = TaskState(
             task_id=task_id,
             trace_id=task_id,
@@ -266,6 +277,83 @@ class TaskRunner:
         )
         self._cp(st)["bundle_id"] = self.bundle_id
         return await self._drive(st, res)
+
+    async def _try_skill(self, cmd: Normalized, res: TaskResult, task_id: str) -> TaskResult | None:
+        """A command that asks for a taught task runs the skill (ADR-0017). None: plan as usual."""
+        from voxos_brain.skills.heal import Healer
+        from voxos_brain.skills.replay import ReplayRefused, SkillReplayer
+
+        assert self.skills is not None
+        t0 = time.perf_counter()
+        try:
+            inv = await self.skills.prepare(cmd.original, bundle_id=self.bundle_id)
+        except Exception:
+            log.exception("skill matching failed")
+            return None
+        if inv is None:
+            return None
+        res.lat("skill_match", (time.perf_counter() - t0) * 1000)
+        if inv.cost_usd:
+            res.cost_usd += inv.cost_usd
+            res.cost_reported = True
+        res.skill = {
+            "skill": inv.skill.skill,
+            "score": inv.score,
+            "params": sorted(inv.values),
+            "missing": inv.missing,
+            "rejected": inv.rejected,
+            "uses_skill": inv.uses_skill,
+            "used": False,
+        }
+        if not inv.ready:
+            log.info("skill matched but not used", extra={"skill": inv.skill.skill, "missing": inv.missing})
+            return None
+        replayer = SkillReplayer(
+            self.server,
+            self.conversation,
+            senses=self.senses,
+            risk_gate=self.risk,
+            preview_ms=self.cfg.timeouts.preview_ms,
+            healer=Healer(self.gate.selector, self.gate.second, self.cfg.thresholds, self.decisions),
+            interrupted=self.interrupted,
+        )
+        try:
+            run = await self.skills.run(inv.skill.skill, inv.values, replayer, task_id=task_id)
+        except ReplayRefused as e:
+            res.skill["refused"] = str(e)
+            return None
+        r = run.result
+        res.skill.update(
+            {
+                "used": True,
+                "version": run.version.version,
+                "healed_version": run.healed_version.version if run.healed_version else None,
+                "heals": r.heal_log,
+                "replay_ms": round(r.latency_ms),
+            }
+        )
+        res.route_source = "skill"
+        res.steps = r.steps
+        if r.cost_usd:
+            res.cost_usd += r.cost_usd
+            res.cost_reported = True
+        res.lat("skill_replay", r.latency_ms)
+        title = inv.skill.title or inv.skill.skill
+        if r.ok:
+            res.status, res.outcome = TaskStatus.done, "done"
+            res.message = f"Done: {title}." + (
+                " I adjusted it to the app's new layout." if run.healed_version else ""
+            )
+        elif r.status == TaskStatus.waiting_user:
+            res.status, res.outcome, res.message = TaskStatus.waiting_user, "handoff", r.error or "Needs you."
+        elif r.status in (TaskStatus.cancelled, TaskStatus.paused):
+            # A skill run has no checkpoint to resume from: stopped is stopped.
+            res.status, res.outcome = TaskStatus.cancelled, "cancelled"
+            res.message = "Stopped. " + (r.error or "")
+        else:
+            res.status, res.outcome = TaskStatus.failed, "failed"
+            res.message = f"I couldn't finish '{title}': {r.error}"
+        return res
 
     async def resume(self, task_id: str) -> TaskResult:
         """Continue a task from its last checkpoint (after a crash, a brain restart or a handoff)."""
@@ -1022,7 +1110,10 @@ def tier_of(method: str | None) -> Tier | None:
 
 def _unsupported(intent: Intent) -> str:
     if intent == Intent.batch:
-        return "Batch runs (the same task for many rows) arrive in a later version. I haven't done anything."
+        return (
+            "I can't start a batch by voice yet: run it from a file with the batch command "
+            "(a taught skill + a CSV or Excel file). I haven't done anything."
+        )
     return "Teach mode arrives in a later version. I haven't done anything."
 
 

@@ -294,3 +294,12 @@ def test_a_focus_click_before_typing_is_folded_into_the_set_value() -> None:
     s = compile_recording(rec).skill
     assert [st.action.type for st in s.steps] == [ActionType.set_value]
     assert s.steps[0].goal == "type the name"  # narration before the click labels the typing
+
+
+def test_an_appeared_element_check_also_needs_its_parameterised_text() -> None:
+    # In a batch, row 2's "Saved: …" check must not pass on row 1's summary (ADR-0017).
+    post = compile_recording(form_recording()).skill.steps[-1].postcondition
+    assert post.query is not None and post.query.fingerprint is not None
+    assert post.query.fingerprint.identifier == "form_saved_summary"
+    assert post.query.title_contains == "Saved: {name}"
+    assert post.query.fingerprint.title == "Saved: {name}"  # kept for self-healing

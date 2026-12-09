@@ -212,10 +212,19 @@ def _observed_post(e: TeachEvent, target: Fingerprint | None) -> tuple[Condition
         own_id = target.identifier if target else None
         for fp in a.appeared or []:
             if fp.identifier and fp.identifier != own_id:
-                return Condition(
-                    type=ConditionType.element_exists,
-                    query=_query(Fingerprint(identifier=fp.identifier, role=fp.role)),
-                ), None
+                # The text is kept too (it doesn't constrain the identifier match): if an app update renames
+                # the identifier, self-healing re-finds the element by it (ADR-0017).
+                short = {
+                    k: v
+                    for k, v in (("title", fp.title), ("label", fp.label))
+                    if v and len(v) <= MAX_TEXT_POST_LEN
+                }
+                query = _query(Fingerprint(identifier=fp.identifier, role=fp.role, **short))
+                if "title" in short:
+                    # The element must also show this text, so an element left over from an earlier run
+                    # ("Saved: Kiran Rao" before the next save) doesn't pass for this one.
+                    query = query.model_copy(update={"title_contains": short["title"]})
+                return Condition(type=ConditionType.element_exists, query=query), None
         for text in a.appeared_text or []:
             t = text.strip()
             if t and len(t) <= MAX_TEXT_POST_LEN:
@@ -247,10 +256,20 @@ def _substitute_condition(c: Condition | None, examples: list[tuple[str, str]]) 
     upd: dict[str, object] = {}
     if c.value is not None:
         upd["value"] = _substitute(c.value, examples)
-    if c.query is not None and c.query.title_contains is not None:
-        upd["query"] = c.query.model_copy(
-            update={"title_contains": _substitute(c.query.title_contains, examples)}
-        )
+    if c.query is not None:
+        q: dict[str, object] = {}
+        if c.query.title_contains is not None:
+            q["title_contains"] = _substitute(c.query.title_contains, examples)
+        fp = c.query.fingerprint
+        if fp is not None and (fp.title or fp.label):
+            q["fingerprint"] = fp.model_copy(
+                update={
+                    "title": _substitute(fp.title, examples) if fp.title else None,
+                    "label": _substitute(fp.label, examples) if fp.label else None,
+                }
+            )
+        if q:
+            upd["query"] = c.query.model_copy(update=q)
     return c.model_copy(update=upd) if upd else c
 
 

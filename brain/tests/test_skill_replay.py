@@ -7,6 +7,9 @@ from pathlib import Path
 import pytest
 
 from voxos_brain.brain import tiers
+from voxos_brain.config import Thresholds
+from voxos_brain.providers.base import Question
+from voxos_brain.schemas import Skill
 from voxos_brain.schemas.generated.common import Risk
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceRequest
 from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmKind, ConfirmRequest
@@ -14,11 +17,13 @@ from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
 from voxos_brain.schemas.generated.ipc.task_update import TaskStatus
 from voxos_brain.schemas.generated.skill import SkillStatus
 from voxos_brain.skills.compiler import compile_recording
+from voxos_brain.skills.heal import NONE_ID, Healer
 from voxos_brain.skills.recording import Recording
 from voxos_brain.skills.replay import ReplayRefused, SkillReplayer, record_run
 from voxos_brain.skills.store import SkillStore
+from voxos_brain.skills.versions import record_outcome, save_healed
 
-from .fakes import El, ScreenApp, serve_app
+from .fakes import El, ScreenApp, ScriptedSelector, laya_picks, llm_picks, serve_app
 from .test_skill_compiler import BUNDLE, SAVE, ev, form_recording
 
 
@@ -197,3 +202,123 @@ async def test_secure_step_hands_off_and_never_types(voxos_home: Path) -> None:
     assert r.status == TaskStatus.done, r.error
     assert len(user.handoffs) == 1
     assert all(a["action"]["type"] != "set_value" for a in app.acts)
+
+
+# ------------------------------------------------------------------ self-healing (ADR-0017)
+
+RENAMES = {"'Name'": "Full name", "'Email'": "Email address", "'Category'": "Client type",
+           "'Save'": "Save changes",
+           "Saved:": "Saved:"}  # fmt: skip
+
+
+def _renamed_pick(q: Question) -> str:
+    """A model that knows how the app was relabelled (what Laya / the second opinion are asked to judge)."""
+    for old, new in RENAMES.items():
+        if old in q.instructions:
+            return next(o.id for o in q.options if new in o.label)
+    return q.options[-1].id
+
+
+def form_app_b() -> ScreenApp:
+    """The same form after an app update: identifiers renamed, labels reworded, the order changed."""
+
+    def save(app: ScreenApp) -> None:
+        name = app.find("form_name")
+        app.screens["form"].append(
+            El(
+                "form_saved_summary",
+                role="AXStaticText",
+                title=f"Saved: {name.value if name else ''}",
+                ax_id="x-sum",
+            )
+        )
+
+    near = ["Full name", "Email address", "Client type"]
+    return ScreenApp(
+        {
+            "form": [
+                El("form_email", role="AXTextField", value="", label="Email address", ax_id="x-1", near=near),
+                El("form_name", role="AXTextField", value="", label="Full name", ax_id="x-2", near=near),
+                El("form_clear", title="Reset form", ax_id="x-3", near=near),
+                El(
+                    "form_category",
+                    role="AXPopUpButton",
+                    value="Individual",
+                    label="Client type",
+                    ax_id="x-4",
+                ),
+                El("form_save", title="Save changes", on_press=save, ax_id="x-5", near=near),
+            ]
+        },
+        "form",
+    )
+
+
+def _short(skill: Skill) -> Skill:
+    return skill.model_copy(
+        update={"steps": [st.model_copy(update={"timeout_ms": 300}) for st in skill.steps]}
+    )
+
+
+async def test_replay_heals_renamed_elements_then_the_healed_version_runs_on_t1(voxos_home: Path) -> None:
+    store = SkillStore(voxos_home / "skills")
+    active_form_skill(store)
+    v1 = _short(store.active("add_a_client"))  # type: ignore[arg-type]
+    store.update(v1)
+    app = form_app_b()
+    healer = Healer(
+        ScriptedSelector("laya", laya_picks(_renamed_pick)),
+        ScriptedSelector("jev", laya_picks(_renamed_pick)),
+        Thresholds(),
+    )
+    values = {"name": "Ravi", "email": "ravi@x.example", "category": "Company"}
+    async with serve_app(voxos_home, app) as srv:
+        r = await SkillReplayer(srv, SimUser(), preview_ms=0, healer=healer).run(v1, values)
+        assert r.status == TaskStatus.done, (r.error, r.heal_log)
+        assert app.find("form_name").value == "Ravi"  # type: ignore[union-attr]
+        assert app.find("form_email").value == "ravi@x.example"  # type: ignore[union-attr]
+        assert app.find("form_category").value == "Company"  # type: ignore[union-attr]
+        assert not any(a["action"].get("target", {}).get("candidate_id") == "c-x-3" for a in app.acts), (
+            "never Reset"
+        )
+        assert r.healed and len(r.heals) >= 4
+        assert all(h["ok"] for h in r.heal_log), r.heal_log
+        for s in r.steps:
+            assert tiers.audit(s.tiers) == [], s.tiers
+        healed_steps = [s for s in r.steps if [t["tier"] for t in s.tiers] == ["T1", "T2"]]
+        assert len(healed_steps) == 4 and not any(s.first_try_ok for s in healed_steps)
+
+        v2 = save_healed(store, v1, r.heals)
+        dumped = v2.model_dump_json()
+        assert "Saved: {name}" in dumped and "Ravi" not in dumped, "a healed version keeps placeholders"
+        record_outcome(store, v1, False)
+        record_outcome(store, v2, True)
+        app2 = form_app_b()
+        r2 = await SkillReplayer(srv, SimUser(), preview_ms=0, healer=healer).run(
+            store.get("add_a_client", 2),  # type: ignore[arg-type]
+            {"name": "Asha", "email": "asha@x.example", "category": "Firm"},
+        )
+    # The second app instance never served r2 (the server talks to `app`), so check on `app`.
+    del app2
+    assert r2.status == TaskStatus.done, r2.error
+    assert not r2.healed and all(s.tiers[0]["tier"] == "T1" and len(s.tiers) == 1 for s in r2.steps)
+    assert app.find("form_name").value == "Asha"  # type: ignore[union-attr]
+
+
+async def test_unhealable_step_asks_the_user_and_stops_safely(voxos_home: Path) -> None:
+    s = _short(compile_recording(form_recording()).skill.model_copy(update={"status": SkillStatus.active}))
+    app = form_app_b()
+    healer = Healer(
+        ScriptedSelector("laya", laya_picks(lambda q: q.options[-2].id)),  # the least likely candidate
+        ScriptedSelector("jev", llm_picks(NONE_ID)),
+        Thresholds(),
+    )
+    user = SimUser()  # choose() → None: the user doesn't pick
+    async with serve_app(voxos_home, app) as srv:
+        r = await SkillReplayer(srv, user, preview_ms=0, healer=healer).run(
+            s, {"name": "Ravi", "email": "r@x.example", "category": "Firm"}
+        )
+    assert r.status == TaskStatus.failed
+    assert "not healed" in (r.error or "")
+    assert app.acts == [], "nothing was done on a guess"
+    assert r.heal_log and r.heal_log[0]["asked_user"] is True
