@@ -22,6 +22,7 @@ from voxos_brain.providers.base import (
     check_option_count,
     option_labels,
 )
+from voxos_brain.trust.untrusted import neutralize
 
 SYSTEM = (
     "You are the decision component of a computer-use assistant. You receive the user's goal, a "
@@ -74,7 +75,8 @@ class LLMSelector:
                 item["answer"] = "true for yes, false for no"
             qs.append(item)
         listing = json.dumps(qs, ensure_ascii=False)
-        return f"<state>\n{state}\n</state>\n\nQuestions (answer each by its key):\n{listing}"
+        # The state holds screen text (labels, values): fences in it are made inert (ADR-0018).
+        return f"<state>\n{neutralize(state)}\n</state>\n\nQuestions (answer each by its key):\n{listing}"
 
     async def decide(self, state: str, questions: dict[str, Question]) -> DecisionResult:
         check_option_count(self.name, questions, self.max_options)

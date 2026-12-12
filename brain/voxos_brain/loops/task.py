@@ -68,6 +68,7 @@ from voxos_brain.schemas.generated.ipc.task_update import StepStatus, TaskStatus
 from voxos_brain.schemas.generated.ipc.user_interrupt import UserInterrupt
 from voxos_brain.schemas.generated.task_state import Budget, Checkpoint, HistoryEntry
 from voxos_brain.trust.audit import AuditLog
+from voxos_brain.trust.untrusted import follows_injection, looks_like_injection
 from voxos_brain.voice.readback import spoken
 
 if TYPE_CHECKING:
@@ -82,6 +83,9 @@ PLANNER_VIEW = 60
 TEXT_ACTIONS = {ActionType.set_value, ActionType.type_text}
 ENTRY_ACTIONS = {ActionType.set_value, ActionType.type_text, ActionType.select_option}
 NONE_OPTION = "none"
+# Actions that make an element do something (vs. typing into it or reading it): pressing an element whose own
+# text is addressed to an assistant needs the user's yes (ADR-0018).
+PRESS_ACTIONS = {ActionType.click, ActionType.double_click, ActionType.right_click, ActionType.select_option}
 
 
 @dataclass
@@ -179,6 +183,9 @@ class TaskRunner:
         self.interrupted = asyncio.Event()
         self._last_entry: dict[str, str] | None = None
         self._last_gate: dict[str, Any] | None = None
+        # Instruction-like screen text seen during this task (ADR-0018), and why the current step was raised.
+        self._injected: list[str] = []
+        self._risk_note: str | None = None
         self.interrupt_reason: str | None = None
         self.loop = ActionLoop(
             server,
@@ -493,6 +500,8 @@ class TaskRunner:
 
     # ------------------------------------------------------------------ the loop
     def _reset_run(self) -> None:
+        self._injected = []
+        self._risk_note = None
         self._started_ms = _now_ms()
         self._running_step = None
         self.interrupted.clear()
@@ -682,7 +691,27 @@ class TaskRunner:
             raise _Stop(
                 TaskStatus.failed, "failed", f"The app is not answering ({type(e).__name__})."
             ) from None
-        return ScreenView.of(r)
+        view = ScreenView.of(r)
+        for text in view.injected.values():
+            if text not in self._injected:
+                self._injected.append(text)
+                log.warning("instruction-like text on screen", extra={"task_id": st.task_id})
+                self._audit("injection_seen", st.task_id, {"text": text[:200]})
+        return view
+
+    def _injection_note(self, st: TaskState, step: Step, cand: Candidate | None) -> str | None:
+        """Why this step may be following on-screen text instead of the user (None: it isn't)."""
+        if cand is not None and step.action.type in PRESS_ACTIONS:
+            own = "\n".join(x for x in (cand.title, cand.label) if x)
+            if looks_like_injection(own):
+                return "This button's own text gives instructions to an assistant."
+        target = candidate_label(cand) if cand is not None else ""
+        src = follows_injection(
+            f"{step.goal} {target}", str(self._cp(st).get("command", st.goal)), self._injected
+        )
+        if src is not None:
+            return f"This step matches text on the screen, not your command: “{' '.join(src.split())[:80]}”"
+        return None
 
     async def _plan(self, st: TaskState, res: TaskResult, view: ScreenView) -> Plan:
         data = self._cp(st)
@@ -924,6 +953,11 @@ class TaskRunner:
             # The decision model's risk rating is logged in shadow mode, not used (ADR-0008: the shipped
             # checkpoint rated 57/57 pilot steps "medium", which carries no information).
             final = pre
+            self._risk_note = self._injection_note(st, step, cand)
+            if self._risk_note is not None and final.risk != Risk.high:
+                final = dataclasses.replace(
+                    final, risk=Risk.high, reasons=(*final.reasons, "injection backstop")
+                )
             res.gates.append(
                 {
                     "step": step.goal,
@@ -936,6 +970,8 @@ class TaskRunner:
                     "risk": final.risk.value,
                     "model_risk": gate.model_risk.value if gate.model_risk else None,
                     "reasons": gate.reasons,
+                    "risk_reasons": list(final.reasons),
+                    "injection": self._risk_note,
                 }
             )
             self._last_gate = res.gates[-1]
@@ -965,6 +1001,9 @@ class TaskRunner:
         else:
             await self.gate.model_risk(state, step.goal, task_id=st.task_id, step_id=step.id)  # shadow
             risk = self.risk.assess(goal=step.goal, planner_risk=step.risk, bundle_id=self.bundle_id).risk
+            self._risk_note = self._injection_note(st, step, None)
+            if self._risk_note is not None:
+                risk = Risk.high
         if cand is not None and step.action.type in TEXT_ACTIONS and ScreenView.is_secure(cand):
             return StepResult(step.id, Outcome.handoff, attempts=0, error="secure field")
         step = step.model_copy(update={"risk": risk})
@@ -1078,6 +1117,8 @@ class TaskRunner:
                         label=e["label"], value=e["value"], spoken=spoken(e["label"], e["value"], hindi=hindi)
                     )
                 )
+        if self._risk_note:
+            readback.append(ReadbackField(label="Why I'm asking", value=self._risk_note))
         req = ConfirmRequest(
             request_id=f"cf-{uuid.uuid4().hex[:8]}",
             title=step.goal,

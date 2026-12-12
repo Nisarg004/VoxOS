@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import json
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from voxos_brain.trust.audit import AuditLog, chain_hash
 
 
 @pytest.fixture
-def audit(tmp_path: Path) -> AuditLog:
+def audit(tmp_path: Path) -> Iterator[AuditLog]:
     log = AuditLog(tmp_path / "audit.db", actor="tester")
     for i in range(5):
         log.append("step", {"n": i, "goal": f"step {i}"}, task_id="t-1", actor="voice", ts_ms=1000 + i)
