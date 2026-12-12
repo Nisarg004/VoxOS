@@ -40,7 +40,7 @@ from ..bench import BenchClient
 from ..demonstrator import DemoError, Demonstrator
 from ..models import Case, Preconditions
 from . import ExecResult, SkipCase
-from .scripted import BUNDLES, ScriptedExecutor, wait_for_idle
+from .scripted import BUNDLES, ScriptedExecutor, hid_idle_seconds, wait_for_idle
 
 
 class _SimUser:
@@ -92,7 +92,10 @@ class TeachExecutor(ScriptedExecutor):
         bundle = BUNDLES.get(case.bench)
         if case.bench != "native" or bundle is None:
             raise SkipCase("teach cases run on bench-native (web teaching comes later)")
-        return self._loop.run(self._execute(case, bench, bundle))
+        res = self._loop.run(self._execute(case, bench, bundle))
+        if res.error:
+            res.extra["environment"] = _environment(bundle)
+        return res
 
     async def _execute(self, case: Case, bench: BenchClient, bundle: str) -> ExecResult:
         assert case.teach is not None
@@ -195,6 +198,7 @@ class TeachExecutor(ScriptedExecutor):
         reset_replay()
         await asyncio.sleep(0.8)
         wait_for_idle()
+        res.extra["idle_before_replay_s"] = hid_idle_seconds()
         if case.teach.batch is not None:
             return await self._batch(case, skill, library, replayer, res)
         if case.teach.command is not None:
@@ -393,3 +397,16 @@ def _read_statuses(path: Path) -> list[str]:
         return [str(r[col]) for r in it]
     finally:
         wb.close()
+
+
+def _environment(bundle: str) -> dict[str, Any]:
+    """What the Mac looked like when a case failed (S14: telling input on the Mac from VoxOS bugs)."""
+    from AppKit import NSRunningApplication, NSWorkspace  # type: ignore[import-untyped]
+
+    front = NSWorkspace.sharedWorkspace().frontmostApplication()
+    running = NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle)
+    return {
+        "hid_idle_s": hid_idle_seconds(),
+        "frontmost": front.bundleIdentifier() if front is not None else None,
+        "bench_running": [int(a.processIdentifier()) for a in running],
+    }
