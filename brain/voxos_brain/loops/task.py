@@ -314,7 +314,13 @@ class TaskRunner:
             senses=self.senses,
             risk_gate=self.risk,
             preview_ms=self.cfg.timeouts.preview_ms,
-            healer=Healer(self.gate.selector, self.gate.second, self.cfg.thresholds, self.decisions),
+            healer=Healer.for_models(
+                self.planner.llm,
+                self.gate.second,
+                self.cfg.thresholds,
+                self.decisions,
+                shadow=self.gate.selector,
+            ),
             interrupted=self.interrupted,
         )
         try:

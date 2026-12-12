@@ -202,7 +202,9 @@ async def _batch(args: argparse.Namespace) -> int:
                 senses=tr.senses,
                 risk_gate=tr.risk,
                 preview_ms=cfg.timeouts.preview_ms,
-                healer=Healer(tr.gate.selector, tr.gate.second, cfg.thresholds, tr.decisions),
+                healer=Healer.for_models(
+                    tr.planner.llm, tr.gate.second, cfg.thresholds, tr.decisions, shadow=tr.gate.selector
+                ),
             )
 
         async def say(text: str) -> None:

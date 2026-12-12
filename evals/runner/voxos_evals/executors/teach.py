@@ -171,7 +171,7 @@ class TeachExecutor(ScriptedExecutor):
         values = {by_id[i]: v for i, v in case.teach.params.items()}
         prov = await self._providers()
         library = SkillLibrary(self.store, prov.planner, min_score=self.cfg.thresholds.skill_reuse_similarity)
-        healer = Healer(prov.selector, prov.second_opinion, self.cfg.thresholds)
+        healer = Healer.for_models(prov.planner, prov.second_opinion, self.cfg.thresholds, shadow=prov.selector)
 
         def replayer() -> SkillReplayer:
             return SkillReplayer(self._server, user, senses=senses, preview_ms=self.preview_ms, healer=healer)

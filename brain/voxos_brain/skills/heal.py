@@ -6,8 +6,10 @@ looks at a fresh perception and decides which element, if any, is the same one:
 1. **Proposer** (deterministic, `propose`): candidates of the **same role** only, scored by how much their
    visible text resembles the old title/label and how much their neighbours resemble the old neighbours. The
    stale identifier and path are ignored (they are what changed).
-2. **Decision** (PRD §5.4 thresholds, the same models as the decision gate): the selector (Laya) chooses among
-   the same-role candidates plus "none of these".
+2. **Decision** (PRD §5.4 thresholds): a selector chooses among the same-role candidates that have readable
+   text, plus "none of these". In the product that selector is the **planner model** (`Healer.for_models`),
+   not Laya: in the S14 self_heal runs Laya picked the wrong element in 8 of 8 disagreements with the second
+   opinion, so it runs in shadow here (logged, never acted on) until calibration (ADR-0017, as ADR-0008).
    - proposer and selector agree, p ≥ act_verified_p, low risk → heal;
    - medium/high risk, a disagreement, low selector confidence, or no proposal → the second opinion must agree
      (with the proposer, or, without a proposal, with the real element the selector ranks highest);
@@ -29,12 +31,13 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from voxos_brain.brain.gates import candidate_description, candidate_label
+from voxos_brain.brain.gates import _has_text, candidate_description, candidate_label
 from voxos_brain.config import Thresholds
 from voxos_brain.learning.decision_log import Decision as LoggedDecision
 from voxos_brain.learning.decision_log import DecisionLog
-from voxos_brain.providers.base import Decision, Option, Question, Selector, Usage
+from voxos_brain.providers.base import Decision, Option, Question, Selector, StructuredLLM, Usage
 from voxos_brain.providers.errors import ProviderError
+from voxos_brain.providers.llm_selector import LLMSelector
 from voxos_brain.schemas import Step
 from voxos_brain.schemas.generated.common import Condition, Fingerprint, Risk
 from voxos_brain.schemas.generated.ipc.perceive_result import Candidate, PerceiveResult
@@ -226,6 +229,7 @@ class HealDecision:
     selector_choice: str | None = None
     p: float | None = None
     second_opinion: str | None = None
+    shadow_choice: str | None = None  # Laya's pick, logged only
     asked_user: bool = False
     reasons: list[str] = field(default_factory=list)
     question: Question | None = None
@@ -243,8 +247,11 @@ class HealDecision:
             "selector": self.selector_choice,
             "p": None if self.p is None else round(self.p, 3),
             "second_opinion": self.second_opinion,
+            "shadow": self.shadow_choice,
             "asked_user": self.asked_user,
             "reasons": self.reasons,
+            # What each side picked, readable (the ids are only meaningful within one perception).
+            "options": {c.id: candidate_label(c) for c in self.options},
         }
 
 
@@ -255,14 +262,38 @@ class Healer:
         second_opinion: Selector | None,
         thresholds: Thresholds,
         decisions: DecisionLog | None = None,
+        *,
+        shadow: Selector | None = None,
     ) -> None:
         self.selector = selector
         self.second = second_opinion
         self.t = thresholds
         self.decisions = decisions
+        self.shadow = shadow  # asked and logged, never acted on
+
+    @classmethod
+    def for_models(
+        cls,
+        planner: StructuredLLM,
+        second_opinion: Selector | None,
+        thresholds: Thresholds,
+        decisions: DecisionLog | None = None,
+        *,
+        shadow: Selector | None = None,
+    ) -> Healer:
+        """Product configuration: the planner model chooses, the second opinion must agree, Laya in shadow."""
+        return cls(LLMSelector(planner), second_opinion, thresholds, decisions, shadow=shadow)
 
     def _log(
-        self, d: Decision, q: Question, state: str, ms: float, task_id: str | None, step_id: str | None
+        self,
+        d: Decision,
+        q: Question,
+        state: str,
+        ms: float,
+        task_id: str | None,
+        step_id: str | None,
+        *,
+        shadow: bool = False,
     ) -> int | None:
         if self.decisions is None:
             return None
@@ -279,6 +310,7 @@ class Healer:
                 task_id=task_id,
                 step_id=step_id,
                 latency_ms=ms,
+                shadow=shadow,
             )
         )
 
@@ -291,6 +323,8 @@ class Healer:
         d: HealDecision,
         task_id: str | None,
         step_id: str | None,
+        *,
+        shadow: bool = False,
     ) -> Decision | None:
         t0 = time.perf_counter()
         try:
@@ -303,7 +337,7 @@ class Healer:
         if out.usage.cost_usd is not None:
             d.usage = Usage(cost_usd=(d.usage.cost_usd or 0.0) + out.usage.cost_usd)
         dec = out.answers["target"]
-        if (lid := self._log(dec, q, state, d.latency_ms[key], task_id, step_id)) is not None:
+        if (lid := self._log(dec, q, state, d.latency_ms[key], task_id, step_id, shadow=shadow)) is not None:
             d.decision_ids.append(lid)
         return dec
 
@@ -320,7 +354,8 @@ class Healer:
         step_id: str | None = None,
     ) -> HealDecision:
         d = HealDecision()
-        props = propose(old, perception.candidates)
+        # Elements without readable text give a model nothing to judge (as in the decision gate).
+        props = propose(old, [c for c in perception.candidates if _has_text(c)])
         if not props:
             d.reasons.append(f"no {old.role or 'matching'} element on the screen")
             return d
@@ -358,6 +393,9 @@ class Healer:
             if self.selector
             else None
         )
+        if self.shadow is not None:
+            sh = await self._ask_model(self.shadow, "shadow", state, q, d, task_id, step_id, shadow=True)
+            d.shadow_choice = sh.choice if sh is not None else None
         confident = False
         if laya is not None:
             d.selector_choice = laya.choice

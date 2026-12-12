@@ -267,3 +267,26 @@ async def test_heal_without_a_proposal_asks_the_second_opinion_even_if_the_selec
         old, "Turn on Autosave", perception(cands), risk=Risk.low
     )
     assert not d.ok
+
+
+async def test_shadow_selector_is_logged_never_acted_on_and_nameless_elements_are_not_offered() -> None:
+    cands = [*VARIANT_B, cand("x", "AXButton")]  # an unnamed button: nothing for a model to judge
+    h = Healer(
+        ScriptedSelector("planner", llm_picks("c2")),
+        ScriptedSelector("jev", llm_picks("c2")),
+        Thresholds(),
+        shadow=ScriptedSelector("laya", laya_picks("c1")),
+    )
+    d = await h.resolve(SAVE, "Click Save", perception(cands), risk=Risk.low)
+    assert d.ok and d.candidate is not None and d.candidate.id == "c2"
+    assert d.shadow_choice == "c1" and d.summary()["shadow"] == "c1"
+    assert d.question is not None and "x" not in [o.id for o in d.question.options]
+
+
+def test_for_models_uses_the_planner_model() -> None:
+    from voxos_brain.providers.llm_selector import LLMSelector
+
+    from .fakes import ScriptedLLM
+
+    h = Healer.for_models(ScriptedLLM([]), None, Thresholds())
+    assert isinstance(h.selector, LLMSelector) and h.shadow is None
