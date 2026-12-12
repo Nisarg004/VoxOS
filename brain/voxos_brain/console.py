@@ -26,15 +26,24 @@ from typing import Any
 from pydantic import ValidationError
 from websockets.asyncio.server import ServerConnection
 
-from voxos_brain.config import Config, config_path, save_config
+from voxos_brain.brain.risk import RiskGate
+from voxos_brain.config import Config, config_path, logs_dir, save_config
 from voxos_brain.ipc.codec import Message, encode
 from voxos_brain.ipc.server import BrainServer
 from voxos_brain.providers.registry import ProviderSet, build_providers
 from voxos_brain.providers.sarvam import SarvamSpeech
 from voxos_brain.providers.secrets import default_secrets
-from voxos_brain.schemas.generated.common import BrainMode
+from voxos_brain.schemas.generated.common import BrainMode, Risk
 from voxos_brain.schemas.generated.ipc.config_result import ConfigResult, Setting, SettingKind
 from voxos_brain.schemas.generated.ipc.config_set import ConfigSet
+from voxos_brain.schemas.generated.ipc.privacy_delete import PrivacyDelete
+from voxos_brain.schemas.generated.ipc.privacy_query import PrivacyQuery
+from voxos_brain.schemas.generated.ipc.privacy_result import (
+    AppPolicyRule,
+    AuditStatus,
+    DataStore,
+    PrivacyResult,
+)
 from voxos_brain.schemas.generated.ipc.provider_status import (
     ProviderComponent,
     ProviderComponentStatus,
@@ -43,6 +52,8 @@ from voxos_brain.schemas.generated.ipc.provider_status import (
 )
 from voxos_brain.schemas.generated.ipc.runs_query import RunsQuery
 from voxos_brain.schemas.generated.ipc.runs_result import RunDetail, RunRow, RunsResult, RunStats
+from voxos_brain.trust.audit import AuditLog
+from voxos_brain.trust.data import Paths, delete_all, inventory
 
 log = logging.getLogger("voxos.console")
 
@@ -108,6 +119,12 @@ SPECS: tuple[Spec, ...] = (
         restart=True,
     ),
     Spec("openrouter.zdr", "Privacy & data", "Zero data retention only", restart=True),
+    Spec("privacy.tasks_days", "Privacy & data", "Keep task history (days)", min=1, max=3650),
+    Spec("privacy.decisions_days", "Privacy & data", "Keep decision log (days)", min=1, max=3650),
+    Spec("privacy.audit_days", "Privacy & data", "Keep audit log (days)", min=1, max=3650),
+    Spec("privacy.batches_days", "Privacy & data", "Keep batch checkpoints (days)", min=1, max=3650),
+    Spec("privacy.logs_days", "Privacy & data", "Keep logs (days)", min=1, max=365),
+    Spec("privacy.recordings_days", "Privacy & data", "Keep run recordings (days)", min=1, max=365),
     Spec("budgets.max_steps", "Run limits", "Steps per task", min=1, max=200),
     Spec("budgets.wall_time_s", "Run limits", "Time per task (s)", min=30, max=3600),
     Spec("budgets.cost_limit_usd", "Run limits", "Cloud cost per task (USD)", min=0.05, max=10),
@@ -355,8 +372,12 @@ class ConsoleService:
         home: Path,
         providers: Callable[[], ProviderSet | None] = lambda: None,
         cfg_path: Path | None = None,
+        logs: Path | None = None,
+        busy: Callable[[], bool] = lambda: False,
     ) -> None:
         self.server = server
+        self.logs = logs or logs_dir()
+        self.busy = busy
         self.cfg = cfg
         self.home = home
         self.cfg_path = cfg_path or config_path()
@@ -365,6 +386,8 @@ class ConsoleService:
         server.on("config.get", self._on_config_get)
         server.on("config.set", self._on_config_set)
         server.on("providers.check", self._on_providers)
+        server.on("privacy.query", self._on_privacy)
+        server.on("privacy.delete", self._on_privacy_delete)
 
     async def _reply(self, conn: ServerConnection, msg: Message, type_: str, payload: Any) -> None:
         await conn.send(encode(type_, payload, reply_to=msg.id))
@@ -396,6 +419,73 @@ class ConsoleService:
             return
         log.info("config.set", extra={"keys": [k for k, _ in changes]})
         await self._reply(conn, msg, "config.result", self._config_result(restart=restart))
+
+    # ------------------------------------------------------------------ Privacy & data (PRD §8, ADR-0018)
+    def privacy(
+        self, *, verify: bool, deleted: dict[str, int] | None = None, error: str | None = None
+    ) -> PrivacyResult:
+        paths = Paths(self.home, self.logs)
+        stores = [
+            DataStore(
+                key=i.key,
+                label=i.label,
+                location=str(i.location),
+                size_bytes=i.size_bytes,
+                items=i.items,
+                retention_days=i.retention_days,
+                oldest_ms=i.oldest_ms,
+                note=i.note,
+            )
+            for i in inventory(paths, self.cfg)
+        ]
+        records = next((i.items or 0 for i in stores if i.key == "audit"), 0)
+        status = AuditStatus(verified=False, records=records)
+        if verify and paths.audit.exists():
+            audit = AuditLog(paths.audit)
+            try:
+                v = audit.verify()
+            finally:
+                audit.close()
+            status = AuditStatus(verified=True, ok=v.ok, records=v.records, reason=v.reason)
+        gate = RiskGate.load(self.home)
+        rules = [
+            AppPolicyRule(bundle_id=b, verb=verb, risk=Risk(level))
+            for b, verbs in sorted(gate.app_policy.items())
+            for verb, level in sorted(verbs.items())
+        ]
+        return PrivacyResult(
+            stores=stores,
+            audit=status,
+            app_policy=rules,
+            policy_file=str(self.home / "app_policy.toml"),
+            deleted=deleted,
+            error=error,
+        )
+
+    async def _on_privacy(self, msg: Message, conn: ServerConnection) -> None:
+        assert isinstance(msg.payload, PrivacyQuery)
+        try:
+            res = await asyncio.to_thread(self.privacy, verify=bool(msg.payload.verify_audit))
+        except Exception as e:  # a malformed app_policy.toml must not hide the inventory
+            log.exception("privacy.query failed")
+            res = PrivacyResult(
+                stores=[], audit=AuditStatus(verified=False, records=0), app_policy=[], error=str(e)
+            )
+        await self._reply(conn, msg, "privacy.result", res)
+
+    async def _on_privacy_delete(self, msg: Message, conn: ServerConnection) -> None:
+        assert isinstance(msg.payload, PrivacyDelete)
+        if self.busy():
+            res = await asyncio.to_thread(
+                self.privacy, verify=False, error="A task is running. Stop it first, then delete."
+            )
+            await self._reply(conn, msg, "privacy.result", res)
+            return
+        from voxos_brain.browser.profile import quit_browser
+
+        deleted = await asyncio.to_thread(delete_all, Paths(self.home, self.logs), quit_browser=quit_browser)
+        res = await asyncio.to_thread(self.privacy, verify=True, deleted=deleted)
+        await self._reply(conn, msg, "privacy.result", res)
 
     async def _on_providers(self, msg: Message, conn: ServerConnection) -> None:
         await self._reply(conn, msg, "provider.status", await self.check_providers())

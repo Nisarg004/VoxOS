@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/privacy_query.json",
+  "title": "PrivacyQuery",
+  "description": "App -> brain request (Settings > Privacy & data, PRD §8 data controls): what VoxOS stores, where, how much and for how long; the audit chain's state; the per-app risk policy. Reply: privacy.result (reply_to = this id).",
+  "type": "object",
+  "properties": {
+    "verify_audit": {
+      "type": "boolean",
+      "description": "Also walk the audit hash chain (slower on a large log)."
+    }
+  },
+  "additionalProperties": false
+}

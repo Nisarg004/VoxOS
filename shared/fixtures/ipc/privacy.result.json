@@ -1,0 +1,39 @@
+{
+  "id": "00000000-0000-4000-8000-000000000058",
+  "type": "privacy.result",
+  "ts": 1764745200058,
+  "reply_to": "00000000-0000-4000-8000-000000000056",
+  "payload": {
+    "stores": [
+      {
+        "key": "tasks",
+        "label": "Task history and checkpoints",
+        "location": "/Users/me/Library/Application Support/VoxOS/tasks.db",
+        "size_bytes": 69632,
+        "items": 12,
+        "retention_days": 30,
+        "oldest_ms": 1764000000000
+      },
+      {
+        "key": "browser",
+        "label": "VoxOS Chrome profile",
+        "location": "/Users/me/Library/Application Support/VoxOS/browser",
+        "size_bytes": 338690048,
+        "note": "Sign-ins and cookies of the VoxOS Chrome only"
+      }
+    ],
+    "audit": {
+      "verified": true,
+      "ok": true,
+      "records": 214
+    },
+    "app_policy": [
+      {
+        "bundle_id": "com.apple.mail",
+        "verb": "send",
+        "risk": "high"
+      }
+    ],
+    "policy_file": "/Users/me/Library/Application Support/VoxOS/app_policy.toml"
+  }
+}

@@ -65,13 +65,32 @@ async def _serve(token: str, watch_stdin: bool) -> None:
     )  # push-to-talk → tasks (PRD §6); providers are built at the first command
     from voxos_brain.console import ConsoleService
 
-    ConsoleService(server, cfg, home=support_dir(), providers=lambda: voice._providers)  # Console, Settings
+    ConsoleService(  # Console, Settings (incl. Privacy & data)
+        server, cfg, home=support_dir(), providers=lambda: voice._providers, busy=lambda: voice.running
+    )
+
+    async def retention() -> None:
+        """PRD §8 retention: at start, then daily (ADR-0018). Never during a task."""
+        from voxos_brain.trust.data import Paths, apply_retention
+
+        while True:
+            if not voice.running:
+                try:
+                    await asyncio.to_thread(apply_retention, Paths(support_dir(), logs_dir()), cfg)
+                except Exception:
+                    log.exception("retention failed")
+                await asyncio.sleep(86_400)
+            else:
+                await asyncio.sleep(600)
+
+    retention_task = asyncio.create_task(retention())
     port = await server.start()
     print(f"VOXOS_BRAIN_READY {json.dumps({'port': port, 'pid': os.getpid()})}", flush=True)
     log.info("brain ready", extra={"version": __version__, "mode": cfg.mode})
     try:
         await stop.wait()
     finally:
+        retention_task.cancel()
         await voice.aclose()
         await server.stop()
         decisions.close()

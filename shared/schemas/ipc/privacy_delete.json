@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/privacy_delete.json",
+  "title": "PrivacyDelete",
+  "description": "App -> brain: 'Delete all local data', sent only after the user confirmed it in the app. The brain refuses it while a task runs. Settings (config.toml, app_policy.toml) and API keys are kept. Reply: privacy.result with `deleted` (reply_to = this id).",
+  "type": "object",
+  "properties": {
+    "confirm": {
+      "const": "delete all local data",
+      "description": "Must be exactly this phrase: a guard against a stray or replayed message."
+    }
+  },
+  "required": ["confirm"],
+  "additionalProperties": false
+}

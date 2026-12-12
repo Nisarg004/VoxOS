@@ -20,6 +20,9 @@ from .ipc.health_ping import HealthPing
 from .ipc.health_pong import HealthPong
 from .ipc.perceive_request import PerceiveRequest
 from .ipc.perceive_result import PerceiveResult
+from .ipc.privacy_delete import PrivacyDelete
+from .ipc.privacy_query import PrivacyQuery
+from .ipc.privacy_result import PrivacyResult
 from .ipc.provider_status import ProviderStatus
 from .ipc.providers_check import ProvidersCheck
 from .ipc.request_closed import RequestClosed
@@ -64,6 +67,9 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "health.pong": HealthPong,
     "perceive.request": PerceiveRequest,
     "perceive.result": PerceiveResult,
+    "privacy.delete": PrivacyDelete,
+    "privacy.query": PrivacyQuery,
+    "privacy.result": PrivacyResult,
     "provider.status": ProviderStatus,
     "providers.check": ProvidersCheck,
     "request.closed": RequestClosed,
@@ -110,6 +116,9 @@ DIRECTIONS: dict[str, str] = {
     "health.pong": "both",
     "perceive.request": "brain->app",
     "perceive.result": "app->brain",
+    "privacy.delete": "app->brain",
+    "privacy.query": "app->brain",
+    "privacy.result": "brain->app",
     "provider.status": "both",
     "providers.check": "app->brain",
     "request.closed": "brain->app",

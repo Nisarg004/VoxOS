@@ -43,7 +43,10 @@ def setup_logging(level: str = "info", log_file: Path | None = None) -> None:
     root.addHandler(err)
     if log_file is not None:
         log_file.parent.mkdir(parents=True, exist_ok=True)
-        fh = logging.FileHandler(log_file, encoding="utf-8")
+        fh = logging.FileHandler(
+            log_file, encoding="utf-8"
+        )  # mode "a": O_APPEND (retention rewrites in place)
+        log_file.chmod(0o600)  # private to the user, like every other store (PRD §8)
         fh.setFormatter(fmt)
         root.addHandler(fh)
     # websockets logs every handshake at INFO; keep it quiet unless debugging.

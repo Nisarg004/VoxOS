@@ -174,6 +174,20 @@ public enum L10n {
         "settings.kill": ("Stop everything", "सब रोकें"),
         "settings.data": ("Data on this Mac", "इस Mac पर डेटा"),
         "settings.open_folder": ("Show in Finder", "Finder में दिखाएँ"),
+        "privacy.policy": ("Per-app risk policy", "हर ऐप की जोखिम नीति"),
+        "privacy.policy_file": ("Edit in", "यहाँ बदलें"),
+        "privacy.audit_chain": ("Audit log chain", "ऑडिट लॉग चेन"),
+        "privacy.audit_ok": ("Verified", "जाँचा गया"),
+        "privacy.audit_broken": ("Broken", "टूटी हुई"),
+        "privacy.kept_days": ("kept %d days", "%d दिन रखा जाता है"),
+        "privacy.kept_until_deleted": ("kept until deleted", "मिटाने तक रखा जाता है"),
+        "privacy.delete_all": ("Delete all local data…", "सारा लोकल डेटा मिटाएँ…"),
+        "privacy.delete_confirm_title": ("Delete all local data?", "सारा लोकल डेटा मिटाएँ?"),
+        "privacy.delete_confirm_body": (
+            "Task history, decision and audit logs, taught skills, batch checkpoints, recordings, logs and the VoxOS Chrome profile are deleted. Settings and API keys are kept. This can't be undone.",
+            "टास्क इतिहास, निर्णय और ऑडिट लॉग, सिखाए गए स्किल, बैच चेकपॉइंट, रिकॉर्डिंग, लॉग और VoxOS Chrome प्रोफ़ाइल मिट जाएँगे। सेटिंग्स और API कुंजियाँ रहेंगी। यह वापस नहीं होगा।"
+        ),
+        "privacy.deleted": ("Deleted items", "मिटाए गए आइटम"),
         "settings.restart_brain": ("Restart brain", "ब्रेन रीस्टार्ट करें"),
         // Onboarding
         "onb.title": ("Set up VoxOS", "VoxOS सेट अप करें"),

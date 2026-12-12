@@ -160,6 +160,18 @@ class Vision(_Section):
     vlm: Literal["auto", "on", "off"] = "auto"
 
 
+class Privacy(_Section):
+    """PRD §8 data controls (ADR-0018): how long each local store keeps things, in days. Retention runs at
+    brain start and once a day. "Delete all local data" (Settings) removes everything at once."""
+
+    tasks_days: int = Field(default=30, ge=1, le=3650)  # finished tasks + checkpoints; unfinished are kept
+    decisions_days: int = Field(default=180, ge=1, le=3650)  # decision log (Phase 8 calibration data)
+    audit_days: int = Field(default=365, ge=1, le=3650)
+    batches_days: int = Field(default=30, ge=1, le=3650)  # batch checkpoints (output files are the user's)
+    logs_days: int = Field(default=14, ge=1, le=365)
+    recordings_days: int = Field(default=14, ge=1, le=365)  # run recorder (PRD §8 default)
+
+
 class Logging(_Section):
     level: Literal["debug", "info", "warning", "error"] = "info"
     to_file: bool = True
@@ -179,6 +191,7 @@ class Config(_Section):
     flags: Flags = Flags()
     browser: Browser = Browser()
     vision: Vision = Vision()
+    privacy: Privacy = Privacy()
     logging: Logging = Logging()
 
 

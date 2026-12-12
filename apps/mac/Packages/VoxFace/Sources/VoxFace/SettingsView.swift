@@ -64,11 +64,7 @@ struct SettingsPage: View {
             }
             PermissionsSection(model: model)
             BrainSection(model: model)
-            Card(title: L10n.t("settings.data")) {
-                let dir = SupportPaths().home
-                Row(label: "Folder", value: dir.path)
-                Button(L10n.t("settings.open_folder")) { NSWorkspace.shared.activateFileViewerSelecting([dir]) }
-            }
+            PrivacyCard(model: model)
         }
         .task(id: model.connection == .connected) { await load() }
         .task {
@@ -405,5 +401,128 @@ struct PermissionRow: View {
         case .notDetermined: Theme.amber
         case .perApp: Theme.ion
         }
+    }
+}
+
+/// Privacy & data (PRD §8 data controls, ADR-0018): every store with its size, location and retention; the
+/// audit chain's verification; the per-app risk policy (read-only, edited in app_policy.toml); and "Delete all
+/// local data" behind a confirmation. Retention days are edited with the other brain settings above.
+struct PrivacyCard: View {
+    let model: AppModel
+    @State private var result: PrivacyResult?
+    @State private var error: String?
+    @State private var confirming = false
+    @State private var deleting = false
+    @State private var showPolicy = false
+
+    var body: some View {
+        Card(title: L10n.t("settings.data")) {
+            if let result {
+                ForEach(result.stores, id: \.key) { store in
+                    StoreRow(store: store)
+                }
+                auditRow(result.audit)
+                DisclosureGroup(L10n.t("privacy.policy"), isExpanded: $showPolicy) {
+                    ForEach(Array(result.appPolicy.enumerated()), id: \.offset) { _, rule in
+                        Row(label: rule.bundleID, value: "\(rule.verb) → \(rule.risk.rawValue)")
+                    }
+                    if let file = result.policyFile {
+                        Text("\(L10n.t("privacy.policy_file")): \(file)")
+                            .font(Typo.ui(11)).foregroundStyle(Theme.muted).textSelection(.enabled)
+                    }
+                }
+                .font(Typo.ui(13))
+                if let deleted = result.deleted {
+                    Label(
+                        "\(L10n.t("privacy.deleted")): \(deleted.values.reduce(0, +))",
+                        systemImage: "checkmark.circle"
+                    )
+                    .font(Typo.ui(12.5)).foregroundStyle(Theme.ion)
+                }
+                if let e = result.error {
+                    Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.amber)
+                        .font(Typo.ui(12.5))
+                }
+            } else if let error {
+                Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.amber)
+                    .font(Typo.ui(12.5))
+            } else {
+                ProgressView().controlSize(.small)
+            }
+            HStack {
+                let dir = SupportPaths().home
+                Button(L10n.t("settings.open_folder")) { NSWorkspace.shared.activateFileViewerSelecting([dir]) }
+                Spacer()
+                Button(role: .destructive) {
+                    confirming = true
+                } label: {
+                    Text(deleting ? "…" : L10n.t("privacy.delete_all"))
+                }
+                .disabled(deleting || model.connection != .connected)
+                .accessibilityHint(L10n.t("privacy.delete_confirm_body"))
+            }
+        }
+        .task(id: model.connection == .connected) { await load() }
+        .confirmationDialog(L10n.t("privacy.delete_confirm_title"), isPresented: $confirming) {
+            Button(L10n.t("privacy.delete_all"), role: .destructive) { Task { await deleteAll() } }
+            Button(L10n.t("card.cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.t("privacy.delete_confirm_body"))
+        }
+    }
+
+    @ViewBuilder private func auditRow(_ a: AuditStatus) -> some View {
+        let text: String = {
+            guard a.verified else { return "\(a.records)" }
+            return a.ok == true
+                ? "\(L10n.t("privacy.audit_ok")) (\(a.records))"
+                : "\(L10n.t("privacy.audit_broken")): \(a.reason ?? "")"
+        }()
+        Row(label: L10n.t("privacy.audit_chain"), value: text)
+            .foregroundStyle(a.verified && a.ok != true ? Theme.amber : Theme.text)
+    }
+
+    private func load() async {
+        guard model.connection == .connected else { return }
+        do {
+            result = try await model.privacy()
+            error = nil
+        } catch {
+            self.error = "\(error)"
+        }
+    }
+
+    private func deleteAll() async {
+        deleting = true
+        defer { deleting = false }
+        do {
+            result = try await model.deleteAllLocalData()
+        } catch {
+            self.error = "\(error)"
+        }
+    }
+}
+
+private struct StoreRow: View {
+    let store: DataStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(store.label).frame(width: 220, alignment: .leading)
+                Text(ByteCountFormatter.string(fromByteCount: Int64(store.sizeBytes), countStyle: .file))
+                    .monospacedDigit().frame(width: 80, alignment: .trailing)
+                Text(retention).foregroundStyle(Theme.muted)
+            }
+            Text(store.location).font(Typo.ui(11)).foregroundStyle(Theme.muted).lineLimit(1)
+                .truncationMode(.middle).textSelection(.enabled)
+        }
+        .font(Typo.ui(13))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var retention: String {
+        if let d = store.retentionDays { return String(format: L10n.t("privacy.kept_days"), d) }
+        return L10n.t("privacy.kept_until_deleted")
     }
 }

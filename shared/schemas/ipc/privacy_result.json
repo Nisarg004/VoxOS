@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/privacy_result.json",
+  "title": "PrivacyResult",
+  "description": "Brain -> app: the data inventory for Settings > Privacy & data (reply to privacy.query or privacy.delete).",
+  "type": "object",
+  "properties": {
+    "stores": {
+      "type": "array",
+      "items": {
+        "title": "DataStore",
+        "type": "object",
+        "properties": {
+          "key": {"type": "string", "description": "tasks | decisions | audit | tiers | skills | batches | browser | logs | recordings"},
+          "label": {"type": "string"},
+          "location": {"type": "string", "description": "Absolute path (file or folder)."},
+          "size_bytes": {"type": "integer", "minimum": 0},
+          "items": {"type": "integer", "minimum": 0, "description": "Rows, files or records, when countable."},
+          "retention_days": {"type": "integer", "minimum": 1, "description": "Kept this long, then removed automatically; absent = kept until deleted."},
+          "oldest_ms": {"type": "integer"},
+          "note": {"type": "string"}
+        },
+        "required": ["key", "label", "location", "size_bytes"],
+        "additionalProperties": false
+      }
+    },
+    "audit": {
+      "title": "AuditStatus",
+      "type": "object",
+      "properties": {
+        "verified": {"type": "boolean", "description": "False when the chain was not walked (verify_audit unset)."},
+        "ok": {"type": "boolean"},
+        "records": {"type": "integer", "minimum": 0},
+        "reason": {"type": "string"}
+      },
+      "required": ["verified", "records"],
+      "additionalProperties": false
+    },
+    "app_policy": {
+      "type": "array",
+      "description": "Per-app risk policy in force (defaults merged with app_policy.toml). Read-only in the app.",
+      "items": {
+        "title": "AppPolicyRule",
+        "type": "object",
+        "properties": {
+          "bundle_id": {"type": "string"},
+          "verb": {"type": "string"},
+          "risk": {"$ref": "../common.json#/$defs/Risk"}
+        },
+        "required": ["bundle_id", "verb", "risk"],
+        "additionalProperties": false
+      }
+    },
+    "policy_file": {"type": "string", "description": "Where the user edits the per-app policy."},
+    "deleted": {
+      "type": "object",
+      "description": "After privacy.delete: what was removed, per store key (items or bytes).",
+      "additionalProperties": {"type": "integer"}
+    },
+    "error": {"type": "string"}
+  },
+  "required": ["stores", "audit", "app_policy"],
+  "additionalProperties": false
+}

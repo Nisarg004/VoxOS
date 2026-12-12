@@ -219,7 +219,7 @@ class AuditLog:
         )
         return int(n)
 
-    def prune(self, older_than_ms: int) -> int:
+    def prune(self, older_than_ms: int, *, now_ms: int | None = None) -> int:
         """Retention: remove records older than the cutoff (oldest first). Appends a `retention` record."""
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
@@ -241,7 +241,7 @@ class AuditLog:
                         ),
                         None,
                         "voxos",
-                        _now_ms(),
+                        now_ms or _now_ms(),
                     )
                     self._write_head(rec.seq, rec.hash)
                 self._db.execute("COMMIT")

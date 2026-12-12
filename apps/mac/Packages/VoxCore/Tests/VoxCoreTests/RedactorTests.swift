@@ -90,4 +90,25 @@ final class RedactorTests: XCTestCase {
         XCTAssertTrue(lines[0].contains("[EMAIL]"))
         XCTAssertTrue(lines[1].contains("\"category\":\"c\""))
     }
+
+    /// Retention / "Delete all local data" rewrite the log in place from the brain (ADR-0018): the next app
+    /// line must land at the new end, with no hole of NUL bytes before it.
+    func testLogSinkAppendsAfterExternalTruncation() throws {
+        let dir = try TestPaths.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("y.jsonl")
+        let log = Log(category: "t", fileURL: file)
+        log.info("first line that is fairly long so a hole would show")
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: 0)
+        try handle.close()
+        log.info("second")
+        let data = try Data(contentsOf: file)
+        XCTAssertFalse(data.contains(0), "no NUL hole")
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(text.hasPrefix("{"), text)
+        XCTAssertTrue(text.contains("second") && !text.contains("first line"))
+        let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600)
+    }
 }

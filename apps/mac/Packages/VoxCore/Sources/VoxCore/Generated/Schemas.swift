@@ -1839,6 +1839,193 @@ public struct WindowInfo: Codable, Equatable, Sendable {
 // for types that require the use of JSONValue, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
+/// App -> brain: 'Delete all local data', sent only after the user confirmed it in the app.
+/// The brain refuses it while a task runs. Settings (config.toml, app_policy.toml) and API
+/// keys are kept. Reply: privacy.result with `deleted` (reply_to = this id).
+// MARK: - PrivacyDelete
+public struct PrivacyDelete: Codable, Equatable, Sendable {
+    /// Must be exactly this phrase: a guard against a stray or replayed message.
+    public let confirm: Confirm
+
+    public enum CodingKeys: String, CodingKey {
+        case confirm = "confirm"
+    }
+
+    public init(confirm: Confirm) {
+        self.confirm = confirm
+    }
+}
+
+public enum Confirm: String, Codable, Equatable, Sendable {
+    case deleteAllLocalData = "delete all local data"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App -> brain request (Settings > Privacy & data, PRD §8 data controls): what VoxOS
+/// stores, where, how much and for how long; the audit chain's state; the per-app risk
+/// policy. Reply: privacy.result (reply_to = this id).
+// MARK: - PrivacyQuery
+public struct PrivacyQuery: Codable, Equatable, Sendable {
+    /// Also walk the audit hash chain (slower on a large log).
+    public let verifyAudit: Bool?
+
+    public enum CodingKeys: String, CodingKey {
+        case verifyAudit = "verify_audit"
+    }
+
+    public init(verifyAudit: Bool?) {
+        self.verifyAudit = verifyAudit
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// Brain -> app: the data inventory for Settings > Privacy & data (reply to privacy.query or
+/// privacy.delete).
+// MARK: - PrivacyResult
+public struct PrivacyResult: Codable, Equatable, Sendable {
+    /// Per-app risk policy in force (defaults merged with app_policy.toml). Read-only in the app.
+    public let appPolicy: [AppPolicyRule]
+    public let audit: AuditStatus
+    /// After privacy.delete: what was removed, per store key (items or bytes).
+    public let deleted: [String: Int]?
+    public let error: String?
+    /// Where the user edits the per-app policy.
+    public let policyFile: String?
+    public let stores: [DataStore]
+
+    public enum CodingKeys: String, CodingKey {
+        case appPolicy = "app_policy"
+        case audit = "audit"
+        case deleted = "deleted"
+        case error = "error"
+        case policyFile = "policy_file"
+        case stores = "stores"
+    }
+
+    public init(appPolicy: [AppPolicyRule], audit: AuditStatus, deleted: [String: Int]?, error: String?, policyFile: String?, stores: [DataStore]) {
+        self.appPolicy = appPolicy
+        self.audit = audit
+        self.deleted = deleted
+        self.error = error
+        self.policyFile = policyFile
+        self.stores = stores
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - AppPolicyRule
+public struct AppPolicyRule: Codable, Equatable, Sendable {
+    public let bundleID: String
+    public let risk: Risk
+    public let verb: String
+
+    public enum CodingKeys: String, CodingKey {
+        case bundleID = "bundle_id"
+        case risk = "risk"
+        case verb = "verb"
+    }
+
+    public init(bundleID: String, risk: Risk, verb: String) {
+        self.bundleID = bundleID
+        self.risk = risk
+        self.verb = verb
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - AuditStatus
+public struct AuditStatus: Codable, Equatable, Sendable {
+    public let ok: Bool?
+    public let reason: String?
+    public let records: Int
+    /// False when the chain was not walked (verify_audit unset).
+    public let verified: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case ok = "ok"
+        case reason = "reason"
+        case records = "records"
+        case verified = "verified"
+    }
+
+    public init(ok: Bool?, reason: String?, records: Int, verified: Bool) {
+        self.ok = ok
+        self.reason = reason
+        self.records = records
+        self.verified = verified
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - DataStore
+public struct DataStore: Codable, Equatable, Sendable {
+    /// Rows, files or records, when countable.
+    public let items: Int?
+    /// tasks | decisions | audit | tiers | skills | batches | browser | logs | recordings
+    public let key: String
+    public let label: String
+    /// Absolute path (file or folder).
+    public let location: String
+    public let note: String?
+    public let oldestMS: Int?
+    /// Kept this long, then removed automatically; absent = kept until deleted.
+    public let retentionDays: Int?
+    public let sizeBytes: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case items = "items"
+        case key = "key"
+        case label = "label"
+        case location = "location"
+        case note = "note"
+        case oldestMS = "oldest_ms"
+        case retentionDays = "retention_days"
+        case sizeBytes = "size_bytes"
+    }
+
+    public init(items: Int?, key: String, label: String, location: String, note: String?, oldestMS: Int?, retentionDays: Int?, sizeBytes: Int) {
+        self.items = items
+        self.key = key
+        self.label = label
+        self.location = location
+        self.note = note
+        self.oldestMS = oldestMS
+        self.retentionDays = retentionDays
+        self.sizeBytes = sizeBytes
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
 /// App -> brain request (Onboarding, Settings > Providers): check every provider now (keys
 /// found, cloud reachable; OpenRouter GET /key costs nothing). Reply: provider.status
 /// (reply_to = this id). The local selector is reported as loaded or 'loads on the first

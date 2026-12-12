@@ -215,6 +215,21 @@
       "schema": "skill_review_result.json",
       "title": "SkillReviewResult",
       "direction": "app->brain"
+    },
+    "privacy.query": {
+      "schema": "privacy_query.json",
+      "title": "PrivacyQuery",
+      "direction": "app->brain"
+    },
+    "privacy.result": {
+      "schema": "privacy_result.json",
+      "title": "PrivacyResult",
+      "direction": "brain->app"
+    },
+    "privacy.delete": {
+      "schema": "privacy_delete.json",
+      "title": "PrivacyDelete",
+      "direction": "app->brain"
     }
   }
 }

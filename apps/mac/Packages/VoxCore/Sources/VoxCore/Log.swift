@@ -118,8 +118,10 @@ final class LogSink: Sendable {
         if !fileManager.fileExists(atPath: url.path) {
             fileManager.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
         }
-        let fileHandle = try? FileHandle(forWritingTo: url)
-        _ = try? fileHandle?.seekToEnd()
+        // O_APPEND: every write lands at the current end, even after the brain's retention or "Delete all
+        // local data" rewrote the file in place (ADR-0018); a plain offset would leave a hole.
+        let fd = open(url.path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
+        let fileHandle = fd >= 0 ? FileHandle(fileDescriptor: fd, closeOnDealloc: true) : nil
         handle = OSAllocatedUnfairLock(uncheckedState: fileHandle)
     }
 

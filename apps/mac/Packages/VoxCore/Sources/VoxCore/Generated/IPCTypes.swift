@@ -22,6 +22,9 @@ public enum MessageType: String, CaseIterable, Sendable {
     case healthPong = "health.pong"
     case perceiveRequest = "perceive.request"
     case perceiveResult = "perceive.result"
+    case privacyDelete = "privacy.delete"
+    case privacyQuery = "privacy.query"
+    case privacyResult = "privacy.result"
     case providerStatus = "provider.status"
     case providersCheck = "providers.check"
     case requestClosed = "request.closed"
@@ -69,6 +72,9 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .healthPong: return HealthPong.self
         case .perceiveRequest: return PerceiveRequest.self
         case .perceiveResult: return PerceiveResult.self
+        case .privacyDelete: return PrivacyDelete.self
+        case .privacyQuery: return PrivacyQuery.self
+        case .privacyResult: return PrivacyResult.self
         case .providerStatus: return ProviderStatus.self
         case .providersCheck: return ProvidersCheck.self
         case .requestClosed: return RequestClosed.self
@@ -117,6 +123,9 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .healthPong: return "both"
         case .perceiveRequest: return "brain->app"
         case .perceiveResult: return "app->brain"
+        case .privacyDelete: return "app->brain"
+        case .privacyQuery: return "app->brain"
+        case .privacyResult: return "brain->app"
         case .providerStatus: return "both"
         case .providersCheck: return "app->brain"
         case .requestClosed: return "brain->app"

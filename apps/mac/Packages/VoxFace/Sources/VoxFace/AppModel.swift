@@ -186,6 +186,19 @@ public final class AppModel {
         try await ask(.configSet, ConfigSet(changes: changes), expect: .configResult)
     }
 
+    /// Settings > Privacy & data (PRD §8): what is stored, where, for how long; the audit chain; the policy.
+    public func privacy(verifyAudit: Bool = true) async throws -> PrivacyResult {
+        try await ask(
+            .privacyQuery, PrivacyQuery(verifyAudit: verifyAudit), expect: .privacyResult, timeout: .seconds(30))
+    }
+
+    /// "Delete all local data". Call only after the user confirmed it; the brain refuses while a task runs.
+    public func deleteAllLocalData() async throws -> PrivacyResult {
+        try await ask(
+            .privacyDelete, PrivacyDelete(confirm: .deleteAllLocalData), expect: .privacyResult,
+            timeout: .seconds(60))
+    }
+
     /// Checks every provider now (no paid call); the face's badge follows the answer.
     public func checkProviders() async throws -> ProviderStatus {
         let st: ProviderStatus = try await ask(
