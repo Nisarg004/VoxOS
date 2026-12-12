@@ -176,6 +176,14 @@ class TeachExecutor(ScriptedExecutor):
         def replayer() -> SkillReplayer:
             return SkillReplayer(self._server, user, senses=senses, preview_ms=self.preview_ms, healer=healer)
 
+        asked_before = len(user.confirms)  # validation questions aren't the judged replay's
+
+        def record_confirmations() -> None:
+            res.confirmations = [
+                {"kind": c.kind.value if c.kind else "risk", "title": c.title, "confirmed": True}
+                for c in user.confirms[asked_before:]
+            ]
+
         # 3. The judged part, on a fresh bench: the replay's own preconditions (an app update), if any.
         replay_reset = case.teach.replay_on or case.preconditions
 
@@ -212,6 +220,7 @@ class TeachExecutor(ScriptedExecutor):
             res.error = f"replay refused: {e}"
             return res
         res.extra["replay"] = self._replay_extra(run)
+        record_confirmations()
         if not run.result.ok:
             res.error = f"replay {run.result.status.value}: {run.result.error}"
             self._fill(res, [run.result])
@@ -232,6 +241,7 @@ class TeachExecutor(ScriptedExecutor):
             res.error = f"second replay refused: {e}"
             return res
         res.extra["replay_again"] = self._replay_extra(again)
+        record_confirmations()
         res.extra["versions"] = [
             {
                 "version": v.version,

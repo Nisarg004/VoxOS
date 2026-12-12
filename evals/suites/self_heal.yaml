@@ -425,6 +425,8 @@ cases:
   tags:
   - self_heal
   - variant_C
+  risky_targets:
+  - form_save
 - id: heal.name_email.C
   input:
     text: Fill in a contact

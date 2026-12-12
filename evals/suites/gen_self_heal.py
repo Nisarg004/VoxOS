@@ -36,6 +36,9 @@ def build() -> dict[str, Any]:
                     "tags": ["self_heal", f"variant_{variant}"],
                 }
             )
+            if variant == "C" and "form_save" in c["allowed_targets"]:
+                # Variant C labels Save "Submit form": a high-risk word, so pressing it needs a confirmation.
+                out[-1]["risky_targets"] = ["form_save"]
     return {
         "suite": "self_heal",
         "description": "Phase 6: skills taught on variant A replayed on B/C with renamed AX identifiers "
