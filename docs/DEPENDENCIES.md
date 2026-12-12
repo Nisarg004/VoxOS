@@ -126,13 +126,16 @@ Families registered (measured, `VoxOS --face-selftest`): Inter, JetBrains Mono, 
 | pyobjc-framework-Quartz 13.1 (eval runner only) | PyPI latest 13.1, Python ≥ 3.11; `CGEventCreateMouseEvent` / `CGEventPost` / `CGEventPostToPid` / `CGEventKeyboardSetUnicodeString` used by the teach demonstrator | PyPI JSON API 2026-12-08; `uv add` + import |
 | Synthetic input from another process (S13) | Mouse events posted at `kCGHIDEventTap` from the eval process reach the bench **and** NSEvent global monitors. Keyboard events posted there never reached the bench's text field (three variants tried: unicode string on keycode 0, real key codes, an HID-state event source); posted with `CGEventPostToPid` they do, but global monitors don't see them. So the teach recorder detects typing from the app's AX value changes (`kAXValueChangedNotification` on the focused text input), not from key events | live tests on this Mac, S13 (scratch scripts, bench state read back) |
 | AX hit test at input time | `AXUIElementCopyElementAtPosition` + parent chain (role, identifier, title, frame) names the clicked element reliably; a geometric hit test on the last settled read picked a stale context-menu item still in the tree (S13 `teach.note` 0/1 → 10/10 after the change) | S13 live runs |
+| openpyxl 3.1.5 (brain) | PyPI latest 3.1.5 (uploaded 2024-06-28, Python ≥ 3.8); batch reads `.xlsx` with `load_workbook(read_only=True, data_only=True)` (first sheet, cached formula values) and writes the new result file; `types-openpyxl` 3.1.5.20261204 (dev, mypy) | PyPI JSON API 2026-12-12; `uv add`; `test_skill_batch.py` |
+| OpenRouter key expiry | An expired key answers `auth: API key expired` on completion calls; the brain reports it as `ProviderError(kind=auth)`, and command → skill then falls back to planning (which needs the same key). The user renewed the key during S14 | S14 live run 2026-12-12 |
 
 ## Pending checks by phase
 - **S5/S6 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS done (above). WhisperKit dropped (user, ADR-0009). AVSpeech Hindi voice availability on the user's Mac: check in S8.
 - **S11 (Phase 5a):** Playwright CDP done (above).
 - **S12 (Phase 5b):** ScreenCaptureKit, Vision OCR (Hindi supported), VLM grounding done (above).
-- **S13 (Phase 6a):** teach recorder input sources and the eval demonstrator (above). openpyxl/pandas for batch → S14.
+- **S13 (Phase 6a):** teach recorder input sources and the eval demonstrator (above).
+- **S14 (Phase 6b):** openpyxl for batch (above; pandas not needed).
 - **S17 (Phase 9):** Next.js, R3F, drei, Motion, GSAP, Lenis (licenses).
 
 ## Code signing (dev)

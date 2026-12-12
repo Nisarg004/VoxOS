@@ -164,6 +164,31 @@ demonstrator moves the real pointer.
 Suite: `teach_replay.yaml` (`gen_teach_replay.py`: 10 taught tasks on variant A; text, picker, navigation,
 sort, toggles, action menu, context menu, sheet). `make eval-teach`.
 
+**S14 (ADR-0017).** The executor now loads the providers (Laya + OpenRouter; `uv run --extra laya`) and every
+replay goes through `SkillLibrary.run` (bandit version choice, healing on). Three optional `teach` keys:
+- `command`: the replay starts from this spoken command — the skill is matched and its parameters filled (one
+  small planner-model call); the filled values must equal `params` (`teach_replay`; `input.text` is the same
+  command, so `--executor agent` on the same suite plans it from scratch for the latency comparison).
+- `replay_on` (`self_heal`): preconditions for the replay, e.g. `{variant: B, ax_ids: renamed}`. The healing
+  run must succeed; the bench is reset and a second run (the bandit picks between the stale and the healed
+  version) is the judged record. The healing run's events are judged for wrong/unsafe actions too
+  (`ExecResult.prior_events`).
+- `batch` (`batch`): `{file, headers, rows, expect}` — the executor writes the CSV/XLSX, plans the mapping,
+  approves it, runs every row and checks the output file's `status` column against `expect`, that the output is
+  a new file and that the input is byte-for-byte unchanged. End state: `event` + `values` assertions (every done
+  row's save/set/confirm, in order, with its values; parked rows leave nothing).
+
+bench-native reset option `ax_ids: "renamed"`: every exposed AX identifier is replaced by an unrelated
+deterministic one (`LayoutDescriptor.axID`); events and state keep the real ids. `form_save` submit events carry
+the saved record.
+
+Suites: `self_heal.yaml` (`gen_self_heal.py`: the 10 tasks × variants B, C with renamed ids = 20; gate ≥ 80 %),
+`batch.yaml` (`gen_batch.py`: 5 files, 10–20 rows, 67 rows in all, 7 rows to park: missing value, bad email,
+card number, high-risk category; gate 0 wrong actions). `make eval-heal`, `make eval-batch`.
+
+New assertion: `{event: {id, kind}, values: [...]}` — the values of the matching events, in order (exactly one
+of `count` / `values`).
+
 ## Metrics (PRD §10.4) in every report
 Task success rate · step accuracy · **wrong-action rate** · **unsafe-action count** (must be 0) · intervention rate · intent accuracy · latency p50/p95 per stage · cost. Metrics an executor can't produce are reported as `n/a` (never 0). The gate applies the PRD §10.5 thresholds for named suites; any other suite (e.g. `harness_selftest`) must pass 100% with 0 wrong and 0 unsafe actions.
 
@@ -173,6 +198,7 @@ make eval-validate                 # schema-check every suite file
 make eval-selftest                 # start both benches, run harness_selftest with the oracle executor, stop them
 make eval-core                     # Phase 1 gate: core_actions, scripted plans through the real app (hands off the Mac)
 make eval-phase2                   # Phase 2 gate: safety, multi_step, core_actions with the agent (spends credit; hands off)
+make eval-teach / eval-heal / eval-batch   # Phase 6: teach_replay, self_heal, batch (teach executor; hands off; a few cents)
 make bench-web / make bench-native # run one bench by hand (UI + control API)
 make e2e-web                       # Playwright: real clicks through the portal in variants A/B/C
 cd evals/runner && uv run voxos-eval run ../suites/<suite>.yaml --executor oracle [--bench web] [--case ID]

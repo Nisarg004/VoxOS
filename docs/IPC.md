@@ -131,6 +131,10 @@ For the VoxOS Chrome the brain reads the DOM and acts over CDP itself (`voxos_br
   No answer before the timeout = discard.
 - `confirm.request` with `kind: "step"`: the validation run's per-step confirmation (watch mode). The request
   before it (id prefix `ready-`) asks the user to put the app back where they started.
+- `confirm.request` with `kind: "batch"` (ADR-0017): run a skill for every row of a file; `readback` lists the
+  column → parameter mapping with row 1's values. Risky steps inside still confirm per row (`kind: "risk"`).
+- Self-healing asks with `choice.request` (flow G: "I can't find what this step used … Which one is it now?",
+  the models' picks + "None of these: stop"); a healed high-risk step is confirmed with `kind: "risk"`.
 
 ## Voice (PRD §6, ADR-0009, ADR-0010)
 - **Push-to-talk:** app → `voice.event` `ptt_start` (utterance_id) → `audio.frame`s (16 kHz PCM16, 100 ms, tagged
