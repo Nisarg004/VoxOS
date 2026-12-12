@@ -36,7 +36,8 @@ final class RedactorTests: XCTestCase {
         XCTAssertEqual(redactor.redact("card 4111 1111 1111 1111"), "card [CARD]")
         XCTAssertEqual(redactor.redact("card 4111-1111-1111-1111"), "card [CARD]")
         XCTAssertEqual(redactor.redact("card 378282246310005"), "card [CARD]")
-        XCTAssertEqual(redactor.redact("ref 6522123456789012"), "ref 6522123456789012", "fails Luhn")
+        // Fails Luhn: not a card, but a 16-digit number is still masked as an account number.
+        XCTAssertEqual(redactor.redact("ref 6522123456789012"), "ref [ACCOUNT]")
         // Epoch-ms timestamps stay intact, even Luhn-valid ones (seen in real brain logs).
         XCTAssertTrue(BasicRedactor.luhnValid("1796281295388"))
         XCTAssertEqual(redactor.redact("ts 1796281295388"), "ts 1796281295388")
@@ -46,6 +47,18 @@ final class RedactorTests: XCTestCase {
     func testLeavesOrdinaryTextAlone() {
         let text = "brain ready on port 51234 pid 4242 at 12.5s"
         XCTAssertEqual(redactor.redact(text), text)
+    }
+
+    /// Phase 7 gate: the shared fixtures (also run by the brain's test_redaction.py) pass 100 %.
+    func testSharedRedactionFixtures() throws {
+        struct Case: Decodable { let id, text, expected: String }
+        struct File: Decodable { let cases: [Case] }
+        let url = TestPaths.repo.appendingPathComponent("shared/fixtures/redaction/cases.json")
+        let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
+        XCTAssertGreaterThanOrEqual(file.cases.count, 40)
+        for c in file.cases {
+            XCTAssertEqual(redactor.redact(c.text), c.expected, c.id)
+        }
     }
 
     func testLogLinesAreRedactedJSON() throws {

@@ -1,26 +1,27 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
-from voxos_brain.trust.redaction import redact, redact_text
+from voxos_brain.trust.redaction import RULES, redact, redact_text
+
+FIXTURES = json.loads(
+    (Path(__file__).resolve().parents[2] / "shared/fixtures/redaction/cases.json").read_text("utf-8")
+)["cases"]
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("mail rahul.s+gst@acme-ca.co.in now", "mail [EMAIL] now"),
-        ("PAN ABCPS1234K ok", "PAN [PAN] ok"),
-        ("GSTIN 27ABCPS1234K1Z5 filed", "GSTIN 27**********1Z5 filed"),
-        ("call +91 98765 43210", "call [PHONE]"),
-        ("call 9876543210.", "call [PHONE]."),
-        ("aadhaar 2345 6789 0123", "aadhaar [AADHAAR]"),
-        ("card 4111 1111 1111 1111", "card [CARD]"),
-        ("a/c 001234567890123", "a/c [ACCOUNT]"),
-        ("Return for March 2026, amount 12500", "Return for March 2026, amount 12500"),
-    ],
-)
-def test_redact_text(text: str, expected: str) -> None:
-    assert redact_text(text) == expected
+@pytest.mark.parametrize("case", FIXTURES, ids=[c["id"] for c in FIXTURES])
+def test_shared_redaction_fixture(case: dict[str, str]) -> None:
+    """Phase 7 gate: the same fixtures pass in Swift (RedactorTests) and here, 100 %."""
+    assert redact_text(case["text"]) == case["expected"]
+
+
+def test_fixture_covers_every_rule() -> None:
+    ids = {c["id"].split(".")[0] for c in FIXTURES}
+    assert {r.name for r in RULES} <= ids
+    assert "keep" in ids  # negatives: text that must not change
 
 
 def test_redact_nested_and_secret_keys() -> None:
