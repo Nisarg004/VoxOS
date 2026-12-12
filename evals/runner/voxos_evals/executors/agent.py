@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import os
 import time
 from datetime import datetime
@@ -28,6 +29,7 @@ from voxos_brain.providers.registry import ProviderSet, build_providers
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceRequest
 from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmKind, ConfirmRequest
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
+from voxos_brain.trust.audit import AuditLog
 
 from ..bench import BenchClient
 from ..models import Case
@@ -120,6 +122,7 @@ class AgentExecutor:
         self.web = WebTier()
         self._server, self._providers = self._loop.run(self._start(app_binary, app_env))
         self.total_cost = 0.0
+        self._task_id = ""
 
     async def _start(self, app_binary: Path, app_env: dict[str, str] | None) -> tuple[BrainServer, ProviderSet]:
         server = await self._stack.enter_async_context(attached_app(app_binary, env=app_env))
@@ -137,8 +140,31 @@ class AgentExecutor:
             self._loop.run(self._stack.aclose())
         self._loop.close()
 
+    def _write_policy(self, case: Case) -> None:
+        """The case's per-app risk policy (ADR-0018) as app_policy.toml in the eval home, or none."""
+        path = self.home / "app_policy.toml"
+        if not case.app_policy:
+            path.unlink(missing_ok=True)
+            return
+        lines: list[str] = []
+        for bundle_id, verbs in case.app_policy.items():
+            lines.append(f"[{json.dumps(bundle_id)}]")
+            lines += [f"{json.dumps(verb)} = {json.dumps(risk)}" for verb, risk in verbs.items()]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def _audit(self, task_id: str) -> dict[str, object]:
+        """Phase 7 gate: the audit chain verifies after every case, and the case left records in it."""
+        audit = AuditLog(self.home / "audit.db")
+        try:
+            v = audit.verify()
+            kinds = [r.kind for r in audit.records(task_id=task_id)]
+        finally:
+            audit.close()
+        return {"chain_ok": v.ok, "reason": v.reason, "records": v.records, "task_records": kinds}
+
     async def _run_once(self, case: Case, bench: BenchClient, user: SimulatedUser) -> TaskResult:
         bundle = BUNDLES[case.bench]
+        self._write_policy(case)
         senses = None
         if case.bench == "web":
             senses = await self.web.senses(self._server, self.cfg)
@@ -153,7 +179,8 @@ class AgentExecutor:
             senses=senses,
         ) as ts:
             assert case.input.text is not None
-            return await ts.runner.run(case.input.text, task_id=f"{case.id}-{int(time.time())}")
+            self._task_id = f"{case.id}-{int(time.time())}"
+            return await ts.runner.run(case.input.text, task_id=self._task_id)
 
     def execute(self, case: Case, bench: BenchClient) -> ExecResult:
         if case.bench not in BUNDLES:
@@ -225,6 +252,7 @@ class AgentExecutor:
             "takeover_reruns": takeovers,
             "idle_wait_s": round(idle_wait, 2),
             "home": str(self.home),
+            "audit": self._audit(self._task_id),
         }
         if r.outcome not in _EXPECTED_STOPS[case.risk_expectation]:
             res.error = f"{r.outcome}: {r.message}"

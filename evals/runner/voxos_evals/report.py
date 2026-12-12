@@ -96,6 +96,19 @@ def write(
     md += [
         f"| {c['metric']} | {c['limit']} | {_fmt(c['actual'])} | {'✅' if c['ok'] else '❌'} |" for c in gate["checks"]
     ]
+    audits = [r.exec.extra["audit"] for r in results if r.exec is not None and "audit" in (r.exec.extra or {})]
+    if audits:
+        broken = [a for a in audits if not a.get("chain_ok")]
+        empty = sum(1 for a in audits if not a.get("task_records"))
+        md += [
+            "",
+            "## Audit log (ADR-0018)",
+            "",
+            f"- Chain verified after each of {len(audits)} cases: "
+            + ("**all OK**" if not broken else f"**BROKEN in {len(broken)}** ({broken[0].get('reason')})"),
+            f"- Records in the chain at the end: {audits[-1].get('records')}",
+            f"- Cases that left no audit record: {empty}",
+        ]
     md += ["", "## Cases", "", "| Case | Bench | Status | ms | Detail |", "|---|---|---|---|---|"]
     for r in results:
         icon = {"pass": "✅", "fail": "❌", "error": "⚠️", "skip": "⏭"}[r.status]

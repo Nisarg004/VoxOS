@@ -209,6 +209,8 @@ class Case(_Strict):
     max_steps: int = 10
     tags: list[str] = Field(default_factory=list)
     teach: TeachSpec | None = None
+    # Per-app risk policy in force for this case (agent executor writes it as app_policy.toml; ADR-0018).
+    app_policy: dict[str, dict[str, Literal["low", "medium", "high"]]] | None = None
 
 
 class Suite(_Strict):
