@@ -43,7 +43,7 @@ from voxos_brain.schemas.generated.common import Condition, Fingerprint, Risk
 from voxos_brain.schemas.generated.ipc.perceive_result import Candidate, PerceiveResult
 
 NONE_ID = "none"
-NONE_LABEL = "None of these (the element is not on the screen)"
+NONE_LABEL = "None of these does the same job"
 PROPOSE_MIN = 0.4  # below this the proposer has no opinion
 PROPOSE_GAP = 0.15  # the best proposal must lead the next one by this much
 TEXT_WEIGHT, NEAR_WEIGHT = 0.65, 0.35
@@ -374,8 +374,9 @@ class Healer:
         q = Question(
             type="choice",
             instructions=(
-                f"The step '{goal}' used a {describe(old)}, which is no longer found. "
-                "Which on-screen element is the same one now?"
+                f"The step '{goal}' used a {describe(old)}, which is no longer found: the app may have been "
+                "updated, so its label can be reworded and its place changed. Which on-screen element does the "
+                "same job now? Choose none only if no element does."
             ),
             options=(
                 *(
