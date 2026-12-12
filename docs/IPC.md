@@ -183,6 +183,12 @@ Each is a request; the brain replies with `reply_to` = the request id.
 - **`providers.check {}` → `provider.status`**: planner and second opinion via OpenRouter `GET /key` (free), Sarvam
   key presence for STT/TTS, the local selector as loaded / "loads on the first command".
 - The brain sends requests to its **most recent** connection (insertion-ordered since S10).
+- **`privacy.query {verify_audit?}` → `privacy.result {stores[], audit, app_policy[], policy_file?, deleted?,
+  error?}`** (ADR-0018): every local store with location, size, items, retention days and oldest entry; the audit
+  chain (`verified`, `ok`, `records`, `reason`); the per-app risk policy in force (read-only in the app).
+- **`privacy.delete {confirm: "delete all local data"}` → `privacy.result` with `deleted`**: sent only after the
+  app's own confirmation dialog; the phrase must match exactly. Refused (`error`) while a task runs. Keeps
+  config.toml, app_policy.toml and API keys; the audit chain continues with a `data_deleted` record.
 
 ## Dev/test: attach mode
 `VoxOS --attach-brain` (no window, no supervisor; a background NSApplication so the guard's event monitors and the

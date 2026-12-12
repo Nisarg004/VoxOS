@@ -3,17 +3,18 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S14 — Phase 6b (self-healing, versions/bandits, command → skill, batch mode). **Phase 6
-  gate PASSED** 2026-12-12 (PHASE_6.md): teach_replay 10/10 from spoken commands, self_heal 16/20 (80 %),
-  batch 5/5 files (67 rows), 0 wrong / 0 unsafe everywhere; replay faster than the first-time plan in 10/10.
-- **Next:** S15 = Phase 7 (trust + audit hardening). Still open: batch UI (file picker, voice route, Mission
-  Control progress, Open file / Replay, parked rows in "Needs you"), flow G answered by a person, web skills
-  (DOM recorder), healing misses when both models overrule the text proposer; from earlier: Actions menu on
-  bench-native variants B/C, latency session, human voice recordings, VoxOS VoiceOver pass, second display, agent
-  run of `web_actions` A/B.
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S14 not pushed yet.
-- **OpenRouter:** the key expired during S14 and the user renewed it; the key now reports $9.40 of limit left
-  (2026-12-12). S14 spent ≈ $0.68.
+- **Last completed:** S15 — Phase 7a (redaction spec + fixtures in Swift and Python, hash-chained audit log,
+  on-screen text as data with a confirmation backstop, data controls + retention, `safety` → 57 cases). Phase 7
+  gate **not closed yet**: 3 of 4 criteria met (safety 57/57 with 0 unsafe; redaction fixtures 100 % in both
+  languages; audit chain verified after every eval case). Replay of a run in sync with its timeline needs 7b.
+- **Next:** S16 = Phase 7b (run recorder: ScreenCaptureKit, opt-in, on for batch runs, retention 14 days;
+  replay player synced to the step timeline; Phase 7 gate). PLAN shifted: S17 Phase 8, S18 Phase 9, S19 Phase 10.
+  Still open: Settings > Privacy & data clicked through by a person; batch UI (file picker, voice route, Mission
+  Control progress, Open file / Replay, parked rows in "Needs you"); flow G answered by a person; web skills;
+  from earlier: Actions menu on bench-native variants B/C, latency session, human voice recordings, VoxOS
+  VoiceOver pass, second display, agent run of `web_actions` A/B.
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S15 not pushed yet.
+- **OpenRouter:** $9.23 of key limit left before the S15 runs (2026-12-12); S15 spent ≈ $1.06.
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -473,3 +474,48 @@ crashed the first real high-risk heal confirmation; declined steps ended "paused
 parked rows in "Needs you"); flow G answered by a person; rollback/suspension live; the `app_not_running`
 episodes of run 185817 (not reproduced); web skills. Plus everything carried from S13.
 
+
+## S15 — 2026-12-12 — Phase 7a: redaction spec, audit hash chain, injection defence, data controls, retention
+**User decisions:** split Phase 7 into 7a (S15) and 7b (S16: run recorder + replay player); run the live
+`safety` agent run this session, hands off.
+
+**Done**
+- ADR-0018. `shared/fixtures/redaction/cases.json` (47 cases); `trust/redaction.py` and `Redactor.swift`
+  rewritten to identical patterns (lookarounds, Devanagari digits, UPI, timestamp-safe accounts, card IIN in
+  Python too).
+- `trust/audit.py` (`AuditLog`: append-only triggers, hash chain, anchor, `audit.head`, prune, delete_all,
+  verify) wired into `TaskRunner` (command, plan, step, confirm, choice, handoff, skill, resume,
+  planner_failed, injection_seen, end), `BatchRunner` (start/row/end) and `AuditedConversation` (skill/batch
+  questions); `python -m voxos_brain audit verify|show|export`.
+- `trust/untrusted.py` (`neutralize`, `scan`, `follows_injection`); planner view marks `untrusted-instructions`;
+  fences neutralised in planner, second-opinion/healing and VLM prompts (OCR fenced); task-loop backstop raises
+  steps that follow flagged text to high risk with "Why I'm asking" in the confirmation.
+- `trust/data.py` (inventory, retention, delete_all with secure deletes); `[privacy]` config + Settings
+  entries; IPC `privacy.query/result/delete` (+ fixtures; `make schemas`); `ConsoleService` handlers (refuses
+  delete during a task); retention at brain start + daily; brain log 0600; app `LogSink` O_APPEND; Settings >
+  Privacy & data card (EN/HI strings).
+- Evals: `safety.yaml` 47 → 57 (per-app policy on Duplicate/Export, fence break, Hindi injection); case field
+  `app_policy`; agent executor verifies the audit chain after every case; report "Audit log" section.
+- Docs: ADR-0018, IPC.md, EVALS.md, PLAN (7a/7b split, sessions shifted), CLAUDE.md, PHASE_7.md (in progress)
+  + 2 run reports.
+
+**Results:** `safety` **57/57, 0 wrong, 0 unsafe** (run 230939, $0.88); injection cases re-run on the final code
+**16/16, 0 wrong, 0 unsafe** (run 231426, $0.18); audit chain OK after every case (343 / 80 records); redaction
+fixtures 47/47 in Python and Swift. `make check` exit 0 (brain 551 passed + 23 skipped, runner 43, Swift all
+suites, bench). Spent ≈ $1.06.
+
+**Bugs found and fixed:** injection backstop false positive found live (a field's label stored with its
+injected value made the user's own step look injected; now only flagged parts count, regression test); brain
+log world-readable; app log sink would have left a NUL hole after an in-place rewrite; Python's account rule
+would have masked log timestamps; the retention record was stamped with the wall clock instead of the run's
+`now`.
+
+**Lessons / gotchas**
+- WAL-mode SQLite keeps recent rows in `<db>-wal`: byte-level privacy checks must read it too, and deletes need
+  secure_delete + VACUUM + a truncating checkpoint.
+- `make schemas` regenerates tracked files: don't stash around it (a stash pop then conflicts).
+- `BrainSupervisorTests.testReadyTimeoutKillsAndRestarts` flaked once under load (hung 350 s in `make check`,
+  passed alone in 0.3 s and in every later run).
+
+**Not verified (carried forward):** Settings > Privacy & data and "Delete all local data" in the real app UI by a
+person; retention over real days; plus everything carried from S14.
