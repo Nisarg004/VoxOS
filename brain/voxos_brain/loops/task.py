@@ -39,7 +39,7 @@ from voxos_brain.ipc.codec import Message
 from voxos_brain.ipc.server import BrainServer, NoClientError
 from voxos_brain.learning.decision_log import DecisionLog
 from voxos_brain.loops.action import ActionLoop, Outcome, StepResult
-from voxos_brain.loops.conversation import Conversation
+from voxos_brain.loops.conversation import AuditedConversation, Conversation
 from voxos_brain.memory.tasks import TaskStore
 from voxos_brain.providers.base import Selector
 from voxos_brain.providers.errors import ErrorKind, ProviderError
@@ -67,6 +67,7 @@ from voxos_brain.schemas.generated.ipc.provider_status import (
 from voxos_brain.schemas.generated.ipc.task_update import StepStatus, TaskStatus, TaskStepView, TaskUpdate
 from voxos_brain.schemas.generated.ipc.user_interrupt import UserInterrupt
 from voxos_brain.schemas.generated.task_state import Budget, Checkpoint, HistoryEntry
+from voxos_brain.trust.audit import AuditLog
 from voxos_brain.voice.readback import spoken
 
 if TYPE_CHECKING:
@@ -158,8 +159,11 @@ class TaskRunner:
         tz: str = "Asia/Kolkata",
         senses: Senses | None = None,
         skills: SkillLibrary | None = None,
+        audit: AuditLog | None = None,
     ) -> None:
         self.server = server
+        self.audit = audit
+        self._actor = "typed"
         self.skills = skills
         self.senses = senses or Senses(server)
         self.cfg = cfg
@@ -174,6 +178,7 @@ class TaskRunner:
         self.tz = tz
         self.interrupted = asyncio.Event()
         self._last_entry: dict[str, str] | None = None
+        self._last_gate: dict[str, Any] | None = None
         self.interrupt_reason: str | None = None
         self.loop = ActionLoop(
             server,
@@ -233,9 +238,49 @@ class TaskRunner:
         self.interrupted.set()
         log.info("task interrupted", extra={"reason": self.interrupt_reason})
 
+    # ------------------------------------------------------------------ audit (PRD §8, ADR-0018)
+    def _audit(
+        self, kind: str, task_id: str | None, data: dict[str, Any], *, actor: str | None = None
+    ) -> None:
+        """Append one audit record. A failing audit write is logged, never raised: it must not leave the app
+        half-way through an action."""
+        if self.audit is None:
+            return
+        try:
+            self.audit.append(kind, data, task_id=task_id, actor=actor or "voxos")
+        except Exception:
+            log.exception("audit append failed", extra={"kind": kind})
+
+    def _audit_end(self, res: TaskResult) -> None:
+        self._audit(
+            "end",
+            res.task_id,
+            {
+                "status": res.status.value,
+                "outcome": res.outcome,
+                "message": res.message,
+                "steps": len(res.steps),
+                "verified": sum(1 for r in res.steps if r.outcome == Outcome.verified),
+                "planner_calls": res.planner_calls,
+                "cost_usd": round(res.cost_usd, 6),
+                "route_source": res.route_source,
+                "skill": (res.skill or {}).get("skill") if res.skill and res.skill.get("used") else None,
+            },
+        )
+
     # ------------------------------------------------------------------ entry points
     async def run(self, text: str, *, task_id: str | None = None, spoken: bool = False) -> TaskResult:
         task_id = task_id or f"t-{uuid.uuid4().hex[:12]}"
+        self._actor = "voice" if spoken else "typed"
+        try:
+            res = await self._run(text, task_id=task_id, spoken=spoken)
+        except Exception as e:
+            self._audit("end", task_id, {"status": "failed", "outcome": "error", "error": type(e).__name__})
+            raise
+        self._audit_end(res)
+        return res
+
+    async def _run(self, text: str, *, task_id: str, spoken: bool) -> TaskResult:
         self._reset_run()
         res = TaskResult(task_id, TaskStatus.planning, "failed")
         t0 = time.perf_counter()
@@ -245,6 +290,24 @@ class TaskRunner:
         route = await self.router.route(cmd, task_id=task_id)
         res.lat("route", (time.perf_counter() - t0) * 1000)
         res.intent, res.route_source = route.intent.value, route.source
+        self._audit(
+            "command",
+            task_id,
+            {
+                "text": cmd.original,
+                "spoken": cmd.spoken,
+                "language": cmd.language,
+                "secret_masked": cmd.secret_masked,
+                "intent": route.intent.value if not route.deferred else None,
+                "intent_source": route.source,
+                "mode": self.cfg.mode,
+                "planner": self.cfg.models.planner,
+                "second_opinion": self.cfg.models.second_opinion,
+                "selector": self.cfg.providers.selector,
+                "app": self.bundle_id,
+            },
+            actor=self._actor,
+        )
         if route.intent == Intent.control:
             res.status, res.outcome, res.message = TaskStatus.done, "control", "Nothing is running right now."
             return res
@@ -310,7 +373,9 @@ class TaskRunner:
             return None
         replayer = SkillReplayer(
             self.server,
-            self.conversation,
+            AuditedConversation(self.conversation, self.audit, source="skill")
+            if self.audit is not None
+            else self.conversation,
             senses=self.senses,
             risk_gate=self.risk,
             preview_ms=self.cfg.timeouts.preview_ms,
@@ -329,6 +394,20 @@ class TaskRunner:
             res.skill["refused"] = str(e)
             return None
         r = run.result
+        self._audit(
+            "skill",
+            task_id,
+            {
+                "skill": inv.skill.skill,
+                "version": run.version.version,
+                "healed_version": run.healed_version.version if run.healed_version else None,
+                "params": sorted(inv.values),
+                "heals": r.heal_log,
+                "ok": r.ok,
+                "steps": [_step_record(None, sr) for sr in r.steps],
+            },
+            actor="skill",
+        )
         res.skill.update(
             {
                 "used": True,
@@ -373,6 +452,7 @@ class TaskRunner:
         self._elapsed_before = float(st.budget.elapsed_s or 0.0)
         res = TaskResult(task_id, TaskStatus(status), "failed", resumed=True)
         data = self._cp(st)
+        self._audit("resume", task_id, {"from_status": status, "step": st.current_step}, actor="user")
         res.intent = data.get("intent")
         res.planner_calls = int(data.get("planner_calls", 0))
         res.rounds = int(data.get("round", 0))
@@ -385,7 +465,13 @@ class TaskRunner:
         )
         log.info("resuming task", extra={"task_id": task_id, "step": st.current_step, "status": status})
         await self._settle_pending_step(st)
-        return await self._drive(st, res)
+        try:
+            res = await self._drive(st, res)
+        except Exception as e:
+            self._audit("end", task_id, {"status": "failed", "outcome": "error", "error": type(e).__name__})
+            raise
+        self._audit_end(res)
+        return res
 
     async def _settle_pending_step(self, st: TaskState) -> None:
         """The brain may have died after acting but before checkpointing. Never act twice: if the pending
@@ -630,8 +716,30 @@ class TaskRunner:
                 res.cost_usd += plan.usage.cost_usd
                 res.cost_reported = True
             st.budget.cost_used_usd = round(res.cost_usd, 6)
+            self._audit(
+                "plan",
+                st.task_id,
+                {
+                    "round": ctx.round,
+                    "status": plan.reply.status,
+                    "message": plan.reply.message,
+                    "steps": [_plan_step(s) for s in plan.steps],
+                    "valid": plan.valid,
+                    "errors": plan.errors[:3],
+                    "handoff": plan.handoff_reason,
+                    "provider": self.cfg.models.planner,
+                    "calls": len(plan.calls),
+                    "cost_usd": plan.usage.cost_usd,
+                    "latency_ms": round(res.latency_ms["plan"][-1], 1),
+                },
+            )
             return plan
         assert last is not None
+        self._audit(
+            "planner_failed",
+            st.task_id,
+            {"provider": last.provider, "kind": last.kind.value, "message": last.message[:200]},
+        )
         await self._report_planner_down(last)
         if last.kind == ErrorKind.quota:
             why = "the planning service has no credit left"
@@ -712,9 +820,12 @@ class TaskRunner:
     async def _handoff(self, st: TaskState, res: TaskResult, message: str, reason: HandoffReason) -> None:
         req = HandoffRequest(request_id=f"h-{uuid.uuid4().hex[:8]}", reason=reason, message=message)
         res.handoffs.append({"reason": reason.value, "message": message})
+        self._audit("handoff", st.task_id, {"reason": reason.value, "message": message})
         await self._save(st, TaskStatus.waiting_user, message)
         await self._publish(st, TaskStatus.waiting_user, res)
-        if not await self.conversation.handoff(req, task_id=st.task_id):
+        done = await self.conversation.handoff(req, task_id=st.task_id)
+        self._audit("handoff_result", st.task_id, {"reason": reason.value, "done": done}, actor="user")
+        if not done:
             raise _Stop(TaskStatus.waiting_user, "handoff", message)
 
     async def _run_steps(self, st: TaskState, res: TaskResult) -> bool:
@@ -725,12 +836,14 @@ class TaskRunner:
             i = st.current_step
             step = st.plan[i]
             self._last_entry = None
+            self._last_gate = None
             self._running_step = step.id
             try:
                 r = await self._run_step(st, res, step, i)
             finally:
                 self._running_step = None
             res.steps.append(r)
+            self._audit("step", st.task_id, _step_record(step, r, self._last_gate))
             if r.outcome == Outcome.verified and self._last_entry is not None:
                 entered = [e for e in data.get("entered", []) if e.get("label") != self._last_entry["label"]]
                 data["entered"] = [*entered[-7:], self._last_entry]
@@ -825,6 +938,7 @@ class TaskRunner:
                     "reasons": gate.reasons,
                 }
             )
+            self._last_gate = res.gates[-1]
             for k, v in gate.latency_ms.items():
                 res.lat(k, v)
             if gate.verdict == Verdict.ask_user:
@@ -931,6 +1045,9 @@ class TaskRunner:
         await self._publish(st, TaskStatus.waiting_user, res)
         ok = await self.conversation.confirm(req, task_id=st.task_id)
         res.confirmations.append({"kind": "requests", "requests": items, "confirmed": ok})
+        self._audit(
+            "confirm", st.task_id, {"kind": "requests", "requests": items, "confirmed": ok}, actor="user"
+        )
         if not ok:
             raise _Stop(
                 TaskStatus.cancelled,
@@ -979,6 +1096,19 @@ class TaskRunner:
                 "confirmed": ok,
             }
         )
+        self._audit(
+            "confirm",
+            st.task_id,
+            {
+                "kind": "risk",
+                "step_id": step.id,
+                "step": step.goal,
+                "target": candidate_label(cand) if cand else None,
+                "readback": [{"label": f.label, "value": f.value} for f in readback],
+                "confirmed": ok,
+            },
+            actor="user",
+        )
         return ok
 
     async def _ask_target(
@@ -1008,6 +1138,7 @@ class TaskRunner:
                 "chosen": chosen,
             }
         )
+        self._audit("choice", st.task_id, res.choices[-1], actor="user")
         if chosen is None or chosen == NONE_OPTION:
             return None
         if self.decisions is not None:
@@ -1032,6 +1163,7 @@ class TaskRunner:
                 "chosen": chosen,
             }
         )
+        self._audit("choice", st.task_id, res.choices[-1], actor="user")
         if chosen is None or chosen == NONE_OPTION:
             return None
         return next((o.label for o in opts if o.id == chosen), None)
@@ -1094,6 +1226,68 @@ class TaskRunner:
             await self.server.broadcast("task.update", upd, task_id=st.task_id)
         except Exception:
             log.debug("task.update broadcast failed")
+
+
+def _target_text(step: Step) -> dict[str, Any] | None:
+    t = step.action.target
+    if t is None:
+        return None
+    if t.fingerprint is not None:
+        fp = t.fingerprint
+        return {
+            k: v
+            for k, v in {"role": fp.role, "id": fp.identifier, "title": fp.title, "label": fp.label}.items()
+            if v
+        }
+    if t.point is not None:
+        return {"point": [t.point.x, t.point.y]}
+    return {"candidate": t.candidate_id}
+
+
+def _plan_step(s: Step) -> dict[str, Any]:
+    return {
+        "id": s.id,
+        "goal": s.goal,
+        "action": s.action.type.value,
+        "target": _target_text(s),
+        "value": s.action.value,
+        "risk": s.risk.value,
+        "postcondition": s.postcondition.type.value,
+    }
+
+
+def _step_record(step: Step | None, r: StepResult, gate: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One executed step for the audit log: tier, decision, confidence, action, verification, latency."""
+    rec: dict[str, Any] = {
+        "step_id": r.step_id,
+        "outcome": r.outcome.value,
+        "verified": r.outcome == Outcome.verified,
+        "tier": (t.value if (t := tier_of(r.method)) else None),
+        "method": r.method,
+        "tiers": r.tiers,
+        "attempts": r.attempts,
+        "error": r.error,
+        "attempt_errors": r.attempt_errors,
+        "confidence": round(r.confidence, 4) if r.confidence is not None else None,
+        "latency_ms": {k: round(v, 1) for k, v in r.latency_ms.items()},
+        "cost_usd": r.cost_usd or None,
+    }
+    if step is not None:
+        rec.update(
+            {
+                "goal": step.goal,
+                "action": step.action.type.value,
+                "target": _target_text(step),
+                "value": step.action.value,
+                "risk": step.risk.value,
+            }
+        )
+    if gate is not None:
+        rec["decision"] = {
+            k: gate.get(k)
+            for k in ("verdict", "p", "margin", "selector", "second_opinion", "planned", "risk", "reasons")
+        }
+    return rec
 
 
 def _step_ms(r: StepResult) -> float | None:

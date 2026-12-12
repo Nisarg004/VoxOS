@@ -32,6 +32,7 @@ from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmRequest
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
 from voxos_brain.skills.invoke import SkillLibrary
 from voxos_brain.skills.store import SkillStore
+from voxos_brain.trust.audit import AuditLog
 
 log = logging.getLogger("voxos.loop.session")
 
@@ -103,6 +104,7 @@ class TaskSession:
     providers: ProviderSet
     store: TaskStore
     decisions: DecisionLog
+    audit: AuditLog
 
 
 @asynccontextmanager
@@ -121,6 +123,7 @@ async def task_session(
     providers = providers or build_providers(cfg)
     store = TaskStore(home / "tasks.db")
     decisions = DecisionLog(home / "voxos.db")
+    audit = AuditLog(home / "audit.db")
     if cfg.laya.preload:
         preload = getattr(providers.selector, "preload", None)
         if preload is not None:
@@ -153,12 +156,14 @@ async def task_session(
             providers.planner,
             min_score=cfg.thresholds.skill_reuse_similarity,
         ),
+        audit=audit,
     )
     try:
-        yield TaskSession(runner, providers, store, decisions)
+        yield TaskSession(runner, providers, store, decisions, audit)
     finally:
         store.close()
         decisions.close()
+        audit.close()
         if own_memory and senses.tier_memory is not None:
             senses.tier_memory.close()
             senses.tier_memory = None

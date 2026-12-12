@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 
 import openpyxl
@@ -187,3 +188,35 @@ def test_an_empty_row_inside_the_data_is_kept_and_parked(tmp_path: Path) -> None
     src = write_csv(tmp_path / "n.csv", ["Note"], [["a"], [""], ["b"], [""]])
     t = read_table(src)
     assert t.rows == [["a"], [""], ["b"]], "a blank row between data rows is a row; trailing blanks are not"
+
+
+async def test_batch_is_audited(voxos_home: Path) -> None:
+    """Every batch leaves a chained audit trail (ADR-0018): mapping approval, start, each row, end."""
+    from voxos_brain.loops.conversation import AuditedConversation
+    from voxos_brain.trust.audit import AuditLog
+
+    audit = AuditLog(voxos_home / "audit.db")
+    store = skill_store(voxos_home)
+    src = write_csv(voxos_home / "c.csv", ["Name", "Email", "Category"], ROWS[:2])
+    user = AuditedConversation(SimUser(), audit, source="batch")
+    async with serve_app(voxos_home, form_app()) as srv:
+        runner = BatchRunner(
+            SkillLibrary(store, None),
+            user,
+            lambda: SkillReplayer(srv, user, preview_ms=0),
+            home=voxos_home,
+            audit=audit,
+        )
+        plan = runner.plan("add_a_client", src)
+        assert await runner.confirm(plan, task_id="b-pending")
+        st = runner.start(plan)
+        await runner.run(st)
+    recs = list(audit.records())
+    assert [r.kind for r in recs] == ["confirm", "batch_start", "batch_row", "batch_row", "batch_end"]
+    assert recs[0].data["kind"] == "batch" and recs[0].data["confirmed"] is True
+    rows = [r for r in recs if r.kind == "batch_row"]
+    assert [r.data["status"] for r in rows] == ["done", "parked"]
+    assert "[EMAIL]" in json.dumps(rows[0].data["values"]), "row values are redacted"
+    assert recs[-1].data["counts"]["done"] == 1
+    assert audit.verify().ok
+    audit.close()

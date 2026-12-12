@@ -35,6 +35,7 @@ from voxos_brain.schemas.generated.common import Risk
 from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmKind, ConfirmRequest, ReadbackField
 from voxos_brain.schemas.generated.ipc.task_update import TaskStatus
 from voxos_brain.schemas.generated.skill import SkillParam
+from voxos_brain.trust.audit import AuditLog
 from voxos_brain.trust.redaction import Vault
 
 from .invoke import STRICT_TYPES, SkillLibrary, value_fits
@@ -304,13 +305,23 @@ class BatchRunner:
         home: Path,
         say: Callable[[str], Awaitable[None]] | None = None,
         on_row: Callable[[BatchRow], Awaitable[None]] | None = None,
+        audit: AuditLog | None = None,
     ) -> None:
+        self.audit = audit
         self.library = library
         self.conversation = conversation
         self.make_replayer = make_replayer
         self.batches = BatchStore(home / "batches")
         self.say = say
         self.on_row = on_row
+
+    def _audit(self, kind: str, task_id: str | None, data: dict[str, object]) -> None:
+        if self.audit is None:
+            return
+        try:
+            self.audit.append(kind, data, task_id=task_id, actor="batch")
+        except Exception:
+            log.exception("audit append failed", extra={"kind": kind})
 
     def plan(self, slug: str, path: Path) -> BatchPlan:
         skill = self.library.store.active(slug)
@@ -364,6 +375,16 @@ class BatchRunner:
             created_ms=int(time.time() * 1000),
         )
         self.batches.save(st)
+        self._audit(
+            "batch_start",
+            st.batch_id,
+            {
+                "skill": st.skill,
+                "file": Path(st.input_path).name,
+                "rows": len(rows),
+                "mapping": {k: st.headers[v] for k, v in st.mapping.items()},
+            },
+        )
         return st
 
     async def run(self, st: BatchState) -> BatchResult:
@@ -375,6 +396,20 @@ class BatchRunner:
                 continue
             await self._row(st, row)
             self.batches.save(st)
+            self._audit(
+                "batch_row",
+                st.batch_id,
+                {
+                    "row": row.index,
+                    "status": row.status,
+                    "notes": row.notes,
+                    "run_id": row.run_id,
+                    "version": row.version,
+                    "healed": row.healed,
+                    "tiers": row.tiers,
+                    "values": row.values,
+                },
+            )
             if self.on_row is not None:
                 await self.on_row(row)
             if st.stopped:
@@ -394,6 +429,11 @@ class BatchRunner:
         )
         if self.say is not None:
             await self.say(summary)
+        self._audit(
+            "batch_end",
+            st.batch_id,
+            {"counts": c, "stopped": st.stopped, "output": out.name if out else None},
+        )
         log.info("batch", extra={"batch": st.batch_id, **c})
         return BatchResult(st, out, summary, (time.perf_counter() - t0) * 1000)
 

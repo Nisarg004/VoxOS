@@ -175,7 +175,7 @@ async def _batch(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     from voxos_brain.ipc.attach import DEFAULT_APP_BINARY, attached_app
-    from voxos_brain.loops.conversation import Conversation
+    from voxos_brain.loops.conversation import AuditedConversation, Conversation
     from voxos_brain.loops.session import PolicyConversation, TTYConversation, task_session
     from voxos_brain.skills.batch import BatchError, BatchRunner
     from voxos_brain.skills.heal import Healer
@@ -194,11 +194,12 @@ async def _batch(args: argparse.Namespace) -> int:
     ):
         tr = ts.runner
         assert tr.skills is not None
+        audited = AuditedConversation(conv, ts.audit, source="batch")
 
         def replayer() -> SkillReplayer:
             return SkillReplayer(
                 server,
-                conv,
+                audited,
                 senses=tr.senses,
                 risk_gate=tr.risk,
                 preview_ms=cfg.timeouts.preview_ms,
@@ -210,7 +211,7 @@ async def _batch(args: argparse.Namespace) -> int:
         async def say(text: str) -> None:
             print(text, file=sys.stderr, flush=True)
 
-        runner = BatchRunner(tr.skills, conv, replayer, home=support_dir(), say=say)
+        runner = BatchRunner(tr.skills, audited, replayer, home=support_dir(), say=say, audit=ts.audit)
         try:
             if args.resume:
                 st = runner.batches.load(args.resume)
@@ -268,6 +269,25 @@ def _skills(args: argparse.Namespace) -> int:
     return 0
 
 
+def _audit_cmd(args: argparse.Namespace) -> int:
+    """`audit verify` (exit 1 when the chain is broken), `audit show [TASK]`, `audit export` (JSONL)."""
+    from dataclasses import asdict
+
+    from voxos_brain.trust.audit import AuditLog
+
+    audit = AuditLog(support_dir() / "audit.db")
+    try:
+        if args.action == "verify":
+            v = audit.verify()
+            print(json.dumps(v.as_dict()))
+            return 0 if v.ok else 1
+        for rec in audit.records(task_id=args.task_id if args.action == "show" else None):
+            print(json.dumps(asdict(rec), ensure_ascii=False))
+        return 0
+    finally:
+        audit.close()
+
+
 def _tasks() -> int:
     from voxos_brain.memory.tasks import TaskStore
 
@@ -316,6 +336,9 @@ def main(argv: list[str] | None = None) -> None:
         pr.add_argument("--yes", action="store_true", help="with --non-interactive: confirm high-risk steps")
         pr.add_argument("--app", help="VoxOS binary (default: build/VoxOS.app/Contents/MacOS/VoxOS)")
     sub.add_parser("tasks", help="list unfinished tasks")
+    pa = sub.add_parser("audit", help="audit log: verify the hash chain, show a task's records, export JSONL")
+    pa.add_argument("action", choices=["verify", "show", "export"])
+    pa.add_argument("task_id", nargs="?", help="with show: only this task's (or batch's) records")
     pb = sub.add_parser(
         "batch", help="run a taught skill for every row of a CSV/XLSX file (writes a new XLSX)"
     )
@@ -352,6 +375,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(asyncio.run(_run_task(args)))
     elif args.cmd == "tasks":
         sys.exit(_tasks())
+    elif args.cmd == "audit":
+        sys.exit(_audit_cmd(args))
     elif args.cmd == "batch":
         if not args.resume and not (args.skill and args.file):
             p.error("batch needs SKILL and FILE, or --resume BATCH_ID")

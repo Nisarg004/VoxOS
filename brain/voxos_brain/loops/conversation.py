@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from websockets.asyncio.server import ServerConnection
 
@@ -22,6 +22,9 @@ from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
 from voxos_brain.schemas.generated.ipc.request_closed import RequestClosed, RequestOutcome
 from voxos_brain.schemas.generated.ipc.speak import Speak
 from voxos_brain.schemas.generated.ipc.user_response import UserResponse, UserResponseKind
+
+if TYPE_CHECKING:
+    from voxos_brain.trust.audit import AuditLog
 
 log = logging.getLogger("voxos.loop.conversation")
 
@@ -100,3 +103,51 @@ class IPCConversation:
 
     async def tell(self, text: str, *, task_id: str) -> None:
         await self.server.broadcast("speak", Speak(text=text), task_id=task_id)
+
+
+class AuditedConversation:
+    """Records every question and answer in the audit log (ADR-0018). Used for skill replays and batch
+    runs, whose confirmations do not go through the task loop's own audit records."""
+
+    def __init__(self, inner: Conversation, audit: AuditLog, *, source: str) -> None:
+        self.inner = inner
+        self.audit = audit
+        self.source = source  # "skill" | "batch"
+
+    def _record(self, kind: str, task_id: str, data: dict[str, object]) -> None:
+        try:
+            self.audit.append(kind, {"source": self.source, **data}, task_id=task_id, actor="user")
+        except Exception:
+            log.exception("audit append failed", extra={"kind": kind})
+
+    async def confirm(self, req: ConfirmRequest, *, task_id: str) -> bool:
+        ok = await self.inner.confirm(req, task_id=task_id)
+        self._record(
+            "confirm",
+            task_id,
+            {
+                "kind": req.kind.value if req.kind else None,
+                "title": req.title,
+                "risk": req.risk.value if req.risk else None,
+                "readback": [{"label": f.label, "value": f.value} for f in req.readback],
+                "confirmed": ok,
+            },
+        )
+        return ok
+
+    async def choose(self, req: ChoiceRequest, *, task_id: str) -> str | None:
+        chosen = await self.inner.choose(req, task_id=task_id)
+        self._record(
+            "choice",
+            task_id,
+            {"question": req.question, "options": [o.label for o in req.options], "chosen": chosen},
+        )
+        return chosen
+
+    async def handoff(self, req: HandoffRequest, *, task_id: str) -> bool:
+        done = await self.inner.handoff(req, task_id=task_id)
+        self._record("handoff", task_id, {"reason": req.reason.value, "message": req.message, "done": done})
+        return done
+
+    async def tell(self, text: str, *, task_id: str) -> None:
+        await self.inner.tell(text, task_id=task_id)
