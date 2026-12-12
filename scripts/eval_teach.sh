@@ -5,6 +5,7 @@
 #   self_heal     replays it on variant B/C with renamed AX identifiers (healing: Laya + the second opinion);
 #   batch         runs it for every row of a CSV/XLSX file and writes a new XLSX.
 # Hands off the Mac while it runs; the screen must stay unlocked. Spends a few cents of OpenRouter credit.
+# EXECUTOR=agent plans the same commands from scratch (first-time plan; replay vs plan latency).
 # Usage: SUITE=self_heal scripts/eval_teach.sh [extra voxos-eval run args, e.g. --case heal.add_client.B]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,5 +22,5 @@ pid=$!
 trap 'kill $pid 2>/dev/null || true' EXIT
 cd "$ROOT/evals/runner"
 caffeinate -d -i uv run --extra laya voxos-eval run "$ROOT/evals/suites/${SUITE:-teach_replay}.yaml" \
-  --executor teach --bench native \
+  --executor "${EXECUTOR:-teach}" --bench native \
   --ready-timeout 60 "$@"
