@@ -181,3 +181,9 @@ def test_plan_refuses_a_file_without_a_column_for_a_parameter(tmp_path: Path) ->
     runner = BatchRunner(SkillLibrary(store, None), SimUser(), lambda: None, home=tmp_path)  # type: ignore[arg-type,return-value]
     with pytest.raises(BatchError, match="Email"):
         runner.plan("add_a_client", src)
+
+
+def test_an_empty_row_inside_the_data_is_kept_and_parked(tmp_path: Path) -> None:
+    src = write_csv(tmp_path / "n.csv", ["Note"], [["a"], [""], ["b"], [""]])
+    t = read_table(src)
+    assert t.rows == [["a"], [""], ["b"]], "a blank row between data rows is a row; trailing blanks are not"

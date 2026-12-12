@@ -10,9 +10,17 @@ final class MenuTagger: NSObject {
     static let menuBarIDs = ["menubar_mark_reviewed"]
 
     private let store: BenchStore
+    /// Menus being tracked (open) right now, and the reset generation they were opened in.
+    private var openMenus: [NSMenu] = []
+    private var generation: Int
     init(store: BenchStore) {
         self.store = store
+        generation = store.resetGeneration
         super.init()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(menuOpened(_:)), name: NSMenu.didBeginTrackingNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(menuClosed(_:)), name: NSMenu.didEndTrackingNotification, object: nil)
         // Menus are built and tracked on the main thread.
         for name in [NSMenu.didBeginTrackingNotification, NSMenu.didAddItemNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(menuChanged(_:)), name: name, object: nil)
@@ -21,9 +29,29 @@ final class MenuTagger: NSObject {
         // SwiftUI rebuilds or updates the menu-bar items at times we cannot observe (launch, reset, key-window
         // changes) and drops the identifier, so re-check the one Bench menu a few times a second.
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tagMenuBar() }
+            MainActor.assumeIsolated {
+                self?.tagMenuBar()
+                self?.closeMenusAfterReset()
+            }
         }
         RunLoop.main.add(timer, forMode: .common)
+    }
+
+    @objc private func menuOpened(_ notification: Notification) {
+        if let menu = notification.object as? NSMenu, !openMenus.contains(menu) { openMenus.append(menu) }
+    }
+
+    @objc private func menuClosed(_ notification: Notification) {
+        if let menu = notification.object as? NSMenu { openMenus.removeAll { $0 === menu } }
+    }
+
+    /// A reset puts the UI back to its start: a menu left open by the previous case is closed (S14: a stale
+    /// context menu took the next case's first click).
+    private func closeMenusAfterReset() {
+        guard store.resetGeneration != generation else { return }
+        generation = store.resetGeneration
+        for menu in openMenus { menu.cancelTracking() }
+        openMenus.removeAll()
     }
 
     @objc private func menuChanged(_ notification: Notification) {

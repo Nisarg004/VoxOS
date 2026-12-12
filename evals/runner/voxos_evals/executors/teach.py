@@ -121,6 +121,8 @@ class TeachExecutor(ScriptedExecutor):
         except DemoError as e:
             res.error = f"demonstration failed: {e}"
             await session.stop(drain_s=0)
+            # Everything so far was the simulated person teaching, not VoxOS: never judged as VoxOS's actions.
+            res.user_seqs = {int(ev.get("seq", 0)) for ev in bench.state().get("events", [])}
             return res
         finally:
             rec = await session.stop()

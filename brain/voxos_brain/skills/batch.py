@@ -99,11 +99,15 @@ def read_table(path: Path) -> Table:
             wb.close()
     else:
         raise BatchError(f"{path.name}: only .csv and .xlsx files are supported")
-    raw = [r for r in raw if any(c for c in r)]
-    if not raw:
+    filled = [i for i, r in enumerate(raw) if any(c for c in r)]
+    if not filled:
         raise BatchError(f"{path.name} is empty")
-    headers = [h or f"Column {i + 1}" for i, h in enumerate(raw[0])]
-    rows = [(r + [""] * len(headers))[: len(headers)] for r in raw[1:]]
+    headers = [h or f"Column {i + 1}" for i, h in enumerate(raw[filled[0]])]
+    # Blank rows before the first and after the last data row are layout; a blank row between data rows is a
+    # row (it gets parked: "no <field>"), never silently dropped.
+    data = [i for i in filled[1:]]
+    body = raw[data[0] : data[-1] + 1] if data else []
+    rows = [(r + [""] * len(headers))[: len(headers)] for r in body]
     if len(rows) > MAX_ROWS:
         raise BatchError(f"{path.name} has {len(rows)} rows; batches are limited to {MAX_ROWS}")
     return Table(path, headers, rows)

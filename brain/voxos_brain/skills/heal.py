@@ -168,6 +168,10 @@ def _swap(obj: Any, heals: Mapping[str, Fingerprint]) -> Any:
             new = heals.get(fp_key(Fingerprint.model_validate(fp)))
             if new is not None:
                 out["fingerprint"] = new.model_dump(mode="json", exclude_none=True)
+                # A check that also needs the element's text (ADR-0017 §3) needs the healed element's text.
+                old_text = fp.get("title") or fp.get("label")
+                if old_text and out.get("title_contains") == old_text:
+                    out["title_contains"] = new.title or new.label or old_text
         return out
     if isinstance(obj, list):
         return [_swap(v, heals) for v in obj]

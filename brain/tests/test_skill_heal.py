@@ -290,3 +290,25 @@ def test_for_models_uses_the_planner_model() -> None:
 
     h = Healer.for_models(ScriptedLLM([]), None, Thresholds())
     assert isinstance(h.selector, LLMSelector) and h.shadow is None
+
+
+def test_apply_heals_also_updates_the_check_text() -> None:
+    # The compiler checks an appeared element by fingerprint *and* its text (ADR-0017 §3): a heal swaps both.
+    item = {"identifier": "ctx_copy_id", "role": "AXMenuItem", "title": "Copy ID"}
+    cond = {"type": "element_exists", "query": {"fingerprint": item, "title_contains": "Copy ID"}}
+    target = {"fingerprint": {"identifier": "t", "role": "AXStaticText"}}
+    step = Step.model_validate(
+        {
+            "id": "s1",
+            "goal": "Right-click",
+            "risk": "low",
+            "reversible": True,
+            "on_fail": "escalate_tier",
+            "action": {"type": "right_click", "target": target},
+            "postcondition": cond,
+        }
+    )
+    old = Fingerprint(identifier="ctx_copy_id", role="AXMenuItem", title="Copy ID")
+    new = Fingerprint(identifier="el-1", role="AXMenuItem", title="Copy client ID")
+    q = apply_heals(step, {fp_key(old): new}).postcondition.query
+    assert q is not None and q.fingerprint == new and q.title_contains == "Copy client ID"
