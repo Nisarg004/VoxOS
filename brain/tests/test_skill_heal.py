@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from voxos_brain.config import Thresholds
-from voxos_brain.providers.base import Question
+from voxos_brain.providers.base import Decision, Question
 from voxos_brain.schemas import Step
 from voxos_brain.schemas.generated.common import Fingerprint, Risk
 from voxos_brain.schemas.generated.ipc.perceive_result import Candidate, PerceiveResult
@@ -72,6 +72,9 @@ VARIANT_B = [
 
 def test_text_similarity() -> None:
     assert text_similarity("Save", "Save changes") >= 0.75
+    # A closer string wins over a bare subset ("Sort by client" → "Sort: client", not the "Client" header).
+    assert text_similarity("Sort by client", "Sort: client") > text_similarity("Sort by client", "Client")
+    assert text_similarity("Clients", "Client List") > 0  # plurals fold
     assert text_similarity("Export", "Export…") == 1.0
     assert text_similarity("Save", "Reset form") == 0.0
     assert text_similarity("", "Save") == 0.0
@@ -236,3 +239,31 @@ async def test_heal_asks_the_user_when_models_disagree() -> None:
 
     d = await h.resolve(SAVE, "Click Save", perception(VARIANT_B), risk=Risk.low, ask=no)
     assert not d.ok and d.asked_user
+
+
+async def test_heal_without_a_proposal_asks_the_second_opinion_even_if_the_selector_hedges() -> None:
+    # "Autosave" → "Save automatically": no words in common. Laya hedges with "none" but ranks the right
+    # checkbox first among the real ones; the second opinion picks the same one → heal.
+    old = Fingerprint(identifier="toggle_autosave", role="AXCheckBox", label="Autosave")
+    cands = [
+        cand("a", "AXCheckBox", label="Cloud sync"),
+        cand("b", "AXCheckBox", label="Save automatically"),
+        cand("c", "AXCheckBox", label="Dark appearance"),
+    ]
+
+    def hedge(qid: str, q: Question) -> Decision:
+        probs = {"a": 0.05, "b": 0.3, "c": 0.05, NONE_ID: 0.6}
+        return Decision("choice", "laya", choice=NONE_ID, probabilities=probs, answer_confidence=0.6)
+
+    d = await _healer(hedge, llm_picks("b")).resolve(
+        old, "Turn on Autosave", perception(cands), risk=Risk.low
+    )
+    assert d.ok and d.candidate is not None and d.candidate.id == "b", d.reasons
+    d = await _healer(hedge, llm_picks("a")).resolve(
+        old, "Turn on Autosave", perception(cands), risk=Risk.low
+    )
+    assert not d.ok, "the models disagree on the element"
+    d = await _healer(hedge, llm_picks(NONE_ID)).resolve(
+        old, "Turn on Autosave", perception(cands), risk=Risk.low
+    )
+    assert not d.ok

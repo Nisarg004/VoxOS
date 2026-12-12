@@ -303,3 +303,16 @@ def test_an_appeared_element_check_also_needs_its_parameterised_text() -> None:
     assert post.query.fingerprint.identifier == "form_saved_summary"
     assert post.query.title_contains == "Saved: {name}"
     assert post.query.fingerprint.title == "Saved: {name}"  # kept for self-healing
+
+
+def test_static_text_target_keeps_its_text() -> None:
+    # A static text's text is its AX value: the fingerprint and the goal must carry it (S14 flag_context).
+    target = {"role": "AXStaticText", "identifier": "menus_context_target", "path": "W/AXStaticText[1]"}
+    rec = Recording("t", BUNDLE, "Bench", [
+        ev(1, "right_click", fp=target, before="Right-click this client",
+           after={"appeared": [{"identifier": "ctx"}]}),
+    ], [])  # fmt: skip
+    st = compile_recording(rec).skill.steps[0]
+    fp = st.action.target.fingerprint  # type: ignore[union-attr]
+    assert fp is not None and fp.title == "Right-click this client"
+    assert "Right-click this client" in st.goal and "menus_context_target" not in st.goal

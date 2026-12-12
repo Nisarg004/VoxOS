@@ -10,7 +10,7 @@ looks at a fresh perception and decides which element, if any, is the same one:
    the same-role candidates plus "none of these".
    - proposer and selector agree, p ≥ act_verified_p, low risk → heal;
    - medium/high risk, a disagreement, low selector confidence, or no proposal → the second opinion must agree
-     (with the proposer, or with the selector when there is no proposal);
+     (with the proposer, or, without a proposal, with the real element the selector ranks highest);
    - otherwise → ask the user (flow G), or fail safely.
    A healed step always runs with extra verification (two checks), and a high-risk one is confirmed by the
    user with the new target named (the replayer does that).
@@ -51,12 +51,18 @@ TEXT_BEARING = {"AXStaticText", "AXCell", "AXHeading"}
 AskUser = Callable[[Question, "HealDecision"], Awaitable[str | None]]
 
 
+def _fold(word: str) -> str:
+    """Plural folding: "clients" ~ "client", "filings" ~ "filing" (never shorter than 3 letters)."""
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
 def _words(text: str | None) -> set[str]:
-    return set(_WORD.findall((text or "").lower()))
+    return {_fold(w) for w in _WORD.findall((text or "").lower())}
 
 
 def text_similarity(a: str | None, b: str | None) -> float:
-    """Word overlap: the larger of Jaccard and 0.8 * containment ("Save" ⊂ "Save changes" → 0.8)."""
+    """Word overlap: the mean of Jaccard and containment. "Save" vs "Save changes" → 0.75; a closer string
+    beats a bare subset ("Sort by client": "Sort: client" 0.83 > "Client" 0.67)."""
     wa, wb = _words(a), _words(b)
     if not wa or not wb:
         return 0.0
@@ -65,7 +71,7 @@ def text_similarity(a: str | None, b: str | None) -> float:
         return 0.0
     jaccard = inter / len(wa | wb)
     containment = inter / min(len(wa), len(wb))
-    return round(max(jaccard, 0.8 * containment), 4)
+    return round((jaccard + containment) / 2, 4)
 
 
 def _texts(c: Candidate) -> list[str]:
@@ -384,9 +390,13 @@ class Healer:
                 if laya is not None
                 else "proposer only"
             )
-        elif laya is not None and laya.choice in by_id and confident:
-            needs = laya.choice
-            d.reasons.append(f"selector chose {laya.choice} without a proposal")
+        elif laya is not None and (top := self._top_real(laya, by_id)) is not None:
+            # No deterministic proposal: Laya's best real element (it may hedge with "none" when the label was
+            # reworded) must be the second opinion's independent pick.
+            needs = top
+            d.reasons.append(
+                f"no proposal; selector ranks {top} first (choice {laya.choice}, p {d.p or 0:.2f})"
+            )
         if needs is not None:
             if self.second is None:
                 d.reasons.append("no second opinion configured")
@@ -399,6 +409,14 @@ class Healer:
                         return self._heal(d, by_id[needs])
                     d.reasons.append(f"second opinion chose {d2.choice}")
         return await self._ask(d, q, by_id, ask)
+
+    @staticmethod
+    def _top_real(laya: Decision, by_id: Mapping[str, Candidate]) -> str | None:
+        """The real element (not "none") the selector ranks highest."""
+        probs = {k: v for k, v in (laya.probabilities or {}).items() if k in by_id}
+        if probs:
+            return max(probs, key=lambda k: probs[k])
+        return laya.choice if laya.choice in by_id else None
 
     def _heal(self, d: HealDecision, c: Candidate) -> HealDecision:
         d.ok, d.candidate, d.fingerprint = True, c, healed_fingerprint(c)

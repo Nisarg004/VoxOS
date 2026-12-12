@@ -128,9 +128,18 @@ class _Params:
         return name
 
 
+_TEXT_ROLES = {"AXStaticText", "AXCell", "AXHeading"}
+
+
 def _fp(e: TeachEvent) -> Fingerprint:
+    """The target's fingerprint. A static text keeps its text in AXValue: it becomes the title, so the step
+    has a readable goal and the element can be re-found (or healed, ADR-0017) by its text."""
     assert e.target is not None
-    return e.target.fingerprint
+    fp = e.target.fingerprint
+    v = (e.target.value or "").strip()
+    if fp.role in _TEXT_ROLES and not (fp.title or fp.label) and v and len(v) <= MAX_TEXT_POST_LEN:
+        return fp.model_copy(update={"title": v})
+    return fp
 
 
 def _label_of(fp: Fingerprint) -> str:
