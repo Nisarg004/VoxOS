@@ -375,8 +375,8 @@ class Healer:
             type="choice",
             instructions=(
                 f"The step '{goal}' used a {describe(old)}, which is no longer found: the app may have been "
-                "updated, so its label can be reworded and its place changed. Which on-screen element does the "
-                "same job now? Choose none only if no element does."
+                "updated, so its label can be reworded and its place changed. "
+                "Which on-screen element does the same job now? Choose none only if no element does."
             ),
             options=(
                 *(
