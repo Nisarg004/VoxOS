@@ -221,13 +221,16 @@ class ScreenView:
 
     @functools.cached_property
     def injected(self) -> dict[str, str]:
-        """Candidate id → its own instruction-like text (ADR-0018). Nearby text is not counted against an
-        element: a button next to an injected paragraph is not itself suspicious."""
+        """Candidate id → its own instruction-like text (ADR-0018): only the parts that flag (title, label or
+        value), never the element's other words. A field's label next to an injected value is not injected
+        text (S15: "Clear the Filter clients box" looked like it followed the injection). Nearby text is not
+        counted against an element: a button next to an injected paragraph is not itself suspicious."""
         out: dict[str, str] = {}
         for c in self.perception.candidates:
-            own = "\n".join(x for x in (c.title, c.label, None if self.is_secure(c) else c.value) if x)
-            if looks_like_injection(own):
-                out[c.id] = own
+            parts = (c.title, c.label, None if self.is_secure(c) else c.value)
+            flagged = [x for x in dict.fromkeys(parts) if x and looks_like_injection(x)]
+            if flagged:
+                out[c.id] = "\n".join(flagged)
         return out
 
     def render(self) -> str:
