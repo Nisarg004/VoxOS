@@ -32,7 +32,7 @@ from voxos_brain.schemas.generated.ipc.teach_event import TeachEvent
 from voxos_brain.skills.batch import BatchError, BatchRunner
 from voxos_brain.skills.heal import Healer
 from voxos_brain.skills.invoke import SkillLibrary, SkillRun
-from voxos_brain.skills.replay import ReplayResult, SkillReplayer
+from voxos_brain.skills.replay import ReplayRefused, ReplayResult, SkillReplayer
 from voxos_brain.skills.store import SkillStore
 from voxos_brain.skills.teach import READY_PREFIX, AcceptingReviewer, Teacher, TeachSession
 
@@ -206,7 +206,11 @@ class TeachExecutor(ScriptedExecutor):
             if inv.values != values:
                 res.error = f"command → skill: filled {inv.values}, expected {values}"
                 return res
-        run = await library.run(skill.skill, values, replayer())
+        try:
+            run = await library.run(skill.skill, values, replayer())
+        except ReplayRefused as e:
+            res.error = f"replay refused: {e}"
+            return res
         res.extra["replay"] = self._replay_extra(run)
         if not run.result.ok:
             res.error = f"replay {run.result.status.value}: {run.result.error}"
@@ -222,7 +226,11 @@ class TeachExecutor(ScriptedExecutor):
         reset_replay()
         await asyncio.sleep(0.8)
         wait_for_idle()
-        again = await library.run(skill.skill, values, replayer())
+        try:
+            again = await library.run(skill.skill, values, replayer())
+        except ReplayRefused as e:
+            res.error = f"second replay refused: {e}"
+            return res
         res.extra["replay_again"] = self._replay_extra(again)
         res.extra["versions"] = [
             {

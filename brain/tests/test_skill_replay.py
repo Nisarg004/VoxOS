@@ -322,3 +322,52 @@ async def test_unhealable_step_asks_the_user_and_stops_safely(voxos_home: Path) 
     assert "not healed" in (r.error or "")
     assert app.acts == [], "nothing was done on a guess"
     assert r.heal_log and r.heal_log[0]["asked_user"] is True
+
+
+def form_app_c() -> ScreenApp:
+    """Like B, but Save became 'Submit form' (a high-risk word)."""
+    app = form_app_b()
+    save = app.find("form_save")
+    assert save is not None
+    save.title = "Submit form"
+    return app
+
+
+def _healer_renamed() -> Healer:
+    def pick(q: Question) -> str:
+        if "'Save'" in q.instructions:
+            return next(o.id for o in q.options if "Submit form" in o.label)
+        return _renamed_pick(q)
+
+    return Healer(
+        ScriptedSelector("p", laya_picks(pick)), ScriptedSelector("j", laya_picks(pick)), Thresholds()
+    )
+
+
+async def test_a_heal_that_raises_the_risk_asks_first_and_the_new_version_keeps_it(voxos_home: Path) -> None:
+    store = SkillStore(voxos_home / "skills")
+    active_form_skill(store)
+    v1 = _short(store.active("add_a_client"))  # type: ignore[arg-type]
+    store.update(v1)
+    values = {"name": "Ravi", "email": "ravi@x.example", "category": "Company"}
+    app = form_app_c()
+    async with serve_app(voxos_home, app) as srv:
+        no = SimUser(confirm=False)
+        r = await SkillReplayer(srv, no, preview_ms=0, healer=_healer_renamed()).run(v1, values)
+        assert r.status == TaskStatus.cancelled, r.error
+        assert no.confirms and "Submit form" in no.confirms[-1].title
+        assert not any(a["action"].get("target", {}).get("candidate_id") == "c-x-5" for a in app.acts), (
+            "not clicked"
+        )
+
+        for ident, v in (("form_name", ""), ("form_email", ""), ("form_category", "Individual")):
+            el = app.find(ident)
+            assert el is not None
+            el.value = v  # the user put the form back
+        yes = SimUser()
+        r = await SkillReplayer(srv, yes, preview_ms=0, healer=_healer_renamed()).run(v1, values)
+    assert r.status == TaskStatus.done, r.error
+    assert r.heal_risks == {"s4": Risk.high}
+    v2 = save_healed(store, v1, r.heals, risks=r.heal_risks)
+    assert v2.permissions.max_risk == Risk.high
+    assert next(s for s in v2.steps if s.id == "s4").risk == Risk.high

@@ -75,6 +75,8 @@ class ReplayResult:
     # Self-healing: old fingerprint key → healed fingerprint, as in the skill's template (parameter values
     # turned back into placeholders; `versions.save_healed` applies them), and one record per decision.
     heals: dict[str, Fingerprint] = field(default_factory=dict)
+    # Steps whose healed target reads riskier than before (step id → new risk); the healed version keeps it.
+    heal_risks: dict[str, Risk] = field(default_factory=dict)
     heal_log: list[dict[str, object]] = field(default_factory=list)
     cost_usd: float = 0.0
 
@@ -139,6 +141,7 @@ class SkillReplayer:
         self._bundle: str | None = None
         self._live: dict[str, Fingerprint] = {}  # bound old fingerprint key → healed (this replay's values)
         self._bound: dict[str, str] = {}
+        self._max_risk = Risk.low
         # A caller that owns the interrupts (the task loop) passes its event; else the replay listens itself.
         self._own_interrupts = interrupted is None
         self.interrupted = interrupted or asyncio.Event()
@@ -179,6 +182,7 @@ class SkillReplayer:
         check_permissions(skill, steps, self.gate)
         self._bundle = skill.app.bundle_id
         self._live, self._bound = {}, bound
+        self._max_risk = skill.permissions.max_risk
 
         common = {
             "bundle_id": skill.app.bundle_id,
@@ -258,7 +262,10 @@ class SkillReplayer:
             if r.outcome != Outcome.verified:
                 status = {
                     Outcome.handoff: TaskStatus.waiting_user,
-                    Outcome.cancelled: TaskStatus.paused,
+                    # Interrupted (voice, Esc, takeover) → paused; a question the user declined → cancelled.
+                    Outcome.cancelled: TaskStatus.paused
+                    if self.interrupted.is_set()
+                    else TaskStatus.cancelled,
                     Outcome.failed: TaskStatus.failed,
                 }[r.outcome]
                 res.error = f"step {i + 1} ({step.goal}): {r.error}"
@@ -389,7 +396,20 @@ class SkillReplayer:
                     tiers=[*pre, {"tier": Tier.T2.value, "attempts": 0, "result": "not healed"}],
                 )  # fmt: skip
             step = apply_heals(step, self._live)
-            if step.risk == Risk.high and not d.asked_user:
+            # The new element's own words decide its risk ("Save" healed to "Submit form" is high risk).
+            new_risk = self.gate.assess(
+                goal=step.goal,
+                planner_risk=step.risk,
+                target_text=d.candidate.title or d.candidate.label or "",
+                target_role=d.candidate.role,
+                bundle_id=self._bundle,
+            ).risk
+            if risk_rank(new_risk) > risk_rank(step.risk):
+                step = step.model_copy(update={"risk": new_risk})
+                res.heal_risks[step.id] = new_risk
+            # Picking the element is not consent to a risky action: a high-risk or newly riskier healed step
+            # is always confirmed, with the new target named.
+            if step.risk == Risk.high or risk_rank(step.risk) > risk_rank(self._max_risk):
                 ok = await self.conversation.confirm(
                     ConfirmRequest(
                         request_id=f"r-{uuid.uuid4().hex[:8]}",
@@ -398,7 +418,7 @@ class SkillReplayer:
                         f"for: {step.goal}?",
                         kind=ConfirmKind.risk,
                         risk=step.risk,
-                        readback=None,
+                        readback=[],
                     ),
                     task_id=task_id,
                 )

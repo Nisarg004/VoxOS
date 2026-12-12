@@ -194,7 +194,7 @@ class SkillLibrary:
         r = await replayer.run(version, values, task_id=task_id)
         healed: Skill | None = None
         if r.ok and r.healed:
-            healed = save_healed(self.store, version, r.heals)
+            healed = save_healed(self.store, version, r.heals, risks=r.heal_risks)
             record_outcome(self.store, version, False)  # it only worked by healing
             record_outcome(self.store, healed, True)
         elif r.ok:

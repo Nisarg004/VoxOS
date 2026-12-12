@@ -12,8 +12,9 @@ import random
 import time
 from collections.abc import Mapping
 
+from voxos_brain.brain.risk import risk_rank
 from voxos_brain.schemas import Skill
-from voxos_brain.schemas.generated.common import Fingerprint
+from voxos_brain.schemas.generated.common import Fingerprint, Risk
 from voxos_brain.schemas.generated.skill import SkillProvenance, SkillStats, SkillStatus
 
 from .heal import apply_heals, fp_key
@@ -65,11 +66,20 @@ def _swap_fingerprints(
 
 
 def save_healed(
-    store: SkillStore, skill: Skill, heals: Mapping[str, Fingerprint], *, now_ms: int | None = None
+    store: SkillStore,
+    skill: Skill,
+    heals: Mapping[str, Fingerprint],
+    *,
+    risks: Mapping[str, Risk] | None = None,
+    now_ms: int | None = None,
 ) -> Skill:
     """A new active version with the healed fingerprints (`healed_from` = the version that ran). If the same
     healed version already exists, that one is returned (no duplicates when a stale version heals again)."""
+    risks = risks or {}
     steps = [apply_heals(s, heals) for s in skill.steps]
+    # A healed target that reads riskier keeps that risk (it was confirmed by the user in the healing run).
+    steps = [s.model_copy(update={"risk": risks[s.id]}) if s.id in risks else s for s in steps]
+    max_risk = max([skill.permissions.max_risk, *risks.values()], key=risk_rank)
     for v in store.versions(skill.skill):
         if v.provenance.healed_from == skill.version and v.steps == steps:
             return v
@@ -83,6 +93,7 @@ def save_healed(
             "steps": steps,
             "fingerprints": _swap_fingerprints(skill.fingerprints, heals),
             "status": SkillStatus.active,
+            "permissions": skill.permissions.model_copy(update={"max_risk": max_risk}),
             "stats": SkillStats(
                 runs=0, successes=0, consecutive_failures=0, success_rate=None, last_healed=now_ms
             ),
