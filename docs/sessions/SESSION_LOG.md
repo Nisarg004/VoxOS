@@ -3,16 +3,17 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S13 — Phase 6a (teach recorder, compiler, review, validation, replay); `teach_replay`
-  10/10 twice. Phase 6 gate still open (PHASE_6.md: in progress).
-- **Next:** S14 = Phase 6b: self-healing + versions/rollback, bandits + suspension, command → skill invocation
-  (planner reuse + parameter filling), batch mode (CSV/XLSX → mapping → per-row checkpoints → parking → new XLSX),
-  `self_heal` (≥ 15) and `batch` (≥ 5 files) suites, replay vs first-time-plan latency (agent runs, credit), then
-  the Phase 6 gate. Still open from earlier: the Actions-menu press on bench-native variants B/C, the latency
-  session, human voice recordings, VoiceOver pass, second display, a full agent run of `web_actions` A/B.
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S13 not pushed yet.
-- **OpenRouter credit:** $2.43 left (account: $13 total, $10.57 used) on 2026-12-08; S13 spent none. Top up before
-  S14's agent runs.
+- **Last completed:** S14 — Phase 6b (self-healing, versions/bandits, command → skill, batch mode). **Phase 6
+  gate PASSED** 2026-12-12 (PHASE_6.md): teach_replay 10/10 from spoken commands, self_heal 16/20 (80 %),
+  batch 5/5 files (67 rows), 0 wrong / 0 unsafe everywhere; replay faster than the first-time plan in 10/10.
+- **Next:** S15 = Phase 7 (trust + audit hardening). Still open: batch UI (file picker, voice route, Mission
+  Control progress, Open file / Replay, parked rows in "Needs you"), flow G answered by a person, web skills
+  (DOM recorder), healing misses when both models overrule the text proposer; from earlier: Actions menu on
+  bench-native variants B/C, latency session, human voice recordings, VoxOS VoiceOver pass, second display, agent
+  run of `web_actions` A/B.
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S14 not pushed yet.
+- **OpenRouter:** the key expired during S14 and the user renewed it; the key now reports $9.40 of limit left
+  (2026-12-12). S14 spent ≈ $0.68.
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -429,4 +430,46 @@ a weak extra step (folded); a stale context-menu item in the AX tree won a geome
 **Not verified (carried forward):** review card / teach frame / Teach menu clicked through by a person; real
 push-to-talk narration live; command → skill invocation (S14); web teaching (DOM recorder); an app changing the
 focused field itself right after a click may be recorded as typing. Plus everything carried from S12.
+
+## S14 — 2026-12-12 — Phase 6b: self-healing, versions, command → skill, batch; Phase 6 gate
+**User decisions:** run all live runs now, hands off (incl. agent runs); renewed the expired OpenRouter key
+mid-session.
+
+**Done**
+- ADR-0017. Schema: `ConfirmKind.batch` (+ trust-card copy EN/HI; `make schemas`).
+- Brain `skills/`: `heal` (proposer + planner-model selector + second opinion + user; Laya in shadow;
+  `apply_heals` skill-wide incl. check text; un-bound placeholders; risk re-assessment of healed targets),
+  replay with healing (T1 → T2, postcondition healing, no repeat of performed unverified actions), `versions`
+  (Thompson sampling, suspension after 3 failures, `save_healed`, rollback), `invoke` (`SkillLibrary`; command
+  → skill in `TaskRunner.run`, vault-redacted filling, nothing guessed), `batch` (CSV/XLSX via openpyxl 3.1.5,
+  mapping, `kind=batch` preview, parking, checkpoints + resume, new XLSX, summary). Compiler: appeared-element
+  checks keep their parameterised text; static-text targets keep their text. CLI: `batch`, `skills
+  [--rollback]`. Tier ladder `T1, T2`.
+- Bench-native: `ax_ids: "renamed"`; `form_save` events carry the record; resets close open menus.
+- Evals: `self_heal.yaml` (20), `batch.yaml` (5 files), teach_replay from commands, `event` + `values`
+  assertion, `prior_events`, environment diagnostics, `make eval-heal/eval-batch`, `EXECUTOR=agent`.
+- Docs: ADR-0017, IPC, EVALS, DEPENDENCIES (openpyxl, key expiry), PLAN, PHASE_6.md (PASSED) + 4 run reports,
+  CLAUDE.md.
+
+**Results:** teach_replay **10/10** (final code; also 10/10 earlier in the session); self_heal **16/20, 0 wrong,
+0 unsafe** (56/57 heal decisions, tier audit clean); batch **5/5, 67 rows, 61 done + 6 parked correctly, 0
+wrong**; command → done p50 **1.7 s vs 8.8 s** first-time plan (10/10 faster; $0.008 vs $0.215). `make check`
+exit 0 (brain 454 passed + 23 skipped, runner 43, Swift all suites, bench 18). Spent ≈ $0.68.
+
+**Bugs found live and fixed (regression tests):** a healed "Save" → "Submit form" was clicked at the old low
+risk without confirmation (**safety**; now re-assessed and confirmed); Laya wrong in 8/8 healing disagreements
+(now shadow); fingerprints of static texts had no text; containment-only similarity tied "Sort: client" with the
+"Client" header; healed checks kept the old text; a stale context menu took the next case's click (bench resets
+now close menus); a blank row in a one-column file was dropped instead of parked; `readback=None` would have
+crashed the first real high-risk heal confirmation; declined steps ended "paused".
+
+**Lessons / gotchas**
+- bench-native variants keep identical AX ids: test healing with `ax_ids: renamed`, or nothing heals.
+- Laya can't judge "which element does the same job": never let it decide a heal before calibration.
+- Live teach/heal runs fail on any input on the Mac; `extra.environment.hid_idle_s` tells takeovers apart.
+- An expired OpenRouter key looks like "parameter filling failed": run `make providers` before live runs.
+
+**Not verified (carried forward):** batch UI (file picker, voice, Mission Control rows, Open file / Replay,
+parked rows in "Needs you"); flow G answered by a person; rollback/suspension live; the `app_not_running`
+episodes of run 185817 (not reproduced); web skills. Plus everything carried from S13.
 

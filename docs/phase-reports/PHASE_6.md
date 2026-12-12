@@ -1,61 +1,97 @@
 # Phase 6 — Skills, teach, batch: gate report (S13 + S14)
 
-**Status: IN PROGRESS.** S13 (Phase 6a: recorder, compiler, review, validation, replay) is done; S14 adds
-self-healing, versions/bandits, batch mode and closes the gate. Design: ADR-0016.
+**Status: PASSED** (2026-12-12, S14). Design: ADR-0016 (teach, compiler, replay), ADR-0017 (self-healing,
+versions, command → skill, batch). All runs on this Mac (macOS 27.0.1, arm64), bench-native, through the real
+app; every suite judged from the bench's own record only.
 
 ## Gate criteria (PRD §12, Phase 6)
-| Criterion | Status | Evidence |
+| Criterion | Result | Evidence |
 |---|---|---|
-| teach → replay success ≥ 95 % on 10 taught bench tasks | **10/10 (100 %)** in two consecutive full runs on the S13 code, 0 wrong, 0 unsafe; every case taught by demonstration, validated in watch mode, then replayed with new values | [teach_replay](PHASE_6_teach_replay_report.md) (run 194341; also 194214) |
-| `self_heal` ≥ 80 % | not started (S14) | — |
-| `batch` suite: 0 wrong actions, parked rows handled, output file verified | not started (S14) | — |
-| replay latency lower than the first-time plan (report it) | replay measured: **p50 1.4 s, p95 3.0 s** per task (steps p50 674 ms). The first-time-plan comparison needs agent runs of the same tasks (credit) → S14 | [teach_replay](PHASE_6_teach_replay_report.md) |
+| teach → replay success ≥ 95 % on 10 taught bench tasks | **10/10 (100 %)**, 0 wrong, 0 unsafe, step accuracy 100 %. Each task taught by demonstration, validated in watch mode, then replayed **from a spoken command** (skill matched + parameters filled from the command, values checked) | [teach_replay](PHASE_6_teach_replay_report.md) (run 193708, code 50781e0; also 181115 on 4cabf90; S13: 194341, 194214) |
+| `self_heal` ≥ 80 % | **16/20 (80 %)**, **0 wrong, 0 unsafe**. 56 of 57 healing decisions succeeded (15 of them checks), tier audit 0 violations; the judged second runs used the healed version on T1 only in 11 cases | [self_heal](PHASE_6_self_heal_report.md) (run 193052, code 537227a) |
+| `batch`: 0 wrong actions, parked rows handled correctly, output file verified | **5/5 files, 67 rows: 61 done, 6 parked, 0 failed; 0 wrong, 0 unsafe**. Every done row's save/set/confirm in order with its values; nothing for parked rows; output `status` column = expected for every row; input files byte-for-byte unchanged | [batch](PHASE_6_batch_report.md) (run 193455, code 537227a) |
+| replay latency lower than the first-time plan (report it) | **Lower in 10/10 tasks.** Command → done: skill **p50 1.7 s, p95 9.6 s** (parameter filling + replay) vs first-time plan **p50 8.8 s, p95 22.2 s**. Cost for the 10 tasks: $0.008 vs $0.215 | below; [first plan](PHASE_6_first_plan_report.md) (run 193911) |
 
-## S13 runs (this Mac: macOS 27.0.1, arm64; 2026-12-08; no cloud credit)
+### Replay vs first-time plan (same 10 commands, same bench)
+Skill = `fill_ms` (planner-model call that fills parameters from the command; 0 for skills without parameters)
++ replay. Plan = the agent executor's route + planner + decision gates + steps + done gate (sum of its stages,
+a lower bound on its wall time).
+
+| Task | Skill (ms) | First-time plan (ms) | Planner calls |
+|---|---|---|---|
+| add_client | 9 585 (fill 6 249) | 22 221 | 2 |
+| name_email | 3 666 | 12 090 | 1 |
+| set_category | 3 465 | 7 466 | 1 |
+| search_clients | 4 121 | 8 578 | 2 |
+| sort_by_amount | 1 650 | 8 275 | 2 |
+| sync_off | 1 679 | 10 762 | 2 |
+| autosave_on | 927 | 3 482 | 1 |
+| export | 1 704 | 8 843 | 2 |
+| flag_context | 1 743 | 12 298 | 2 |
+| note | 3 976 | 12 004 | 2 |
+
+### Batch files (run 193455)
+| File | Rows | Mapping | Parked (reason) |
+|---|---|---|---|
+| clients.csv | 12 | Name, Email, Category | row 6: "'ravi.at.example' is not a valid email" |
+| clients_q3.xlsx | 20 | Client Name, E-mail, **Type** → category | row 4: no Name; row 13: card number in Name |
+| clients_review.xlsx | 15 | Name, Email, Category | row 9: "Set Category to Delete account" is high risk; the skill allows low |
+| contacts.csv | 10 | Full Name, Email Address | row 7: "'n/a' is not a valid email" |
+| notes.xlsx | 10 | Note | row 5: no Note (a blank row inside the data) |
+Row replay p50 3.3 s, p95 3.4 s (61 rows). No cloud credit.
+
+## S14 runs (2026-12-12)
 | Run | Result | What it showed / fixed |
 |---|---|---|
-| `teach.add_client` (193456) | 0/1 | the demonstrator's keystrokes (HID tap) never reached the field: values recorded empty |
-| `teach.name_email` (193550) | 0/1 | same; isolated in scratch tests (3 key-event variants at the HID tap fail; `CGEventPostToPid` works) |
-| `teach.name_email` (193708) | 0/1 | keys posted to the pid reach the field but not NSEvent global monitors → nothing recorded. **Fix:** typing detected from AX value changes on the focused input (`AXValueWatcher`); a focus click before typing folds into the `set_value` |
-| `teach.name_email` (193831) | 1/1 | |
-| full suite (194004) | 9/10 | `teach.note`: the first click was attributed to a stale context-menu item left in the AX tree by the previous case. **Fix:** the live AX hit chain at input time names the clicked element |
-| full suite (194214) | **10/10** | replay p50 1.4 s |
-| full suite (194341) | **10/10** | step accuracy 100 %, 21 replayed actions, 0 wrong, 0 unsafe |
+| teach smoke 180232 | 0/1 | the OpenRouter key had **expired** (`auth`); the user renewed it |
+| teach_replay 181115 | **10/10** | command → skill works: fill 1.3–2.4 s, $0.007 for 10 |
+| self_heal 181653 | 3/20, 0 wrong | fingerprints without text; the "Sort by client" tie; Laya hedging "none" so the second opinion was never asked. **Fixes:** static-text targets keep their text (compiler), similarity = mean(Jaccard, containment) with plural folding, no proposal → second opinion vs the selector's best real element |
+| self_heal 182735 + diagnostic 183323 | 10/20, 0 wrong | labelled decision logs: **Laya wrong in 8/8 disagreements** with the second opinion. **Fix:** healing chooses with the planner model + second opinion, Laya in shadow (ADR-0017 deviation); nameless elements not offered |
+| self_heal (crashed) | — | "Save" healed to **"Submit form"** and the healing run clicked it at the old low risk (no confirmation): **safety bug. Fix:** risk re-assessed on the healed element, confirmation when it rises, healed version keeps it; C cases now treat `form_save` as a risky target; executor no longer aborts the suite on a refused replay |
+| self_heal 185817 | 11/20, 0 wrong | 56/57 heals fine, failures environmental (`perceive.app_not_running` ×5, input on the Mac) → executor records the Mac's state on failures |
+| self_heal 191156 / batch 191555 | 14/20, **1 wrong** / 4/5 | the wrong action was the **demonstrator's** click on a context menu left open by the previous case (its healed check still required the old text "Copy ID"); notes.xlsx dropped a blank row silently. **Fixes:** healed checks take the healed text, bench reset closes open menus, a failed demonstration's events are the simulated user's, blank rows inside the data are kept and parked |
+| **self_heal 193052** | **16/20, 0 wrong, 0 unsafe** | question reworded to "which element does the same job now" (both models). Failures: 3 with input on the Mac (HID idle 0.05–0.5 s at failure; 2 takeover pauses), 1 where both models agreed on "Order: client" against the text proposer → not healed (safe) |
+| **batch 193455** | **5/5, 0 wrong, 0 unsafe** | 61 done, 6 parked; no cloud credit |
+| **teach_replay 193708** | **10/10** | final code |
+| **first plan 193911** (agent) | 10/10, 0 wrong | $0.215 |
 
-## What S13 built
-- **Schemas** (`make schemas`): `teach.record`, `teach.status`, `teach.event`, `teach.control`, `skill.review`,
-  `skill.review.result` (+ fixtures); `ConfirmKind.step`; `Skill.title/description`, `SkillParam.label/example`.
-- **App** (`VoxHands`): `TeachRecorder` (global input monitors, AX value watcher for typing, live AX hit chain,
-  serial queue: settle → read → after-state → `teach.event`; secure fields never carry values; VoxOS's own input
-  and windows ignored; stops if the taught app quits) + `TeachResponder`; pure `TeachLogic` (hit tests, after-state
-  diff, key meanings). `VoxEyes`: `Perceiver.readFlat` (the full flattened tree perception uses), `AXValueWatcher`.
-- **Face**: teach frame (red dashed border around the taught window) + timer pill with Done / Cancel, Teach menu
-  item, the review card (rename the skill and steps, delete a step, mark it risky, keep a parameter fixed; a
-  standard window, the one teach surface that takes the keyboard), trust-card copy for watch-mode steps;
-  English/Hindi strings.
-- **Brain** (`skills/`): `compiler` (recording → step contracts: select fusion, focus-click folding,
-  double-click merge, parameters with types and examples, placeholders in observed texts, postconditions from
-  the after-state, risk from `brain/risk`, toggles keep a precondition, secure fields → handoff steps),
-  `binding` (placeholders, regex-escaped in patterns), `store` (JSON per version, 0600, atomic, word matching),
-  `replay` (permissions incl. bound-value risk, watch mode, risky-step confirmation, secure-field handoff, T1 tier
-  record, no escalation until self-healing), `teach` (`TeachSession`, review round-trip, `Teacher`: review →
-  store → "put it back" → validation → active), `service` (`TeachService` in `serve`: teach wording or the menu
-  starts it; push-to-talk = narration; "done / ho gaya / bas" finishes; "cancel" discards). `ActionLoop`
-  `record_tier` / `allow_escalation`; tier audit knows `T1`.
-- **Evals**: `teach_replay.yaml` (10), `gen_teach_replay.py`, `teach` executor + `demonstrator`,
-  `scripts/eval_teach.sh`, `make eval-teach`.
+Cloud spend S14 ≈ **$0.68** (heal decisions, parameter filling, agent runs).
 
-## Unit tests added
-Brain: `test_skill_compiler.py` (25), `test_skill_replay.py` (8), `test_teach.py` (19). Swift:
-`TeachLogicTests` (7); `OverlayFocusTests` now also shows the teach frame and pill (never focus, never activate).
-`make check` exit 0 (brain 413 passed + 23 skipped, runner 40, Swift all suites).
+## What S14 built
+- **Self-healing** (`skills/heal.py`): proposer (same role, readable text, word + neighbour similarity) + the
+  planner model as selector + the second opinion (Jev) + the user (flow G `choice.request`); Laya in shadow;
+  healed fingerprints substituted skill-wide (targets, preconditions, checks incl. their text), un-bound back to
+  `{param}` placeholders; postcondition healing; risk re-assessment of healed targets. Replay: T1 re-locate →
+  heal → T2 (tier ladder `T1, T2`), `retry_unverified=False`, declined steps end `cancelled`.
+- **Versions** (`skills/versions.py`): healed versions (`healed_from`, `last_healed`, dedup), Thompson sampling,
+  suspension after 3 consecutive failures, rollback (`voxos_brain skills --rollback`).
+- **Command → skill** (`skills/invoke.py`, in `TaskRunner.run`): title-word match (≥ 0.85), vault-redacted
+  parameter filling, nothing guessed, else plan as usual.
+- **Batch** (`skills/batch.py`, `voxos_brain batch`): CSV/XLSX (openpyxl 3.1.5), column mapping with synonyms
+  and value types, `confirm.request kind=batch` preview, parking, per-row checkpoints + `--resume`, new XLSX.
+- **Compiler**: appeared-element checks keep their (parameterised) text; static-text targets keep their text.
+- **Bench**: `ax_ids: "renamed"`, `form_save` events carry the record, resets close open menus.
+- **Evals**: `self_heal.yaml` (20), `batch.yaml` (5 files, 67 rows), teach_replay from commands, `event` +
+  `values` assertion, `prior_events` safety judging, environment diagnostics, `make eval-heal / eval-batch`,
+  `EXECUTOR=agent` for the first-plan comparison.
 
-## Not verified yet (honest list)
-- The review card, teach frame and Teach menu item were not exercised by a human or a live UI test (built,
-  rendered in the focus test, not clicked through). Voice narration through real push-to-talk was not run live
-  (the eval injects narration text with times; `TeachService` routing is unit-tested).
-- Command → skill invocation ("add a client named Ravi") is not wired: replays run from the eval / API with
-  explicit parameters. Planner skill reuse + parameter filling → S14 (batch needs it too).
-- Web teaching (VoxOS Chrome DOM recorder) is not built. A skill taught in the VoxOS Chrome would be recorded
-  through AX and replayed through the DOM, so it would stop safely at its first step (ADR-0016).
-- A focused field changed by the app itself (e.g. a Clear button) right after a click could be recorded as typing.
+## Unit tests
+Brain: `test_skill_heal.py` (17), `test_skill_versions.py` (5), `test_skill_invoke.py` (6),
+`test_skill_batch.py` (8), new replay/compiler tests (renamed-app healing, unhealable stop, risk raised by a
+heal). Runner: event values, prior events, spec parsing. Bench: renamed AX ids. `make check` exit 0 (see the
+session log for counts).
+
+## Not verified / known limits (honest list)
+- **Healing vs. the text proposer**: when both models agree against a wrong text proposal ("Sort by client" →
+  "Client" header vs. "Order: client") nothing heals (safe, but a missed heal). Semantic relabels with no shared
+  words depend on two cloud models agreeing; in run 191156 the second opinion vetoed four plausible picks (before the question was reworded).
+- **Self-heal runs are sensitive to input on the Mac**: 3 of 4 gate-run failures had real input at the time; the
+  `perceive.app_not_running` episodes of run 185817 were not reproduced or explained (bench pid unchanged,
+  no crash or hang in the system log).
+- **Batch UI**: started from the CLI only — no file picker, no voice route, no Mission Control row progress,
+  no "Open file / Replay" buttons; parked rows are not in the console's "Needs you" inbox (its Resume would
+  re-plan the row's text).
+- **Flow G live**: the "which one is it now?" question was answered "none" by the simulated user in evals; a
+  person picking the element was not run.
+- **Web skills** (DOM recorder) still not built; batch on bench-web not run.
+- The healed-version rollback and suspension were unit-tested, not exercised live.

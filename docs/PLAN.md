@@ -26,7 +26,7 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 | S11 | Phase 5a: VoxOS Chrome profile + CDP (T3) guarded by the app (`act.authorize`), DOM perception/actions in AX vocabulary, `Senses` routing, `web_actions` suite (ADR-0014) | `web_actions` scripted ✔ (60/60) |
 | S12 | Phase 5b: ScreenCaptureKit + OCR + VLM grounding (T4), no-label bench view, escalation policy + per-app tier preference, web cases in `safety` (ADR-0015) | **Phase 5 gate** ✅ (passed 2026-12-08) |
 | S13 | Phase 6a: teach recorder in the app (input monitors + AX value changes, live AX hit chain), compiler, review card, watch-mode validation, skill store, replay (T1), `teach_replay` suite with a demonstrator (ADR-0016) | `teach_replay` 10/10 ✔ |
-| S14 | Phase 6b: self-healing (Laya re-location, versions, rollback), bandits + suspension, command → skill invocation, batch mode (CSV/XLSX, mapping, parking, output file), `self_heal` + `batch` suites, replay vs first-plan latency | **Phase 6 gate** |
+| S14 | Phase 6b: self-healing (proposer + planner model + second opinion, Laya in shadow), versions, rollback, bandits + suspension, command → skill invocation, batch mode (CSV/XLSX, mapping, parking, output file), `self_heal` + `batch` suites, replay vs first-plan latency (ADR-0017) | **Phase 6 gate** ✅ (passed 2026-12-12) |
 | S15 | Phase 7: trust + audit hardening | **Phase 7 gate** |
 | S16 | Phase 8: memory, hindsight labels, calibration, fine-tune/shadow/promote | **Phase 8 gate** |
 | S17 | Phase 9: website | **Phase 9 gate** |
