@@ -240,6 +240,21 @@
       "schema": "record_status.json",
       "title": "RecordStatus",
       "direction": "app->brain"
+    },
+    "memory.query": {
+      "schema": "memory_query.json",
+      "title": "MemoryQuery",
+      "direction": "app->brain"
+    },
+    "memory.forget": {
+      "schema": "memory_forget.json",
+      "title": "MemoryForget",
+      "direction": "app->brain"
+    },
+    "memory.result": {
+      "schema": "memory_result.json",
+      "title": "MemoryResult",
+      "direction": "brain->app"
     }
   }
 }

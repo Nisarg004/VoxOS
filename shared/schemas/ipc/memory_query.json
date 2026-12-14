@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/memory_query.json",
+  "title": "MemoryQuery",
+  "description": "App -> brain (Console > Memory, ADR-0020): what VoxOS remembers: entities (contacts, clients, apps) and the phrases it learned from the user's choices. Reply: memory.result (reply_to = this id).",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

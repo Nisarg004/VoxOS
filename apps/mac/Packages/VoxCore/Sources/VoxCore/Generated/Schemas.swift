@@ -1529,6 +1529,143 @@ public struct HealthPong: Codable, Equatable, Sendable {
 // for types that require the use of JSONValue, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
+/// App -> brain: forget one entity (and everything learned about it) or one learned phrase.
+/// Deleted for good (secure delete). Reply: memory.result.
+// MARK: - MemoryForget
+public struct MemoryForget: Codable, Equatable, Sendable {
+    public let entityID: Int?
+    public let phrase: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case entityID = "entity_id"
+        case phrase = "phrase"
+    }
+
+    public init(entityID: Int?, phrase: String?) {
+        self.entityID = entityID
+        self.phrase = phrase
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App -> brain (Console > Memory, ADR-0020): what VoxOS remembers: entities (contacts,
+/// clients, apps) and the phrases it learned from the user's choices. Reply: memory.result
+/// (reply_to = this id).
+// MARK: - MemoryQuery
+public struct MemoryQuery: Codable, Equatable, Sendable {
+
+    public init() {
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// Brain -> app reply to memory.query / memory.forget.
+// MARK: - MemoryResult
+public struct MemoryResult: Codable, Equatable, Sendable {
+    public let entities: [MemoryEntity]
+    public let error: String?
+    public let forgotten: Int?
+    public let phrases: [MemoryPhrase]
+
+    public enum CodingKeys: String, CodingKey {
+        case entities = "entities"
+        case error = "error"
+        case forgotten = "forgotten"
+        case phrases = "phrases"
+    }
+
+    public init(entities: [MemoryEntity], error: String?, forgotten: Int?, phrases: [MemoryPhrase]) {
+        self.entities = entities
+        self.error = error
+        self.forgotten = forgotten
+        self.phrases = phrases
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - MemoryEntity
+public struct MemoryEntity: Codable, Equatable, Sendable {
+    public let aliases: [String]
+    public let attrs: [String: String]?
+    public let id: Int
+    /// contact, client, app or other
+    public let kind: String
+    public let name: String
+    /// user (added) or learned (from a choice)
+    public let origin: String
+
+    public enum CodingKeys: String, CodingKey {
+        case aliases = "aliases"
+        case attrs = "attrs"
+        case id = "id"
+        case kind = "kind"
+        case name = "name"
+        case origin = "origin"
+    }
+
+    public init(aliases: [String], attrs: [String: String]?, id: Int, kind: String, name: String, origin: String) {
+        self.aliases = aliases
+        self.attrs = attrs
+        self.id = id
+        self.kind = kind
+        self.name = name
+        self.origin = origin
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - MemoryPhrase
+public struct MemoryPhrase: Codable, Equatable, Sendable {
+    public let entity: String
+    public let entityID: Int
+    /// Used for matching (picked at least twice, more than any other).
+    public let learned: Bool
+    public let phrase: String
+    public let picks: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case entity = "entity"
+        case entityID = "entity_id"
+        case learned = "learned"
+        case phrase = "phrase"
+        case picks = "picks"
+    }
+
+    public init(entity: String, entityID: Int, learned: Bool, phrase: String, picks: Int) {
+        self.entity = entity
+        self.entityID = entityID
+        self.learned = learned
+        self.phrase = phrase
+        self.picks = picks
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
 // MARK: - PerceiveRequest
 public struct PerceiveRequest: Codable, Equatable, Sendable {
     /// Perceive this app instead of the frontmost one (never VoxOS itself).

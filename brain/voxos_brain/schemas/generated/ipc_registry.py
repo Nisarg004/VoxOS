@@ -18,6 +18,9 @@ from .ipc.error import ErrorMessage
 from .ipc.handoff_request import HandoffRequest
 from .ipc.health_ping import HealthPing
 from .ipc.health_pong import HealthPong
+from .ipc.memory_forget import MemoryForget
+from .ipc.memory_query import MemoryQuery
+from .ipc.memory_result import MemoryResult
 from .ipc.perceive_request import PerceiveRequest
 from .ipc.perceive_result import PerceiveResult
 from .ipc.privacy_delete import PrivacyDelete
@@ -67,6 +70,9 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "handoff.request": HandoffRequest,
     "health.ping": HealthPing,
     "health.pong": HealthPong,
+    "memory.forget": MemoryForget,
+    "memory.query": MemoryQuery,
+    "memory.result": MemoryResult,
     "perceive.request": PerceiveRequest,
     "perceive.result": PerceiveResult,
     "privacy.delete": PrivacyDelete,
@@ -118,6 +124,9 @@ DIRECTIONS: dict[str, str] = {
     "handoff.request": "brain->app",
     "health.ping": "both",
     "health.pong": "both",
+    "memory.forget": "app->brain",
+    "memory.query": "app->brain",
+    "memory.result": "brain->app",
     "perceive.request": "brain->app",
     "perceive.result": "app->brain",
     "privacy.delete": "app->brain",

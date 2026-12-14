@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/memory_forget.json",
+  "title": "MemoryForget",
+  "description": "App -> brain: forget one entity (and everything learned about it) or one learned phrase. Deleted for good (secure delete). Reply: memory.result.",
+  "type": "object",
+  "properties": {
+    "entity_id": { "type": "integer" },
+    "phrase": { "type": "string" }
+  },
+  "additionalProperties": false
+}

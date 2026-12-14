@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/memory_result.json",
+  "title": "MemoryResult",
+  "description": "Brain -> app reply to memory.query / memory.forget.",
+  "type": "object",
+  "properties": {
+    "entities": {
+      "type": "array",
+      "items": {
+        "title": "MemoryEntity",
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "kind": { "type": "string", "description": "contact, client, app or other" },
+          "name": { "type": "string" },
+          "aliases": { "type": "array", "items": { "type": "string" } },
+          "attrs": { "type": "object", "additionalProperties": { "type": "string" } },
+          "origin": { "type": "string", "description": "user (added) or learned (from a choice)" }
+        },
+        "required": ["id", "kind", "name", "aliases", "origin"],
+        "additionalProperties": false
+      }
+    },
+    "phrases": {
+      "type": "array",
+      "items": {
+        "title": "MemoryPhrase",
+        "type": "object",
+        "properties": {
+          "phrase": { "type": "string" },
+          "entity_id": { "type": "integer" },
+          "entity": { "type": "string" },
+          "picks": { "type": "integer" },
+          "learned": { "type": "boolean", "description": "Used for matching (picked at least twice, more than any other)." }
+        },
+        "required": ["phrase", "entity_id", "entity", "picks", "learned"],
+        "additionalProperties": false
+      }
+    },
+    "forgotten": { "type": "integer" },
+    "error": { "type": "string" }
+  },
+  "required": ["entities", "phrases"],
+  "additionalProperties": false
+}
