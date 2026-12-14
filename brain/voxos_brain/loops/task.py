@@ -168,6 +168,7 @@ class TaskRunner:
         audit: AuditLog | None = None,
         recorder: RunRecorder | None = None,
         memory: MemoryStore | None = None,
+        shadow: Selector | None = None,
     ) -> None:
         self.server = server
         self.audit = audit
@@ -182,7 +183,7 @@ class TaskRunner:
         self.cfg = cfg
         self.planner = planner
         self.router = Router(selector, decisions)
-        self.gate = DecisionGate(selector, second_opinion, cfg.thresholds, decisions)
+        self.gate = DecisionGate(selector, second_opinion, cfg.thresholds, decisions, shadow=shadow)
         self.conversation = conversation
         self.store = store
         self.decisions = decisions

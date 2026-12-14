@@ -19,6 +19,7 @@ The second opinion gives no probabilities: it can confirm or veto, never satisfy
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -30,6 +31,8 @@ from voxos_brain.providers.base import Decision, Option, Question, Selector, Usa
 from voxos_brain.providers.errors import ProviderError
 from voxos_brain.schemas.generated.common import Risk
 from voxos_brain.schemas.generated.ipc.perceive_result import Candidate, PerceiveResult
+
+log = logging.getLogger("voxos.brain.gates")
 
 RISK_LEVELS = ("low", "medium", "high")
 
@@ -106,8 +109,11 @@ class DecisionGate:
         second_opinion: Selector | None,
         thresholds: Thresholds,
         decisions: DecisionLog | None = None,
+        shadow: Selector | None = None,
     ) -> None:
         self.selector = selector
+        # Shadow mode (ADR-0021): a candidate version answers the target question too; logged, never acted on.
+        self.shadow = shadow
         self.second = second_opinion
         self.t = thresholds
         self.decisions = decisions
@@ -145,6 +151,25 @@ class DecisionGate:
                 shadow=shadow,
                 source=self.source,  # type: ignore[arg-type]
             )
+        )
+
+    async def _ask_shadow(self, q: Question, state: str, task_id: str | None, step_id: str | None) -> None:
+        assert self.shadow is not None
+        t0 = time.perf_counter()
+        try:
+            out = await self.shadow.decide(state, {"target": q})
+        except Exception as e:  # a shadow never affects the run
+            log.warning("shadow decision failed", extra={"error": type(e).__name__})
+            return
+        self._log(
+            out.answers["target"],
+            q,
+            state,
+            (time.perf_counter() - t0) * 1000,
+            task_id=task_id,
+            step_id=step_id,
+            question_type="choice",
+            shadow=True,
         )
 
     async def model_risk(
@@ -223,6 +248,8 @@ class DecisionGate:
             except ProviderError as e:
                 res.reasons.append(f"selector unavailable: {e.kind}")
         res.latency_ms["selector"] = (time.perf_counter() - t0) * 1000
+        if self.shadow is not None:
+            await self._ask_shadow(q, state, task_id, step_id)
         if laya is not None:
             if (
                 lid := self._log(

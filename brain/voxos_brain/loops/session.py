@@ -111,6 +111,24 @@ class TaskSession:
     memory: MemoryStore
 
 
+def _live_rollback(cfg: Config, home: Path, audit: AuditLog) -> None:
+    """After each session's tasks: a promoted decision model that made live success drop is rolled back
+    (ADR-0021). The next session builds its providers from the registry: the rollback applies from then."""
+    from voxos_brain.learning.cycle import live_rollback
+    from voxos_brain.learning.models import ModelRegistry
+
+    try:
+        reg = ModelRegistry.at(home, cfg.models.laya_checkpoint, audit=audit)
+        live_rollback(
+            reg,
+            home / "tasks.db",
+            min_tasks=cfg.learning.rollback_min_tasks,
+            max_drop=cfg.learning.rollback_max_drop,
+        )
+    except Exception:
+        log.exception("live rollback check failed")
+
+
 @asynccontextmanager
 async def task_session(
     server: BrainServer,
@@ -124,15 +142,17 @@ async def task_session(
 ) -> AsyncIterator[TaskSession]:
     home = home or support_dir()
     own = providers is None
-    providers = providers or build_providers(cfg)
+    providers = providers or build_providers(cfg, home=home)
     store = TaskStore(home / "tasks.db")
     decisions = DecisionLog(home / "voxos.db")
     audit = AuditLog(home / "audit.db")
     recorder = RunRecorder(server, cfg, home, audit)
     memory = MemoryStore(home / "memory.db")
     if cfg.laya.preload:
-        preload = getattr(providers.selector, "preload", None)
-        if preload is not None:
+        for sel in (providers.selector, providers.shadow):
+            preload = getattr(sel, "preload", None)
+            if preload is None:
+                continue
             try:
                 await preload()
             except Exception as e:
@@ -165,9 +185,11 @@ async def task_session(
         audit=audit,
         recorder=recorder,
         memory=memory,
+        shadow=providers.shadow,
     )
     try:
         yield TaskSession(runner, providers, store, decisions, audit, recorder, memory)
+        _live_rollback(cfg, home, audit)
     finally:
         store.close()
         memory.close()

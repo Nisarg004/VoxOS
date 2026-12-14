@@ -15,6 +15,7 @@ from before the decision log recorded `executed` (schema v1) can't say which opt
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -39,6 +40,7 @@ class Label:
     provider: str
     shadow: bool
     source: str  # live | bench
+    point: str = ""  # the decision point (task, step, question, options): shared by every model asked it
 
     @property
     def correct(self) -> bool:
@@ -151,6 +153,7 @@ def label(rows: Iterable[dict[str, Any]], *, question_type: str = "choice") -> t
                     provider=r["provider"],
                     shadow=bool(r.get("shadow")),
                     source=str(r.get("source") or "live"),
+                    point=json.dumps(key, default=str),
                 )
             )
     stats.labelled_points = len(gold)

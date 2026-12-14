@@ -183,6 +183,15 @@ class Recorder(_Section):
     max_seconds: int = Field(default=3600, ge=10, le=14400)
 
 
+class Learning(_Section):
+    """Decision-model learning (PRD §9.3, ADR-0021). The fine-tune job runs only when asked (manual)."""
+
+    finetune_min_rows: int = Field(default=500, ge=1)  # PRD default N
+    shadow_min_tasks: int = Field(default=50, ge=1)  # PRD: ≥ 50 tasks in shadow before promotion
+    rollback_min_tasks: int = Field(default=20, ge=5)
+    rollback_max_drop: float = Field(default=0.10, ge=0.0, le=1.0)
+
+
 class Logging(_Section):
     level: Literal["debug", "info", "warning", "error"] = "info"
     to_file: bool = True
@@ -204,6 +213,7 @@ class Config(_Section):
     vision: Vision = Vision()
     privacy: Privacy = Privacy()
     recorder: Recorder = Recorder()
+    learning: Learning = Learning()
     logging: Logging = Logging()
 
 

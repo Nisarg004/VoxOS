@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from pathlib import Path
 
 from voxos_brain.config import Config
 from voxos_brain.providers.base import Health, Selector, StructuredLLM
@@ -29,6 +30,8 @@ class ProviderSet:
     vlm: StructuredLLM
     selector: Selector
     second_opinion: Selector
+    # A decision-model version in shadow mode (ADR-0021): answers the same questions, logged, never acted on.
+    shadow: Selector | None = None
 
     async def health(self) -> dict[ProviderComponent, Health]:
         comps: dict[ProviderComponent, StructuredLLM | Selector] = {
@@ -62,6 +65,8 @@ class ProviderSet:
     async def aclose(self) -> None:
         seen: set[int] = set()
         closers: list[StructuredLLM | Selector] = [self.planner, self.vlm, self.selector, self.second_opinion]
+        if self.shadow is not None:
+            closers.append(self.shadow)
         if isinstance(self.second_opinion, LLMSelector):
             closers.append(self.second_opinion.llm)
         for p in closers:
@@ -84,7 +89,29 @@ def build_vlm(cfg: Config, secrets: SecretStore | None = None) -> OpenRouterLLM:
     )
 
 
-def build_providers(cfg: Config, secrets: SecretStore | None = None) -> ProviderSet:
+def build_selectors(cfg: Config, home: Path | None = None) -> tuple[Selector, Selector | None]:
+    """The active decision-model version and the one in shadow, from `<home>/learning/models.json` (ADR-0021);
+    without a registry, the shipped checkpoint with the original wording."""
+    from voxos_brain.config import support_dir
+    from voxos_brain.learning.models import ModelRegistry, VersionSelector
+
+    reg = ModelRegistry.at(home or support_dir(), cfg.models.laya_checkpoint)
+    base_name = f"laya:{cfg.models.laya_checkpoint}"
+
+    def make(v: object) -> Selector:
+        from voxos_brain.learning.models import Version
+
+        assert isinstance(v, Version)
+        inner = LayaSelector(v.checkpoint, device=cfg.laya.device, max_options=cfg.thresholds.max_candidates)
+        return VersionSelector(inner, v, base_name=base_name)
+
+    shadow = reg.shadow
+    return make(reg.active), (make(shadow) if shadow is not None else None)
+
+
+def build_providers(
+    cfg: Config, secrets: SecretStore | None = None, *, home: Path | None = None
+) -> ProviderSet:
     secrets = secrets or default_secrets()
     orc = cfg.openrouter
 
@@ -102,9 +129,9 @@ def build_providers(cfg: Config, secrets: SecretStore | None = None) -> Provider
     planner = llm(cfg.models.planner)
     vlm = planner if cfg.models.vlm == cfg.models.planner else llm(cfg.models.vlm)
     max_opts = cfg.thresholds.max_candidates
-    selector = LayaSelector(cfg.models.laya_checkpoint, device=cfg.laya.device, max_options=max_opts)
+    selector, shadow = build_selectors(cfg, home)
     second_llm = (
         planner if cfg.models.second_opinion == cfg.models.planner else llm(cfg.models.second_opinion)
     )
     second = LLMSelector(second_llm, max_options=max_opts)
-    return ProviderSet(planner=planner, vlm=vlm, selector=selector, second_opinion=second)
+    return ProviderSet(planner=planner, vlm=vlm, selector=selector, second_opinion=second, shadow=shadow)

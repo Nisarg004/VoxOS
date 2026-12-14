@@ -274,7 +274,7 @@ class VoiceService:
 
     async def _runner(self) -> TaskSession:
         if self._session is None:
-            providers = self._providers or build_providers(self.cfg)
+            providers = self._providers or build_providers(self.cfg, home=self.home)
             self._providers = providers
             self._session_cm = task_session(
                 self.server, self.cfg, self.conversation, home=self.home or support_dir(), providers=providers

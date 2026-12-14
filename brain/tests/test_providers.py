@@ -593,10 +593,10 @@ async def test_registry_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     ps = build_providers(Config(), SECRETS)
     assert isinstance(ps.planner, OpenRouterLLM) and ps.planner.model == "anthropic/claude-sonnet-5.5"
     assert ps.vlm is ps.planner  # same model id ⇒ one client
-    assert (
-        isinstance(ps.selector, LayaSelector)
-        and ps.selector.checkpoint == "convaiinnovations/laya-multilingual"
-    )
+    # The active decision-model version (ADR-0021): without a registry, the shipped checkpoint, same name.
+    inner = getattr(ps.selector, "inner", None)
+    assert isinstance(inner, LayaSelector) and inner.checkpoint == "convaiinnovations/laya-multilingual"
+    assert ps.selector.name == "laya:convaiinnovations/laya-multilingual" and ps.shadow is None
     assert isinstance(ps.second_opinion, LLMSelector)
     await ps.aclose()
 
