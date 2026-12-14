@@ -176,7 +176,10 @@ For the VoxOS Chrome the brain reads the DOM and acts over CDP itself (`voxos_br
 Each is a request; the brain replies with `reply_to` = the request id.
 - **`runs.query {task_id?, limit?}` → `runs.result {runs[], stats, detail?}`**: recent tasks from tasks.db (newest
   first), measured stats (today, last 7 days: total / done / failed / cancelled, success rate, median done time;
-  tasks needing the user), and with `task_id` that task's checkpointed steps, notes and usage.
+  tasks needing the user), and with `task_id` that task's checkpointed steps, notes and usage. Since S16 the list
+  also has batch runs (`intent: "batch"`, from their checkpoints), and the detail carries `timeline[]` (the audit
+  records as events: `ts_ms`, `end_ms`, `kind`, `label`, `status`, `tier`) and `recording` (path, `started_ms`,
+  `ended_ms`, gaps, `intact` = the file's SHA-256 matches the audit record) for the replay player (ADR-0019).
 - **`config.get {}` / `config.set {changes[]}` → `config.result {path, settings[], error?, restart_required?}`**:
   settings as a flat typed list. `config.set` is all-or-nothing: a key outside the registry, a read-only key, a
   wrong type or an out-of-range value sets `error` and writes nothing.
@@ -189,6 +192,17 @@ Each is a request; the brain replies with `reply_to` = the request id.
 - **`privacy.delete {confirm: "delete all local data"}` → `privacy.result` with `deleted`**: sent only after the
   app's own confirmation dialog; the phrase must match exactly. Refused (`error`) while a task runs. Keeps
   config.toml, app_policy.toml and API keys; the audit chain continues with a `data_deleted` record.
+
+## Run recorder (brain → app, PRD §8, ADR-0019)
+- **`record.control {action, run_id, …}` → `record.status`**: `start` (with `path`: a new `.mov` inside a folder
+  named `recordings`; `bundle_id` picks the display; `fps`, `max_width`, `max_seconds`) answers once the first
+  frame is in (`state: recording`, `started_ms`) or `state: failed` with `error` (e.g. no Screen Recording
+  permission; the run goes on unrecorded). `pause {reason}` / `resume` blank the video (handoffs). `stop` finishes
+  the movie, writes the sidecar `<run_id>.json` (the final status) and answers `state: stopped` with `started_ms`
+  (wall clock at video offset 0), `ended_ms`, frames, size, display frame and `gaps[]`. The app blanks frames by
+  itself while secure input is on (`reason: secure_input`) and finishes every recording if the brain goes away.
+- `VoxOS --replay-frames <movie> --display x,y,w,h --at ms,… [--crop x,y,w,h]` (dev/test): decodes frames the way
+  the player seeks and prints their OCR as JSON (the replay sync check).
 
 ## Dev/test: attach mode
 `VoxOS --attach-brain` (no window, no supervisor; a background NSApplication so the guard's event monitors and the

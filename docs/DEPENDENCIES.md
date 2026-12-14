@@ -129,6 +129,16 @@ Families registered (measured, `VoxOS --face-selftest`): Inter, JetBrains Mono, 
 | openpyxl 3.1.5 (brain) | PyPI latest 3.1.5 (uploaded 2024-06-28, Python ≥ 3.8); batch reads `.xlsx` with `load_workbook(read_only=True, data_only=True)` (first sheet, cached formula values) and writes the new result file; `types-openpyxl` 3.1.5.20261204 (dev, mypy) | PyPI JSON API 2026-12-12; `uv add`; `test_skill_batch.py` |
 | OpenRouter key expiry | An expired key answers `auth: API key expired` on completion calls; the brain reports it as `ProviderError(kind=auth)`, and command → skill then falls back to planning (which needs the same key). The user renewed the key during S14 | S14 live run 2026-12-12 |
 
+## Run recorder (S16, checked 2026-12-15 on this Mac; ADR-0019)
+| Item | Fact | How checked |
+|---|---|---|
+| ScreenCaptureKit stream | `SCStream` with `SCContentFilter(display:excludingWindows:)`, `minimumFrameInterval` 1/10 s, BGRA at 1920×1246 for the 1512×982 pt built-in display: 9.9–10.0 frames/s delivered while the screen changes; start (shareable content + first frame) 0.68 s | smoke test + 12 eval runs |
+| Frame times | Each sample's presentation time is on the host clock (`CMClockGetHostTimeClock`): mapping it to the wall clock (wall now − (host now − pts)) put typed values on screen 16–105 ms after the bench's own event times, never before | `make eval-replay` (15 values) |
+| Frame status | Only frames whose `SCStreamFrameInfo.status` is `.complete` carry new content; idle frames are skipped and the previous frame is held | `RecordingWriter`; runs |
+| AVAssetWriter | H.264 `.mov`, `startSession(atSourceTime:)` = first frame, `endSession(atSourceTime:)` holds the last frame to the stop time: movie duration = ended − started within 1 ms; ≈ 4 MB/min | `RecordingTests`; eval runs |
+| AVAssetImageGenerator | Zero tolerance returns the frame at or before the time; a time past the end fails (`AVFoundationErrorDomain -11832 "Cannot Open"`), so readers clamp to the duration | S16 live (the Hindi re-run) |
+| Secure input | `IsSecureEventInputEnabled()` (Carbon) is checked per frame; true while any app has a password field focused or global secure keyboard entry on | ADR-0019; unit-tested through the writer (blank spans) |
+
 ## Pending checks by phase
 - **S5/S6 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS done (above). WhisperKit dropped (user, ADR-0009). AVSpeech Hindi voice availability on the user's Mac: check in S8.

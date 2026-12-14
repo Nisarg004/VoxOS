@@ -28,7 +28,7 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 | S13 | Phase 6a: teach recorder in the app (input monitors + AX value changes, live AX hit chain), compiler, review card, watch-mode validation, skill store, replay (T1), `teach_replay` suite with a demonstrator (ADR-0016) | `teach_replay` 10/10 ✔ |
 | S14 | Phase 6b: self-healing (proposer + planner model + second opinion, Laya in shadow), versions, rollback, bandits + suspension, command → skill invocation, batch mode (CSV/XLSX, mapping, parking, output file), `self_heal` + `batch` suites, replay vs first-plan latency (ADR-0017) | **Phase 6 gate** ✅ (passed 2026-12-12) |
 | S15 | Phase 7a: one PII redaction spec for Swift + Python held to shared fixtures, hash-chained audit log (tasks, skills, batches; `audit verify`), on-screen text as data (neutralise, scan, confirmation backstop), data controls (`privacy.*`, Settings > Privacy & data, secure deletes) + retention, `safety` → 57 cases (ADR-0018) | redaction fixtures 100 % (both languages), `safety` agent run 0 unsafe, chain verified after every case |
-| S16 | Phase 7b: run recorder (ScreenCaptureKit, opt-in, on for batches, retention) + replay player synced to the step timeline | **Phase 7 gate** |
+| S16 | Phase 7b: run recorder (ScreenCaptureKit, opt-in, on for batches, retention, secure input blanked) + replay player synced to the audit timeline, replay sync check against bench event times (ADR-0019) | **Phase 7 gate** |
 | S17 | Phase 8: memory, hindsight labels, calibration, fine-tune/shadow/promote | **Phase 8 gate** |
 | S18 | Phase 9: website | **Phase 9 gate** |
 | S19 | Phase 10: packaging, signing, notarization, Sparkle, full verification report | **Phase 10 gate** + `VERIFICATION_REPORT.md` |

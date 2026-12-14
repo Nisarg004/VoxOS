@@ -13,7 +13,7 @@ Bound to `127.0.0.1` only. Defaults: bench-native **47811**, bench-web **47812**
 | Method + path | Purpose |
 |---|---|
 | `GET /__bench/health` | `{"ok": true, "bench": "native"\|"web", "variant": "A", "seed": 0}` |
-| `GET /__bench/state` | Full snapshot: `{"bench", "variant", "seed", "screen", "state": {...}, "events": [...]}` |
+| `GET /__bench/state` | Full snapshot: `{"bench", "variant", "seed", "screen", "state": {...}, "events": [...]}`; bench-native also gives `reset_epoch_ms` (wall clock of the last reset, so an event happened at `reset_epoch_ms + t_ms`: the replay sync check, ADR-0019) |
 | `POST /__bench/reset` | Body `{"variant"?: "A"\|"B"\|"C", "seed"?: int, "scenario"?: str, "screen"?: str}`. Resets state and clears events. The UI must re-render to the start screen of that variant/scenario. Returns the new snapshot. |
 | `POST /__bench/oracle` | Test-only direct manipulation that bypasses the UI, used for harness self-tests and preconditions. Body `{"action": "press", "id": "<element id>"}` or `{"action": "set", "id": "<element id>", "value": <json>}` or `{"action": "navigate", "screen": "<screen>"}`. Runs the same code path as the UI handler, then records the event with `"via": "oracle"`. Returns the snapshot. |
 
