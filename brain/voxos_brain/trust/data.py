@@ -81,6 +81,14 @@ class Paths:
     def recordings(self) -> Path:
         return self.home / "recordings"
 
+    @property
+    def memory(self) -> Path:
+        return self.home / "memory.db"
+
+    @property
+    def learning(self) -> Path:
+        return self.home / "learning"
+
 
 # ---------------------------------------------------------------------------------------------- sizes
 def _db_size(path: Path) -> int:
@@ -156,6 +164,16 @@ def inventory(paths: Paths, cfg: Config) -> list[StoreInfo]:
             None,
             "Which execution tier works in each app. Kept until deleted.",
         ),
+        StoreInfo(
+            "memory",
+            "Memory (contacts, clients, learned phrases)",
+            paths.memory,
+            _db_size(paths.memory),
+            _scalar(paths.memory, "SELECT COUNT(*) FROM entities"),
+            None,
+            _scalar(paths.memory, "SELECT MIN(created_ms) FROM entities"),
+            "What your words mean, learned when you picked between names. Kept until you delete it.",
+        ),
     ]
     for key, label, path, days, note in (
         ("skills", "Taught skills", paths.skills, None, "Kept until you delete them."),
@@ -167,6 +185,13 @@ def inventory(paths: Paths, cfg: Config) -> list[StoreInfo]:
             "Output files you saved are not here.",
         ),
         ("recordings", "Run recordings", paths.recordings, pv.recordings_days, None),
+        (
+            "learning",
+            "Calibration results",
+            paths.learning,
+            None,
+            "Fitted from the decision log; contain no text, only numbers.",
+        ),
         (
             "browser",
             "VoxOS Chrome profile",
@@ -291,6 +316,8 @@ def delete_all(
     out["tasks"] = _delete_rows(paths.tasks, "DELETE FROM tasks")
     out["decisions"] = _delete_rows(paths.decisions, "DELETE FROM decisions")
     out["tiers"] = _delete_rows(paths.tiers, "DELETE FROM tier_outcomes")
+    out["memory"] = _delete_rows(paths.memory, "DELETE FROM entities")
+    _delete_rows(paths.memory, "DELETE FROM phrases")
     audit = AuditLog(paths.audit)
     try:
         out["audit"] = audit.delete_all()
@@ -306,6 +333,7 @@ def delete_all(
         ("skills", paths.skills),
         ("batches", paths.batches),
         ("recordings", paths.recordings),
+        ("learning", paths.learning),
         ("browser", paths.browser),
     ):
         _, files = _dir_size(folder)

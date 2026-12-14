@@ -40,6 +40,7 @@ from voxos_brain.ipc.server import BrainServer, NoClientError
 from voxos_brain.learning.decision_log import DecisionLog
 from voxos_brain.loops.action import ActionLoop, Outcome, StepResult
 from voxos_brain.loops.conversation import AuditedConversation, Conversation
+from voxos_brain.memory.entities import MemoryStore, memory_lines
 from voxos_brain.memory.tasks import TaskStore
 from voxos_brain.providers.base import Selector
 from voxos_brain.providers.errors import ErrorKind, ProviderError
@@ -166,12 +167,15 @@ class TaskRunner:
         skills: SkillLibrary | None = None,
         audit: AuditLog | None = None,
         recorder: RunRecorder | None = None,
+        memory: MemoryStore | None = None,
     ) -> None:
         self.server = server
         self.audit = audit
         # The run recorder (ADR-0019): records the run when [flags] run_recorder is on.
         self.recorder = recorder
         self._recording: str | None = None
+        # Contacts, clients and learned phrases (ADR-0020): matched in the command, learned from choices.
+        self.memory = memory
         self._actor = "typed"
         self.skills = skills
         self.senses = senses or Senses(server)
@@ -369,6 +373,11 @@ class TaskRunner:
             mode=BrainMode(self.cfg.mode),
         )
         self._cp(st)["bundle_id"] = self.bundle_id
+        if self.memory is not None:
+            try:
+                self._cp(st)["memory"] = memory_lines(self.memory.match(cmd.original))
+            except Exception:
+                log.exception("memory match failed")  # memory helps; it never stops a task
         return await self._drive(st, res)
 
     async def _try_skill(self, cmd: Normalized, res: TaskResult, task_id: str) -> TaskResult | None:
@@ -754,6 +763,7 @@ class TaskRunner:
             done=list(data.get("done", [])),
             notes=list(data.get("notes", [])),
             round=data["round"],
+            memory=list(data.get("memory", [])),
         )
         last: ProviderError | None = None
         for attempt in (1, 2):
@@ -1067,7 +1077,11 @@ class TaskRunner:
         if self.decisions is not None and gate is not None:
             outcome = "pass" if r.outcome == Outcome.verified else "fail"
             for did in gate.decision_ids:
-                self.decisions.set_outcome(did, outcome)  # type: ignore[arg-type]
+                self.decisions.set_outcome(
+                    did,
+                    outcome,  # type: ignore[arg-type]
+                    executed=cand.id if cand is not None else None,
+                )
         for k, v in r.latency_ms.items():
             res.lat(f"step_{k}", v)
         return r
@@ -1249,7 +1263,29 @@ class TaskRunner:
         self._audit("choice", st.task_id, res.choices[-1], actor="user")
         if chosen is None or chosen == NONE_OPTION:
             return None
-        return next((o.label for o in opts if o.id == chosen), None)
+        label = next((o.label for o in opts if o.id == chosen), None)
+        if label is not None and self.memory is not None:
+            self._learn(st, [o.label for o in opts if o.id != NONE_OPTION], label)
+        return label
+
+    def _learn(self, st: TaskState, options: list[str], chosen: str) -> None:
+        """A confirmed choice between similar names teaches memory what the user's words mean (PRD §9.2)."""
+        assert self.memory is not None
+        try:
+            got = self.memory.learn_from_choice(st.goal, options, chosen)
+        except Exception:
+            log.exception("memory learning failed")
+            return
+        if got is None:
+            return
+        phrase, learned = got
+        if learned is not None:
+            self._audit(
+                "memory_learned",
+                st.task_id,
+                {"phrase": phrase, "entity": learned.entity.name, "picks": learned.picks},
+            )
+            log.info("memory learned a phrase", extra={"picks": learned.picks})
 
     async def _finish_early(
         self, res: TaskResult, status: TaskStatus, outcome: str, message: str

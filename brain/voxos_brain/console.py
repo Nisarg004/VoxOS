@@ -30,12 +30,15 @@ from voxos_brain.brain.risk import RiskGate
 from voxos_brain.config import Config, config_path, logs_dir, save_config
 from voxos_brain.ipc.codec import Message, encode
 from voxos_brain.ipc.server import BrainServer
+from voxos_brain.memory.entities import MemoryStore
 from voxos_brain.providers.registry import ProviderSet, build_providers
 from voxos_brain.providers.sarvam import SarvamSpeech
 from voxos_brain.providers.secrets import default_secrets
 from voxos_brain.schemas.generated.common import BrainMode, Risk
 from voxos_brain.schemas.generated.ipc.config_result import ConfigResult, Setting, SettingKind
 from voxos_brain.schemas.generated.ipc.config_set import ConfigSet
+from voxos_brain.schemas.generated.ipc.memory_forget import MemoryForget
+from voxos_brain.schemas.generated.ipc.memory_result import MemoryEntity, MemoryPhrase, MemoryResult
 from voxos_brain.schemas.generated.ipc.privacy_delete import PrivacyDelete
 from voxos_brain.schemas.generated.ipc.privacy_query import PrivacyQuery
 from voxos_brain.schemas.generated.ipc.privacy_result import (
@@ -449,6 +452,8 @@ class ConsoleService:
         server.on("providers.check", self._on_providers)
         server.on("privacy.query", self._on_privacy)
         server.on("privacy.delete", self._on_privacy_delete)
+        server.on("memory.query", self._on_memory)
+        server.on("memory.forget", self._on_memory_forget)
 
     async def _reply(self, conn: ServerConnection, msg: Message, type_: str, payload: Any) -> None:
         await conn.send(encode(type_, payload, reply_to=msg.id))
@@ -545,6 +550,58 @@ class ConsoleService:
         deleted = await asyncio.to_thread(delete_all, Paths(self.home, self.logs), quit_browser=quit_browser)
         res = await asyncio.to_thread(self.privacy, verify=True, deleted=deleted)
         await self._reply(conn, msg, "privacy.result", res)
+
+    # ------------------------------------------------------------------ Memory (PRD §11.2, ADR-0020)
+    def memory(self, *, forget: MemoryForget | None = None) -> MemoryResult:
+        store = MemoryStore(self.home / "memory.db")
+        try:
+            forgotten = None
+            if forget is not None:
+                forgotten = 0
+                if forget.entity_id is not None:
+                    forgotten += int(store.forget(forget.entity_id))
+                if forget.phrase:
+                    forgotten += store.forget_phrase(forget.phrase)
+            return MemoryResult(
+                entities=[
+                    MemoryEntity(
+                        id=e.id,
+                        kind=e.kind,
+                        name=e.name,
+                        aliases=e.aliases,
+                        attrs={k: str(v) for k, v in e.attrs.items()} or None,
+                        origin=e.origin,
+                    )
+                    for e in store.entities()
+                ],
+                phrases=[
+                    MemoryPhrase(
+                        phrase=p.phrase,
+                        entity_id=p.entity.id,
+                        entity=p.entity.name,
+                        picks=p.picks,
+                        learned=p.learned,
+                    )
+                    for p in store.phrases()
+                ],
+                forgotten=forgotten,
+            )
+        finally:
+            store.close()
+
+    async def _on_memory(self, msg: Message, conn: ServerConnection) -> None:
+        res = await asyncio.to_thread(self.memory)
+        await self._reply(conn, msg, "memory.result", res)
+
+    async def _on_memory_forget(self, msg: Message, conn: ServerConnection) -> None:
+        assert isinstance(msg.payload, MemoryForget)
+        if self.busy():
+            res = await asyncio.to_thread(self.memory)
+            res.error = "A task is running. Stop it first, then forget."
+        else:
+            res = await asyncio.to_thread(self.memory, forget=msg.payload)
+        log.info("memory.forget", extra={"forgotten": res.forgotten})
+        await self._reply(conn, msg, "memory.result", res)
 
     async def _on_providers(self, msg: Message, conn: ServerConnection) -> None:
         await self._reply(conn, msg, "provider.status", await self.check_providers())

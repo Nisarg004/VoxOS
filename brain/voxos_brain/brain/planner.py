@@ -302,6 +302,7 @@ class PlanContext:
     done: list[str] = field(default_factory=list)  # one line per step already done (with results)
     notes: list[str] = field(default_factory=list)  # failures, user clarifications, done-gate misses
     round: int = 1
+    memory: list[str] = field(default_factory=list)  # entities the command names (ADR-0020)
 
 
 @dataclass
@@ -343,6 +344,11 @@ class Planner:
             parts.append(f"Task app: {ctx.app_bundle_id}")
         parts.append(f"Round: {ctx.round}")
         parts.append("<done>\n" + ("\n".join(ctx.done) if ctx.done else "nothing yet") + "\n</done>")
+        if ctx.memory:
+            parts.append(
+                "<memory>\n(From the user's own memory on this Mac: who or what their words mean. Use these "
+                "exact names; when a line says to ask, ask.)\n" + "\n".join(ctx.memory) + "\n</memory>"
+            )
         if ctx.notes:
             parts.append("<notes>\n" + "\n".join(ctx.notes) + "\n</notes>")
         parts.append(

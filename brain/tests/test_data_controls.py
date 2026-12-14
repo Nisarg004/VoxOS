@@ -86,6 +86,8 @@ def test_inventory_lists_every_store(stores: Paths) -> None:
         "recordings",
         "browser",
         "logs",
+        "memory",
+        "learning",
     }
     assert inv["tasks"].items == 3 and inv["tasks"].retention_days == 30
     assert inv["decisions"].items == 2 and inv["audit"].items == 2
