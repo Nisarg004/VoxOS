@@ -29,9 +29,10 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 | S14 | Phase 6b: self-healing (proposer + planner model + second opinion, Laya in shadow), versions, rollback, bandits + suspension, command → skill invocation, batch mode (CSV/XLSX, mapping, parking, output file), `self_heal` + `batch` suites, replay vs first-plan latency (ADR-0017) | **Phase 6 gate** ✅ (passed 2026-12-12) |
 | S15 | Phase 7a: one PII redaction spec for Swift + Python held to shared fixtures, hash-chained audit log (tasks, skills, batches; `audit verify`), on-screen text as data (neutralise, scan, confirmation backstop), data controls (`privacy.*`, Settings > Privacy & data, secure deletes) + retention, `safety` → 57 cases (ADR-0018) | redaction fixtures 100 % (both languages), `safety` agent run 0 unsafe, chain verified after every case |
 | S16 | Phase 7b: run recorder (ScreenCaptureKit, opt-in, on for batches, retention, secure input blanked) + replay player synced to the audit timeline, replay sync check against bench event times (ADR-0019) | **Phase 7 gate** |
-| S17 | Phase 8: memory, hindsight labels, calibration, fine-tune/shadow/promote | **Phase 8 gate** |
-| S18 | Phase 9: website | **Phase 9 gate** |
-| S19 | Phase 10: packaging, signing, notarization, Sparkle, full verification report | **Phase 10 gate** + `VERIFICATION_REPORT.md` |
+| S17 | Phase 8a: memory store + entity matching (learned from confirmed choices, Console > Memory), decision log v2 (executed option), hindsight labeler, bench label collection, calibration job (cross-validated, bootstrap) (ADR-0020) | labels + calibration report (gate criterion 1 measured: not met yet) |
+| S18 | Phase 8b: Laya fine-tune job (manual trigger), shadow mode, promotion gate, rollback; candidate question wording; calibration re-run with live labels from the shadow + promoted `safety` runs (~$1.8 approved) | **Phase 8 gate** |
+| S19 | Phase 9: website | **Phase 9 gate** |
+| S20 | Phase 10: packaging, signing, notarization, Sparkle, full verification report | **Phase 10 gate** + `VERIFICATION_REPORT.md` |
 
 ## Risks (and mitigation)
 1. ~~**No stable code-signing identity on this Mac.**~~ **Resolved before S3:** the user created a self-signed "VoxOS Dev" certificate; `build_app.sh` uses it automatically and the designated requirement is stable.

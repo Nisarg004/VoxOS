@@ -139,6 +139,17 @@ Families registered (measured, `VoxOS --face-selftest`): Inter, JetBrains Mono, 
 | AVAssetImageGenerator | Zero tolerance returns the frame at or before the time; a time past the end fails (`AVFoundationErrorDomain -11832 "Cannot Open"`), so readers clamp to the duration | S16 live (the Hindi re-run) |
 | Secure input | `IsSecureEventInputEnabled()` (Carbon) is checked per frame; true while any app has a password field focused or global secure keyboard entry on | ADR-0019; unit-tested through the writer (blank spans) |
 
+## Laya learning API (S17, laya 0.5.12 installed, read from the package's own docstrings 2026-12-15; ADR-0020)
+| Item | Fact | How checked |
+|---|---|---|
+| Calibration records | `(qtype, logits, target, k)`: qtype int (`QTYPES` choice 0, score 1, noul 2), target a **distribution vector** (an index is refused) | `inspect` + calls on synthetic data |
+| `fit_temperature_map(records, compute_ece=False, seed=0)` | NLL/LBFGS; type-level scalar needs ≥ `MIN_TYPE_N` = 10, per-bucket (`temp_bucket`: choice:2, 3-5, 6-10, 11+) ≥ `MIN_BUCKET_N` = **2000**; clamped to [0.5, 5.0]; its own `compute_ece` holdout leaves buckets under the floor out of the eval (so ECE comes back NaN on small data) | same |
+| `fit_binning_map(records, temperature, temperature_by_options, bins=15, min_bucket_n=200)` + `apply_binning_map(conf, bucket, map)` | per-bucket histogram binning of the top-1 confidence; buckets not fitted pass through unchanged | same |
+| `ece_score(conf, correct, bins=15)`; `laya.train.evaluate_records` | ECE, accuracy, Brier (`brier_top1`) | same |
+| `laya.train.finetune(data, model_dir, output_dir, config=TrainConfig(...), device="auto")` | data = JSONL `{state, questions, gold}` / `{state, questions, expected}` or CSV; output loads with `laya.load(output_dir)`; calibrates on a held-out slice taken before training (`calib_frac` 0.1, `calib_max` 400); `TrainConfig` defaults epochs 4, micro_batch 8, grad_accum 8, `loss="rlcd"` | docstrings (used in S18) |
+| Checkpoint | `convaiinnovations/laya-multilingual` snapshot is 647 MB in the HF cache (`model.safetensors`, `encoder/`, `tokenizer/`, `rl_agent_config.json`); `train.resolve_checkpoint_dir` finds it | `du` |
+| Agent | `fit_temperatures`, `fit_binning`, `save_calibration`, `load_calibration` exist on `laya.Agent` (to install a calibration in S18) | `dir()` |
+
 ## Pending checks by phase
 - **S5/S6 (Phase 2):** done (above). Laya trainer / calibration API → Phase 8.
 - **S7 (Phase 3):** Sarvam realtime STT + Bulbul TTS done (above). WhisperKit dropped (user, ADR-0009). AVSpeech Hindi voice availability on the user's Mac: check in S8.
@@ -146,7 +157,8 @@ Families registered (measured, `VoxOS --face-selftest`): Inter, JetBrains Mono, 
 - **S12 (Phase 5b):** ScreenCaptureKit, Vision OCR (Hindi supported), VLM grounding done (above).
 - **S13 (Phase 6a):** teach recorder input sources and the eval demonstrator (above).
 - **S14 (Phase 6b):** openpyxl for batch (above; pandas not needed).
-- **S17 (Phase 9):** Next.js, R3F, drei, Motion, GSAP, Lenis (licenses).
+- **S17 (Phase 8a):** Laya calibration/training API (above).
+- **S19 (Phase 9):** Next.js, R3F, drei, Motion, GSAP, Lenis (licenses).
 
 ## Code signing (dev)
 | Item | Value | How checked |

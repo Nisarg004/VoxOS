@@ -193,6 +193,10 @@ Each is a request; the brain replies with `reply_to` = the request id.
   app's own confirmation dialog; the phrase must match exactly. Refused (`error`) while a task runs. Keeps
   config.toml, app_policy.toml and API keys; the audit chain continues with a `data_deleted` record.
 
+- **`memory.query {}` / `memory.forget {entity_id? | phrase?}` → `memory.result {entities[], phrases[], forgotten?,
+  error?}`** (ADR-0020): Console > Memory. Phrases carry their pick counts and whether they are `learned` (used
+  for matching). Forget deletes for good; refused (`error`) while a task runs.
+
 ## Run recorder (brain → app, PRD §8, ADR-0019)
 - **`record.control {action, run_id, …}` → `record.status`**: `start` (with `path`: a new `.mov` inside a folder
   named `recordings`; `bundle_id` picks the display; `fps`, `max_width`, `max_seconds`) answers once the first
