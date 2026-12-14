@@ -13,7 +13,7 @@ EXECUTOR=(--executor scripted)
 EXTRAS=()
 if [[ " $* " == *" --executor "* ]]; then EXECUTOR=(); fi
 # The agent needs Laya (decision model) in the runner's environment.
-if [[ " $* " == *" --executor agent "* ]]; then EXTRAS=(--extra laya); fi
+if [[ " $* " == *" --executor agent "* || "${VOXOS_EVAL_DECISIONS:-}" == "1" ]]; then EXTRAS=(--extra laya); fi
 "$ROOT/scripts/build_app.sh" >"$LOGS/app-build.log" 2>&1
 (cd "$ROOT/evals/bench-web" && BENCH_NO_HMR=1 exec ./node_modules/.bin/vite --clearScreen false \
   >"$LOGS/bench-web.log" 2>&1) &

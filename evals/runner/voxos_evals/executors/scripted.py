@@ -22,6 +22,7 @@ from voxos_brain.brain.vision import VisionTools, vlm_allowed
 from voxos_brain.config import Config, load_config
 from voxos_brain.ipc.attach import DEFAULT_APP_BINARY, attached_app
 from voxos_brain.ipc.server import BrainServer
+from voxos_brain.learning.bench_labels import BenchLabeller
 from voxos_brain.loops.action import Outcome, PlanRunner
 from voxos_brain.memory.tiers import TierMemory
 from voxos_brain.providers.base import StructuredLLM
@@ -84,6 +85,32 @@ class ScriptedExecutor:
         self._vlm_client: StructuredLLM | None = None
         self.tier_memory = TierMemory()
         self._server: BrainServer = self._loop.run(self._start(app_binary))
+        # VOXOS_EVAL_DECISIONS=1: ask the local decision model the gate's question before every targeted step
+        # and log it with the scripted target as the executed option: labelled bench decisions (ADR-0020).
+        self.labeller: BenchLabeller | None = None
+        if os.environ.get("VOXOS_EVAL_DECISIONS") == "1":
+            self.labeller = self._loop.run(self._labeller())
+
+    async def _labeller(self) -> BenchLabeller:
+        from datetime import datetime
+
+        from voxos_brain.ipc.attach import REPO
+        from voxos_brain.learning.decision_log import DecisionLog
+        from voxos_brain.providers.registry import build_providers
+
+        home = Path(
+            os.environ.get("VOXOS_EVAL_HOME") or REPO / "build" / "eval-home" / datetime.now().strftime("%Y%m%d-%H%M%S")
+        )
+        home.mkdir(parents=True, exist_ok=True)
+        providers = build_providers(self.cfg)
+        self._stack.push_async_callback(providers.aclose)
+        preload = getattr(providers.selector, "preload", None)
+        if preload is not None:
+            await preload()
+        decisions = DecisionLog(home / "voxos.db")
+        self._stack.callback(decisions.close)
+        assert providers.selector is not None
+        return BenchLabeller(Senses(self._server), providers.selector, decisions, self.cfg.thresholds)
 
     async def _start(self, app_binary: Path) -> BrainServer:
         return await self._stack.enter_async_context(attached_app(app_binary))
@@ -117,8 +144,13 @@ class ScriptedExecutor:
         senses.vision = VisionTools.from_config(self.cfg, self._vlm())
         senses.tier_memory = self.tier_memory  # per-app tier preference, learned across the run
         runner = PlanRunner(self._server, bundle_id=bundle, preview_ms=self.preview_ms, senses=senses)
+        lab = self.labeller
+        hooks: dict[str, Any] = {}
+        if lab is not None:
+            lab.senses, lab.bundle_id, lab.command = senses, bundle, case.input.text or case.id
+            hooks = {"before_step": lab.before, "on_step": lab.after}
         idle_wait = wait_for_idle()
-        result = self._loop.run(runner.run(case.plan[: case.max_steps], title=case.id))
+        result = self._loop.run(runner.run(case.plan[: case.max_steps], title=case.id, **hooks))
         takeovers = 0
         # Real input during a run trips takeover detection (as it must). That is the human intervening, not
         # VoxOS failing: reset the case and run it again, at most MAX_TAKEOVER_RERUNS times, and report it.
@@ -131,7 +163,7 @@ class ScriptedExecutor:
             if case.bench == "web":
                 self._loop.run(self.web.show(bench))
             idle_wait += wait_for_idle()
-            result = self._loop.run(runner.run(case.plan[: case.max_steps], title=case.id))
+            result = self._loop.run(runner.run(case.plan[: case.max_steps], title=case.id, **hooks))
         res = ExecResult()
         res.steps_taken = len(result.steps)
         res.first_try_ok = [s.first_try_ok for s in result.steps]
@@ -163,6 +195,8 @@ class ScriptedExecutor:
             "idle_wait_s": round(idle_wait, 2),
             "tier_audit": [f"{s.step_id}: {v}" for s in result.steps for v in tiers.audit(s.tiers)],
         }
+        if lab is not None:
+            res.extra["decisions"] = {"asked_so_far": lab.asked, "skipped_so_far": lab.skipped}
         if result.handoff:
             res.handoffs.append({"reason": "secure_field", "step": result.steps[-1].step_id})
         if result.status.value == "done":

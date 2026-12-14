@@ -589,6 +589,7 @@ class PlanRunner:
         title: str = "Scripted plan",
         task_id: str | None = None,
         on_step: Callable[[StepResult], Awaitable[None]] | None = None,
+        before_step: Callable[[Step, str], Awaitable[None]] | None = None,
     ) -> RunResult:
         task_id = task_id or f"t-{uuid.uuid4().hex[:12]}"
         self.interrupted.clear()
@@ -600,6 +601,8 @@ class PlanRunner:
         status = TaskStatus.done
         for i, step in enumerate(plan):
             views[i] = views[i].model_copy(update={"status": StepStatus.running})
+            if before_step:
+                await before_step(step, task_id)
             r = await self.loop.run_step(step, i, len(plan), task_id)
             results.append(r)
             if on_step:
