@@ -3,18 +3,17 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S15 — Phase 7a (redaction spec + fixtures in Swift and Python, hash-chained audit log,
-  on-screen text as data with a confirmation backstop, data controls + retention, `safety` → 57 cases). Phase 7
-  gate **not closed yet**: 3 of 4 criteria met (safety 57/57 with 0 unsafe; redaction fixtures 100 % in both
-  languages; audit chain verified after every eval case). Replay of a run in sync with its timeline needs 7b.
-- **Next:** S16 = Phase 7b (run recorder: ScreenCaptureKit, opt-in, on for batch runs, retention 14 days;
-  replay player synced to the step timeline; Phase 7 gate). PLAN shifted: S17 Phase 8, S18 Phase 9, S19 Phase 10.
-  Still open: Settings > Privacy & data clicked through by a person; batch UI (file picker, voice route, Mission
-  Control progress, Open file / Replay, parked rows in "Needs you"); flow G answered by a person; web skills;
-  from earlier: Actions menu on bench-native variants B/C, latency session, human voice recordings, VoxOS
-  VoiceOver pass, second display, agent run of `web_actions` A/B.
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S15 not pushed yet.
-- **OpenRouter:** $9.23 of key limit left before the S15 runs (2026-12-12); S15 spent ≈ $1.06.
+- **Last completed:** S16 — Phase 7b (run recorder + replay player, ADR-0019). **Phase 7 gate PASSED**
+  (2026-12-15): safety 57/57 with 0 unsafe (S15); redaction fixtures 100 % in both languages; audit chain
+  verified after every eval case; replay of 12/12 recorded agent runs in sync with their timeline.
+- **Next:** S17 = Phase 8 (memory, hindsight labels, calibration, fine-tune/shadow/promote). Then S18 Phase 9
+  (website), S19 Phase 10.
+  Still open: Console replay player, Settings > Privacy & data and "Delete all local data" clicked through by a
+  person; batch UI (file picker, voice route, Mission Control progress, Open file / Replay, parked rows in "Needs
+  you"); flow G answered by a person; web skills; from earlier: Actions menu on bench-native variants B/C,
+  latency session, human voice recordings, VoxOS VoiceOver pass, second display, agent run of `web_actions` A/B.
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S16 not pushed yet.
+- **OpenRouter:** S15 spent ≈ $1.06, S16 ≈ $0.33 ($9.23 was left before S15 → ≈ $7.84 now, not re-read from the key).
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -519,3 +518,48 @@ would have masked log timestamps; the retention record was stamped with the wall
 
 **Not verified (carried forward):** Settings > Privacy & data and "Delete all local data" in the real app UI by a
 person; retention over real days; plus everything carried from S14.
+
+---
+
+## S16 — 2026-12-15 — Phase 7b: run recorder, replay player, Phase 7 gate
+**User decisions:** a recording captures the run's display with VoxOS's overlays (Console/own windows
+excluded); live agent run for the sync check approved (~$0.25–0.40, hands off).
+
+**Done**
+- ADR-0019. IPC `record.control` / `record.status` (+ fixtures; `make schemas`); `runs.result` detail gained
+  `timeline[]` and `recording`.
+- App: `VoxEyes/RecordingWriter.swift` (H.264, video offset 0 = first frame with its wall-clock time, last frame
+  held to stop, blank gaps), `RunRecorder.swift` (`ScreenRecorder` on the run's display, own layer-0 windows
+  excluded and refreshed, frames dropped while secure input is on, pause/resume, sidecar + 0600, max duration;
+  `RecorderResponder` in `AppRuntime`, finishes everything if the brain goes away), `ReplayFrames.swift` +
+  `VoxOS --replay-frames`.
+- Brain: `trust/recorder.py` (`RunRecorder`, `safe_id`, `recording_start` / `recording` (SHA-256) /
+  `recording_failed` audit records, `timeline()`, `replay()`); `TaskRunner` records after binding the app, pauses
+  during handoffs, stops in `finally` after `end`, resumed runs record `-rN` segments; step records gained
+  `started_ms`; `BatchRunner` records each batch; config `[recorder]` + Settings "Record runs (screen)" and
+  "Record batch runs"; `runs.query` lists batch runs and returns timeline + recording (`intact`).
+- Face: `ReplayPlayer.swift` (`ReplayTimeline` + AVKit player in Console > Runs; highlight follows playback,
+  click seeks 300 ms before the event, gap overlay, integrity line; EN/HI strings).
+- Evals: bench-native `reset_epoch_ms`; `voxos_evals/replay_sync.py`; agent executor `VOXOS_EVAL_RECORD=1`;
+  report "Replay sync" section; `scripts/eval_replay.sh`, `make eval-replay`.
+- Docs: ADR-0019, PHASE_7 (gate passed) + 2 run reports, IPC.md, EVALS.md, DEPENDENCIES (run recorder facts),
+  PLAN, CLAUDE.md.
+
+**Results:** replay **12/12 recorded runs in sync**: 36/36 steps inside their video, duration error ≤ 1 ms,
+SHA-256 = audit 12/12, 15/15 typed values first seen 16–105 ms after the bench event (median 63 ms). Cases
+15/15 passed, 0 wrong, 0 unsafe, audit chain OK after each. ≈ 4 MB per minute of recording, ~10 fps. Spent
+≈ $0.33. `make check` exit 0 (brain 562 passed + 23 skipped, runner 48, Swift all suites).
+
+**Bugs found and fixed:** the sync checker asked AVFoundation for frames past the end of short movies ("Cannot
+Open"; the 3 Hindi runs), now clamped like the player, and the 3 cases were re-run on the final code; the report
+called those "not recorded" (now "check error"); case-derived task ids with dots would have been refused as
+run ids (now `safe_id`).
+
+**Lessons / gotchas**
+- `AVAssetImageGenerator` fails on a time past the movie's end: clamp to the duration.
+- ScreenCaptureKit frame times are host-clock: wall time = wall now − (host now − pts), measured accurate to
+  well under a frame.
+- bash 3 + `set -u`: an empty array needs `${A[@]+"${A[@]}"}`.
+
+**Not verified (carried forward):** the replay player in the real Console by a person; recorder CPU overhead;
+second display; a live batch recording; resumed-run segments replayed; plus everything carried from S15.
