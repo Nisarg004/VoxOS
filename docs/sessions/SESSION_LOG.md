@@ -3,18 +3,21 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S17 — Phase 8a (ADR-0020): memory store + entity matching + Console > Memory, decision log
-  v2, hindsight labeler, free bench labels, calibration job. Phase 8 gate **not closed**: calibration did not
-  measurably improve held-out ECE on 228 bench labels (0.195 → 0.195, bootstrap interval includes 0); the
-  fine-tune → shadow → promote cycle is 8b.
-- **Next:** S18 = Phase 8b (Laya fine-tune job, shadow mode, promotion gate, rollback; candidate question
-  wording `Command:/Now:`; two `safety` agent runs, shadow then promoted, ~$1.8 approved; re-run calibration with
-  their live v2 labels). PLAN shifted: S19 Phase 9 (website), S20 Phase 10.
+- **In progress:** S18 — Phase 8b (ADR-0021). Built: model registry (checkpoint + wording versions, active /
+  shadow / previous), shadow inside the gate, fine-tune job, offline check, promotion gate, live rollback,
+  `voxos-eval compare`. Done: fine-tune `ft-now` (offline 0.582 → 0.703 accuracy on held-out commands), set in
+  shadow in `build/eval-home/s18-cycle`. **Blocked:** the shadow `safety` run stopped on the OpenRouter account
+  balance ($0.12): the user must add credit. Then: re-run the shadow `safety` run (same eval home), `learn promote
+  ft-now --db build/eval-home/s18-cycle/voxos.db --db …bench-*.db`, run `safety` again with it active,
+  `voxos-eval compare`, re-run calibration with live labels, close the Phase 8 gate.
+- **Next after S18:** S19 Phase 9 (website), S20 Phase 10.
   Still open: memory learning live with the real planner; Console Memory/replay player, Settings > Privacy & data
   clicked through by a person; batch UI; flow G answered by a person; web skills; Actions menu on bench-native
   B/C, latency session, human voice recordings, VoiceOver pass, second display, agent run of `web_actions` A/B.
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S17 not pushed yet.
-- **OpenRouter:** ≈ $7.84 left after S16 (estimated, not re-read); S17 spent $0 (all labels local).
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S18 not pushed yet.
+- **OpenRouter:** account balance **$0.12** (2026-12-15, `GET /api/v1/credits`: $13.00 bought, $12.88 used). Earlier
+  entries tracked the key's own limit (`/key`, still $7.69), which is not the spendable balance. Check
+  `/credits` before live runs.
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -605,3 +608,24 @@ matching across different word counts; junk phrases from action choices ("Save" 
 
 **Not verified (carried forward):** memory learning with the real planner live; Console > Memory by a person;
 calibration on live labels (8b); plus everything carried from S16.
+
+---
+
+## S18 — 2026-12-15 — Phase 8b (in progress): decision-model cycle; blocked on OpenRouter credit
+**Done**
+- ADR-0021. `learning/models.py` (registry, wording `task_step` / `command_now`, `VersionSelector`),
+  `providers/registry.build_selectors` + `ProviderSet.shadow`, `DecisionGate(shadow=)`, `learning/cycle.py`
+  (fine-tune, offline, shadow report, promotion gate, live rollback), `[learning]` config, `learn
+  finetune|add-wording|compare|shadow|promote|rollback|status`, live rollback after each task session, agent
+  executor builds providers from the eval home's registry, `voxos-eval compare` (runner).
+- Tests: `test_cycle.py` (9), `test_compare.py` (5); `make check` exit 0 (brain 590 + 23 skipped, runner 53,
+  Swift all suites).
+- Fine-tune `ft-now` on 137 bench rows (`--min-rows 100` override, recorded): 72 s on MPS. Offline on 91
+  held-out decisions: base 0.582 / ECE 0.187; `w-now` 0.681 / 0.119; `ft-now` 0.703 / 0.149.
+
+**Blocked:** shadow `safety` run 20261215-025657: 50/57 tasks stopped with "no credit left" (OpenRouter account
+balance $0.12; 0 unsafe, 0 wrong); ≈ $0.14 spent. Needs the user to add credit.
+
+**Lessons / gotchas**
+- OpenRouter's `/key` limit is not the account balance: check `/credits` (`total_credits - total_usage`).
+- Planner refusals for credit stop tasks safely (`cloud_failed`), as designed.

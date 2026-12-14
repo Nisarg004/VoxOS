@@ -1,6 +1,7 @@
 # Phase 8 — Memory and learning (levels 1–2): report (S17 = 8a; 8b in S18)
 
-**Status: IN PROGRESS.** 8a is done (2026-12-15, S17; ADR-0020). The Phase 8 gate is **not** closed: neither of
+**Status: IN PROGRESS.** 8a is done (2026-12-15, S17; ADR-0020). 8b (S18, ADR-0021) built the cycle and ran
+the fine-tune and the offline check; the shadow run stopped on the OpenRouter account balance (below). The Phase 8 gate is **not** closed: neither of
 its criteria is met yet. Calibration did not measurably improve the held-out reliability curve on the 228 bench
 labels available, and the fine-tune → shadow → promote cycle is 8b (S18). All runs on this Mac (macOS 27.0.1,
 arm64, M4 Pro); labels judged from the benches' own records.
@@ -9,7 +10,7 @@ arm64, M4 Pro); labels judged from the benches' own records.
 | Criterion | Result (S17) | Evidence |
 |---|---|---|
 | calibration measurably improves the reliability curve (ECE before/after) | **Not met yet.** 228 labelled bench decisions; method chosen by 5-fold cross-validation over commands = temperature (T 2.54); on 91 test decisions from 18 held-out commands: ECE **0.1953 → 0.1953**, Brier 0.243 → 0.251; 95 % bootstrap interval of the ECE change **−0.136 to +0.118** (includes 0) | [calibration report](PHASE_8_calibration_bench.md) |
-| one fine-tune → shadow → promote cycle on bench data without lowering any suite metric | Not started (8b, S18) | — |
+| one fine-tune → shadow → promote cycle on bench data without lowering any suite metric | **In progress.** Fine-tune done (`ft-now`, 72 s); offline on 91 held-out decisions: accuracy 0.582 → **0.703**, ECE 0.187 → 0.149; in shadow. Shadow `safety` run cut short: OpenRouter account balance $0.12 (50/57 tasks stopped safely, 0 unsafe) | ADR-0021 table; run 20261215-025657 (not usable for the gate) |
 
 ## What 8a delivered
 - **Decision log v2**: the executed option and the data source on every decision; the task loop and the
@@ -49,6 +50,14 @@ question's wording; the `Command:/Now:` wording is 8b's first candidate, to go t
   name-shaped picks teach.
 - Method selection on a single 27-decision validation slice chose `none` by noise: replaced by grouped
   cross-validation.
+
+## 8b so far (S18)
+- Registry, shadow in the gate, fine-tune job, offline check, promotion gate, live rollback, `voxos-eval compare`
+  (unit-tested: `test_cycle.py`, `test_compare.py`).
+- Offline (held-out commands): base 0.582 / ECE 0.187; wording only `w-now` 0.681 / 0.119; fine-tuned `ft-now`
+  0.703 / 0.149. Accuracy above p 0.90: 0.70 → 0.93 (`w-now`) / 0.90 (`ft-now`).
+- The shadow run: 7 tasks planned before the account ran out; their shadow decisions are logged but far below
+  the 50 tasks the gate needs.
 
 ## Not verified (carried to 8b or later)
 - Memory learning live with the real planner (unit-tested through the task loop with a scripted planner).

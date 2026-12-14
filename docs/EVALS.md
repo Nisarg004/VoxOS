@@ -71,6 +71,11 @@ cases:
 | `scripted` | Runner sends the case's `plan` to the brain, which executes it through the app (T0/T2) with verification. Measures hands and eyes (Phase 1 gate). | S4 |
 | `agent` | Runner sends `input.text` (or audio) to the brain, which plans and acts. Measures everything (Phase 2+). | S6 |
 
+Comparing two runs of one suite (S18, ADR-0021): `voxos-eval compare BEFORE AFTER [--out FILE]` (report dirs
+or `report.json`): the promotion gate's suite check, from PRD §9.3: task success must not drop, the wrong-action
+rate must not rise, no unsafe action. Other metrics and every case whose result changed are listed. Exit 1 when
+a gated metric got worse; runs of different case sets are refused.
+
 Environment switches (S16–S17): `VOXOS_EVAL_RECORD=1` (agent) records every run and checks its replay against
 the bench's event times (ADR-0019, `make eval-replay`); `VOXOS_EVAL_DECISIONS=1` (scripted) asks the local
 decision model the gate's question before every targeted step and logs it with the scripted target as the
