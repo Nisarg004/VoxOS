@@ -230,6 +230,16 @@
       "schema": "privacy_delete.json",
       "title": "PrivacyDelete",
       "direction": "app->brain"
+    },
+    "record.control": {
+      "schema": "record_control.json",
+      "title": "RecordControl",
+      "direction": "brain->app"
+    },
+    "record.status": {
+      "schema": "record_status.json",
+      "title": "RecordStatus",
+      "direction": "app->brain"
     }
   }
 }

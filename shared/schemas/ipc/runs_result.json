@@ -139,6 +139,89 @@
         },
         "mode": {
           "type": "string"
+        },
+        "timeline": {
+          "type": "array",
+          "description": "The run as it happened, from the audit log (redacted), oldest first. Replay seeks to ts_ms - recording.started_ms.",
+          "items": {
+            "title": "TimelineEvent",
+            "type": "object",
+            "properties": {
+              "ts_ms": {
+                "type": "integer",
+                "description": "When it started (wall clock)."
+              },
+              "end_ms": {
+                "type": "integer",
+                "description": "When it ended (steps, handoffs)."
+              },
+              "kind": {
+                "type": "string",
+                "description": "command, plan, step, confirm, choice, handoff, skill, batch_row, recording, end, ..."
+              },
+              "label": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "description": "verified, failed, cancelled, approved, declined, done, parked, ..."
+              },
+              "tier": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer",
+                "description": "Audit record number."
+              }
+            },
+            "required": [
+              "ts_ms",
+              "kind",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "recording": {
+          "title": "RunRecording",
+          "type": "object",
+          "description": "The run's screen recording, when there is one (ADR-0019).",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "started_ms": {
+              "type": "integer",
+              "description": "Wall-clock time at video offset 0."
+            },
+            "ended_ms": {
+              "type": "integer"
+            },
+            "width": {
+              "type": "integer"
+            },
+            "height": {
+              "type": "integer"
+            },
+            "bytes": {
+              "type": "integer"
+            },
+            "gaps": {
+              "type": "array",
+              "items": {
+                "$ref": "record_status.json#/properties/gaps/items"
+              }
+            },
+            "intact": {
+              "type": "boolean",
+              "description": "The file's SHA-256 matches the one in the audit log (absent when not checked)."
+            }
+          },
+          "required": [
+            "path",
+            "started_ms"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

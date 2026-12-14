@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/record_status.json",
+  "title": "RecordStatus",
+  "description": "App -> brain reply to record.control (reply_to = its id). Times are wall-clock ms (Unix epoch) of frames as composed on screen: video offset t (ms) shows the screen at started_ms + t.",
+  "type": "object",
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "state": {
+      "title": "RecordState",
+      "enum": ["recording", "paused", "stopped", "failed"]
+    },
+    "path": {
+      "type": "string"
+    },
+    "started_ms": {
+      "type": "integer",
+      "description": "Wall-clock time of the first frame (video offset 0). Absent until the first frame arrives."
+    },
+    "ended_ms": {
+      "type": "integer",
+      "description": "stopped: wall-clock time of the last frame."
+    },
+    "frames": {
+      "type": "integer"
+    },
+    "width": {
+      "type": "integer"
+    },
+    "height": {
+      "type": "integer"
+    },
+    "bytes": {
+      "type": "integer"
+    },
+    "display_id": {
+      "type": "integer"
+    },
+    "display_frame": {
+      "$ref": "../common.json#/$defs/Rect",
+      "description": "The recorded display in global points (to map video pixels back to the screen)."
+    },
+    "gaps": {
+      "type": "array",
+      "description": "Spans where the recording is blank on purpose.",
+      "items": {
+        "title": "RecordGap",
+        "type": "object",
+        "properties": {
+          "from_ms": { "type": "integer" },
+          "to_ms": { "type": "integer" },
+          "reason": { "type": "string", "description": "secure_input, handoff, ..." }
+        },
+        "required": ["from_ms", "to_ms", "reason"],
+        "additionalProperties": false
+      }
+    },
+    "error": {
+      "type": "string",
+      "description": "failed: why (e.g. Screen Recording permission missing). The run goes on unrecorded."
+    }
+  },
+  "required": ["run_id", "state"],
+  "additionalProperties": false
+}

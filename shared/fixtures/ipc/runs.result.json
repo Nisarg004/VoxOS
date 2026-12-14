@@ -41,7 +41,41 @@
       "elapsed_s": 30.0,
       "cost_used_usd": 0.012,
       "bundle_id": "com.voxos.bench",
-      "mode": "hybrid"
+      "mode": "hybrid",
+      "timeline": [
+        {
+          "ts_ms": 1764745100050,
+          "kind": "command",
+          "label": "Set category to Company",
+          "seq": 1
+        },
+        {
+          "ts_ms": 1764745101000,
+          "end_ms": 1764745104000,
+          "kind": "step",
+          "label": "Open the Category menu",
+          "status": "verified",
+          "tier": "T2",
+          "seq": 3
+        },
+        {
+          "ts_ms": 1764745129900,
+          "kind": "end",
+          "label": "Done.",
+          "status": "done",
+          "seq": 6
+        }
+      ],
+      "recording": {
+        "path": "/Users/me/Library/Application Support/VoxOS/recordings/t-1.mov",
+        "started_ms": 1764745100100,
+        "ended_ms": 1764745130000,
+        "width": 1512,
+        "height": 982,
+        "bytes": 2400000,
+        "gaps": [],
+        "intact": true
+      }
     }
   }
 }

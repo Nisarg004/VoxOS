@@ -25,6 +25,8 @@ from .ipc.privacy_query import PrivacyQuery
 from .ipc.privacy_result import PrivacyResult
 from .ipc.provider_status import ProviderStatus
 from .ipc.providers_check import ProvidersCheck
+from .ipc.record_control import RecordControl
+from .ipc.record_status import RecordStatus
 from .ipc.request_closed import RequestClosed
 from .ipc.run_control import RunControl
 from .ipc.runs_query import RunsQuery
@@ -72,6 +74,8 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "privacy.result": PrivacyResult,
     "provider.status": ProviderStatus,
     "providers.check": ProvidersCheck,
+    "record.control": RecordControl,
+    "record.status": RecordStatus,
     "request.closed": RequestClosed,
     "run.control": RunControl,
     "runs.query": RunsQuery,
@@ -121,6 +125,8 @@ DIRECTIONS: dict[str, str] = {
     "privacy.result": "brain->app",
     "provider.status": "both",
     "providers.check": "app->brain",
+    "record.control": "brain->app",
+    "record.status": "app->brain",
     "request.closed": "brain->app",
     "run.control": "app->brain",
     "runs.query": "app->brain",

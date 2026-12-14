@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/record_control.json",
+  "title": "RecordControl",
+  "description": "Brain -> app: the run recorder (PRD §8, ADR-0019). start: record the display the run's app is on (ScreenCaptureKit; VoxOS's own normal windows excluded, its overlays kept) into `path`; stop: finish the file and write its sidecar; pause / resume: blank the recording (e.g. while the user completes a handoff). The app also blanks it by itself whenever secure input is on (a password field has focus). Reply: record.status (reply_to = this id).",
+  "type": "object",
+  "properties": {
+    "action": {
+      "title": "RecordAction",
+      "enum": ["start", "stop", "pause", "resume"]
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "description": "Task id, or batch id for a batch run."
+    },
+    "path": {
+      "type": "string",
+      "description": "start only: absolute path of the .mov to write, inside a folder named 'recordings'. It must not exist yet. The sidecar is the same path with .json."
+    },
+    "bundle_id": {
+      "type": "string",
+      "description": "start only: the run's app; its display is recorded (else the main display)."
+    },
+    "fps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30,
+      "description": "start only: maximum frames per second (default 10)."
+    },
+    "max_width": {
+      "type": "integer",
+      "minimum": 640,
+      "maximum": 3840,
+      "description": "start only: downscale to at most this many pixels wide (default 1920)."
+    },
+    "max_seconds": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 14400,
+      "description": "start only: stop by itself after this long (default 3600)."
+    },
+    "reason": {
+      "type": "string",
+      "description": "pause only: why the recording is blank (shown in the replay), e.g. 'handoff'."
+    }
+  },
+  "required": ["action", "run_id"],
+  "additionalProperties": false
+}

@@ -1,0 +1,31 @@
+{
+  "id": "00000000-0000-4000-8000-000000000059",
+  "type": "record.status",
+  "ts": 1764745200059,
+  "reply_to": "00000000-0000-4000-8000-000000000058",
+  "payload": {
+    "run_id": "t-1",
+    "state": "stopped",
+    "path": "/Users/me/Library/Application Support/VoxOS/recordings/t-1.mov",
+    "started_ms": 1764745100100,
+    "ended_ms": 1764745130000,
+    "frames": 180,
+    "width": 1512,
+    "height": 982,
+    "bytes": 2400000,
+    "display_id": 1,
+    "display_frame": {
+      "x": 0,
+      "y": 0,
+      "w": 1512,
+      "h": 982
+    },
+    "gaps": [
+      {
+        "from_ms": 1764745110000,
+        "to_ms": 1764745112000,
+        "reason": "secure_input"
+      }
+    ]
+  }
+}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
+from . import record_status
 
 
 class RunRow(BaseModel):
@@ -50,6 +51,54 @@ class RunStats(BaseModel):
     ]
 
 
+class TimelineEvent(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    ts_ms: Annotated[int, Field(description="When it started (wall clock).")]
+    end_ms: Annotated[
+        int | None, Field(description="When it ended (steps, handoffs).")
+    ] = None
+    kind: Annotated[
+        str,
+        Field(
+            description="command, plan, step, confirm, choice, handoff, skill, batch_row, recording, end, ..."
+        ),
+    ]
+    label: str
+    status: Annotated[
+        str | None,
+        Field(
+            description="verified, failed, cancelled, approved, declined, done, parked, ..."
+        ),
+    ] = None
+    tier: str | None = None
+    seq: Annotated[int | None, Field(description="Audit record number.")] = None
+
+
+class RunRecording(BaseModel):
+    """
+    The run's screen recording, when there is one (ADR-0019).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    path: str
+    started_ms: Annotated[int, Field(description="Wall-clock time at video offset 0.")]
+    ended_ms: int | None = None
+    width: int | None = None
+    height: int | None = None
+    bytes: int | None = None
+    gaps: list[record_status.RecordGap] | None = None
+    intact: Annotated[
+        bool | None,
+        Field(
+            description="The file's SHA-256 matches the one in the audit log (absent when not checked)."
+        ),
+    ] = None
+
+
 class RunDetail(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -71,6 +120,19 @@ class RunDetail(BaseModel):
     cost_used_usd: float | None = None
     bundle_id: str | None = None
     mode: str | None = None
+    timeline: Annotated[
+        list[TimelineEvent] | None,
+        Field(
+            description="The run as it happened, from the audit log (redacted), oldest first. Replay seeks to ts_ms - recording.started_ms."
+        ),
+    ] = None
+    recording: Annotated[
+        RunRecording | None,
+        Field(
+            description="The run's screen recording, when there is one (ADR-0019).",
+            title="RunRecording",
+        ),
+    ] = None
 
 
 class RunsResult(BaseModel):

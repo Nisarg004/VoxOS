@@ -1,0 +1,14 @@
+{
+  "id": "00000000-0000-4000-8000-000000000058",
+  "type": "record.control",
+  "ts": 1764745200058,
+  "payload": {
+    "action": "start",
+    "run_id": "t-1",
+    "path": "/Users/me/Library/Application Support/VoxOS/recordings/t-1.mov",
+    "bundle_id": "com.voxos.bench",
+    "fps": 10,
+    "max_width": 1920,
+    "max_seconds": 3600
+  }
+}

@@ -27,6 +27,8 @@ public enum MessageType: String, CaseIterable, Sendable {
     case privacyResult = "privacy.result"
     case providerStatus = "provider.status"
     case providersCheck = "providers.check"
+    case recordControl = "record.control"
+    case recordStatus = "record.status"
     case requestClosed = "request.closed"
     case runControl = "run.control"
     case runsQuery = "runs.query"
@@ -77,6 +79,8 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .privacyResult: return PrivacyResult.self
         case .providerStatus: return ProviderStatus.self
         case .providersCheck: return ProvidersCheck.self
+        case .recordControl: return RecordControl.self
+        case .recordStatus: return RecordStatus.self
         case .requestClosed: return RequestClosed.self
         case .runControl: return RunControl.self
         case .runsQuery: return RunsQuery.self
@@ -128,6 +132,8 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .privacyResult: return "brain->app"
         case .providerStatus: return "both"
         case .providersCheck: return "app->brain"
+        case .recordControl: return "brain->app"
+        case .recordStatus: return "app->brain"
         case .requestClosed: return "brain->app"
         case .runControl: return "app->brain"
         case .runsQuery: return "app->brain"

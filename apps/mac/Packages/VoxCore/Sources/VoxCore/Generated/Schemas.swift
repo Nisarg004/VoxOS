@@ -951,6 +951,8 @@ public struct ActPreview: Codable, Equatable, Sendable {
 // synthesized for types that have collections (such as arrays or dictionaries).
 
 /// Rectangle in global top-left screen points.
+///
+/// The recorded display in global points (to map video pixels back to the screen).
 // MARK: - Rect
 public struct Rect: Codable, Equatable, Sendable {
     public let h: Double
@@ -2043,6 +2045,163 @@ public struct ProvidersCheck: Codable, Equatable, Sendable {
 // for types that require the use of JSONValue, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
+/// Brain -> app: the run recorder (PRD §8, ADR-0019). start: record the display the run's
+/// app is on (ScreenCaptureKit; VoxOS's own normal windows excluded, its overlays kept) into
+/// `path`; stop: finish the file and write its sidecar; pause / resume: blank the recording
+/// (e.g. while the user completes a handoff). The app also blanks it by itself whenever
+/// secure input is on (a password field has focus). Reply: record.status (reply_to = this
+/// id).
+// MARK: - RecordControl
+public struct RecordControl: Codable, Equatable, Sendable {
+    public let action: RecordAction
+    /// start only: the run's app; its display is recorded (else the main display).
+    public let bundleID: String?
+    /// start only: maximum frames per second (default 10).
+    public let fps: Int?
+    /// start only: stop by itself after this long (default 3600).
+    public let maxSeconds: Int?
+    /// start only: downscale to at most this many pixels wide (default 1920).
+    public let maxWidth: Int?
+    /// start only: absolute path of the .mov to write, inside a folder named 'recordings'. It
+    /// must not exist yet. The sidecar is the same path with .json.
+    public let path: String?
+    /// pause only: why the recording is blank (shown in the replay), e.g. 'handoff'.
+    public let reason: String?
+    /// Task id, or batch id for a batch run.
+    public let runID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case action = "action"
+        case bundleID = "bundle_id"
+        case fps = "fps"
+        case maxSeconds = "max_seconds"
+        case maxWidth = "max_width"
+        case path = "path"
+        case reason = "reason"
+        case runID = "run_id"
+    }
+
+    public init(action: RecordAction, bundleID: String?, fps: Int?, maxSeconds: Int?, maxWidth: Int?, path: String?, reason: String?, runID: String) {
+        self.action = action
+        self.bundleID = bundleID
+        self.fps = fps
+        self.maxSeconds = maxSeconds
+        self.maxWidth = maxWidth
+        self.path = path
+        self.reason = reason
+        self.runID = runID
+    }
+}
+
+public enum RecordAction: String, Codable, Equatable, Sendable {
+    case pause = "pause"
+    case resume = "resume"
+    case start = "start"
+    case stop = "stop"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App -> brain reply to record.control (reply_to = its id). Times are wall-clock ms (Unix
+/// epoch) of frames as composed on screen: video offset t (ms) shows the screen at
+/// started_ms + t.
+// MARK: - RecordStatus
+public struct RecordStatus: Codable, Equatable, Sendable {
+    public let bytes: Int?
+    /// The recorded display in global points (to map video pixels back to the screen).
+    public let displayFrame: Rect?
+    public let displayID: Int?
+    /// stopped: wall-clock time of the last frame.
+    public let endedMS: Int?
+    /// failed: why (e.g. Screen Recording permission missing). The run goes on unrecorded.
+    public let error: String?
+    public let frames: Int?
+    /// Spans where the recording is blank on purpose.
+    public let gaps: [RecordGap]?
+    public let height: Int?
+    public let path: String?
+    public let runID: String
+    /// Wall-clock time of the first frame (video offset 0). Absent until the first frame arrives.
+    public let startedMS: Int?
+    public let state: RecordState
+    public let width: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case displayFrame = "display_frame"
+        case displayID = "display_id"
+        case endedMS = "ended_ms"
+        case error = "error"
+        case frames = "frames"
+        case gaps = "gaps"
+        case height = "height"
+        case path = "path"
+        case runID = "run_id"
+        case startedMS = "started_ms"
+        case state = "state"
+        case width = "width"
+    }
+
+    public init(bytes: Int?, displayFrame: Rect?, displayID: Int?, endedMS: Int?, error: String?, frames: Int?, gaps: [RecordGap]?, height: Int?, path: String?, runID: String, startedMS: Int?, state: RecordState, width: Int?) {
+        self.bytes = bytes
+        self.displayFrame = displayFrame
+        self.displayID = displayID
+        self.endedMS = endedMS
+        self.error = error
+        self.frames = frames
+        self.gaps = gaps
+        self.height = height
+        self.path = path
+        self.runID = runID
+        self.startedMS = startedMS
+        self.state = state
+        self.width = width
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - RecordGap
+public struct RecordGap: Codable, Equatable, Sendable {
+    public let fromMS: Int
+    /// secure_input, handoff, ...
+    public let reason: String
+    public let toMS: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case fromMS = "from_ms"
+        case reason = "reason"
+        case toMS = "to_ms"
+    }
+
+    public init(fromMS: Int, reason: String, toMS: Int) {
+        self.fromMS = fromMS
+        self.reason = reason
+        self.toMS = toMS
+    }
+}
+
+public enum RecordState: String, Codable, Equatable, Sendable {
+    case failed = "failed"
+    case paused = "paused"
+    case recording = "recording"
+    case stopped = "stopped"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
 /// Brain -> app: a confirm / choice / handoff request is no longer open, so its trust card
 /// closes. outcome answered: a user.response resolved it (via says how: a spoken answer
 /// closes the card the user never clicked); timeout: nobody answered (always treated as
@@ -2189,12 +2348,17 @@ public struct RunDetail: Codable, Equatable, Sendable {
     public let message: String?
     public let mode: String?
     public let notes: [String]?
+    /// The run's screen recording, when there is one (ADR-0019).
+    public let recording: RunRecording?
     public let retriesUsed: Int?
     public let status: String
     /// What was done, in order, as checkpointed (verified steps and steps done by the user).
     public let steps: [String]
     public let stepsUsed: Int?
     public let taskID: String
+    /// The run as it happened, from the audit log (redacted), oldest first. Replay seeks to
+    /// ts_ms - recording.started_ms.
+    public let timeline: [TimelineEvent]?
 
     public enum CodingKeys: String, CodingKey {
         case bundleID = "bundle_id"
@@ -2204,14 +2368,16 @@ public struct RunDetail: Codable, Equatable, Sendable {
         case message = "message"
         case mode = "mode"
         case notes = "notes"
+        case recording = "recording"
         case retriesUsed = "retries_used"
         case status = "status"
         case steps = "steps"
         case stepsUsed = "steps_used"
         case taskID = "task_id"
+        case timeline = "timeline"
     }
 
-    public init(bundleID: String?, costUsedUsd: Double?, elapsedS: Double?, goal: String, message: String?, mode: String?, notes: [String]?, retriesUsed: Int?, status: String, steps: [String], stepsUsed: Int?, taskID: String) {
+    public init(bundleID: String?, costUsedUsd: Double?, elapsedS: Double?, goal: String, message: String?, mode: String?, notes: [String]?, recording: RunRecording?, retriesUsed: Int?, status: String, steps: [String], stepsUsed: Int?, taskID: String, timeline: [TimelineEvent]?) {
         self.bundleID = bundleID
         self.costUsedUsd = costUsedUsd
         self.elapsedS = elapsedS
@@ -2219,11 +2385,98 @@ public struct RunDetail: Codable, Equatable, Sendable {
         self.message = message
         self.mode = mode
         self.notes = notes
+        self.recording = recording
         self.retriesUsed = retriesUsed
         self.status = status
         self.steps = steps
         self.stepsUsed = stepsUsed
         self.taskID = taskID
+        self.timeline = timeline
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// The run's screen recording, when there is one (ADR-0019).
+// MARK: - RunRecording
+public struct RunRecording: Codable, Equatable, Sendable {
+    public let bytes: Int?
+    public let endedMS: Int?
+    public let gaps: [RecordGap]?
+    public let height: Int?
+    /// The file's SHA-256 matches the one in the audit log (absent when not checked).
+    public let intact: Bool?
+    public let path: String
+    /// Wall-clock time at video offset 0.
+    public let startedMS: Int
+    public let width: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case endedMS = "ended_ms"
+        case gaps = "gaps"
+        case height = "height"
+        case intact = "intact"
+        case path = "path"
+        case startedMS = "started_ms"
+        case width = "width"
+    }
+
+    public init(bytes: Int?, endedMS: Int?, gaps: [RecordGap]?, height: Int?, intact: Bool?, path: String, startedMS: Int, width: Int?) {
+        self.bytes = bytes
+        self.endedMS = endedMS
+        self.gaps = gaps
+        self.height = height
+        self.intact = intact
+        self.path = path
+        self.startedMS = startedMS
+        self.width = width
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - TimelineEvent
+public struct TimelineEvent: Codable, Equatable, Sendable {
+    /// When it ended (steps, handoffs).
+    public let endMS: Int?
+    /// command, plan, step, confirm, choice, handoff, skill, batch_row, recording, end, ...
+    public let kind: String
+    public let label: String
+    /// Audit record number.
+    public let seq: Int?
+    /// verified, failed, cancelled, approved, declined, done, parked, ...
+    public let status: String?
+    public let tier: String?
+    /// When it started (wall clock).
+    public let tsMS: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case endMS = "end_ms"
+        case kind = "kind"
+        case label = "label"
+        case seq = "seq"
+        case status = "status"
+        case tier = "tier"
+        case tsMS = "ts_ms"
+    }
+
+    public init(endMS: Int?, kind: String, label: String, seq: Int?, status: String?, tier: String?, tsMS: Int) {
+        self.endMS = endMS
+        self.kind = kind
+        self.label = label
+        self.seq = seq
+        self.status = status
+        self.tier = tier
+        self.tsMS = tsMS
     }
 }
 
