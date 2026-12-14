@@ -49,6 +49,14 @@ enum VoxOSMain {
             }
             app.run()
         }
+        if let i = arguments.firstIndex(of: "--replay-frames") {
+            // Replay sync check (ADR-0019): decode frames of a run recording at given offsets, OCR them, print JSON.
+            // VoxOS --replay-frames <movie.mov> --display x,y,w,h --at ms,ms,... [--crop x,y,w,h]
+            Task.detached {
+                exit(await CLI.replayFrames(Array(arguments[i...])))
+            }
+            dispatchMain()
+        }
         if arguments.contains("--selftest-ipc") {
             Task.detached {
                 let code = await CLI.selfTestIPC()
@@ -144,6 +152,43 @@ enum CLI {
         await client.disconnect()
         await supervisor.stop()
         return code
+    }
+
+    static func replayFrames(_ args: [String]) async -> Int32 {
+        func value(_ flag: String) -> String? {
+            guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
+            return args[i + 1]
+        }
+        func rect(_ s: String?) -> CGRect? {
+            guard let p = s?.split(separator: ",").compactMap({ Double($0) }), p.count == 4 else { return nil }
+            return CGRect(x: p[0], y: p[1], width: p[2], height: p[3])
+        }
+        guard args.count > 1, let display = rect(value("--display")), let at = value("--at") else {
+            FileHandle.standardError.write(
+                Data("usage: --replay-frames <movie> --display x,y,w,h --at ms,... [--crop x,y,w,h]\n".utf8))
+            return 2
+        }
+        let movie = URL(fileURLWithPath: args[1])
+        let offsets = at.split(separator: ",").compactMap { Int($0) }
+        do {
+            let frames = try await ReplayFrames.read(
+                movie: movie, offsetsMs: offsets, display: display, crop: rect(value("--crop")))
+            let duration = try await ReplayFrames.durationMs(movie: movie)
+            struct Out: Encodable {
+                let durationMs: Int
+                let frames: [ReplayFrames.Frame]
+                enum CodingKeys: String, CodingKey {
+                    case durationMs = "duration_ms"
+                    case frames
+                }
+            }
+            let data = try JSONEncoder().encode(Out(durationMs: duration, frames: frames))
+            print(String(decoding: data, as: UTF8.self))
+            return 0
+        } catch {
+            FileHandle.standardError.write(Data("--replay-frames: \(error)\n".utf8))
+            return 1
+        }
     }
 
     /// Dev/test mode (no UI, no supervisor): connect to an already running brain from `$VOXOS_HOME/ipc.json`,

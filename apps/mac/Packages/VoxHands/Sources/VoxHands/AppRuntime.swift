@@ -18,6 +18,8 @@ public final class AppRuntime {
     public let voice: VoiceResponder
     /// Teach mode's recorder (ADR-0016).
     public let teach: TeachRecorder
+    /// The run recorder (ADR-0019): screen recordings of runs, when the brain asks for one.
+    public let recorder: RecorderResponder
 
     public init(log: Log, presenter: (any PreviewPresenter)? = nil) {
         self.presenter = presenter
@@ -31,6 +33,7 @@ public final class AppRuntime {
         hands = HandsResponder(executor: executor, guardState: guardState, log: log)
         voice = VoiceResponder(log: log)
         teach = TeachRecorder(log: log)
+        recorder = RecorderResponder(log: log)
         let guardState = guardState
         // Push-to-talk during a run pauses it at once; the words then decide stop / pause / resume (ADR-0009).
         voice.onPressDuringRun = {
@@ -62,6 +65,8 @@ public final class AppRuntime {
         let eyesStream = client.messages()
         let handsStream = client.messages()
         let teachStream = client.messages()
+        let recordStream = client.messages()
+        let recorder = recorder
         let teachResponder = TeachResponder(recorder: teach)
         let env = ProcessInfo.processInfo.environment
         // VOXOS_PTT_HOTKEY overrides ⌥Space; "off" disables push-to-talk (evals, tests).
@@ -73,7 +78,8 @@ public final class AppRuntime {
             async let eyes: Void = perception.run(client: client, messages: eyesStream)
             async let act: Void = hands.run(client: client, messages: handsStream)
             async let learn: Void = teachResponder.run(client: client, messages: teachStream)
-            _ = await (eyes, act, learn)
+            async let record: Void = recorder.run(client: client, messages: recordStream)
+            _ = await (eyes, act, learn, record)
             ear.cancel()
         }
     }
