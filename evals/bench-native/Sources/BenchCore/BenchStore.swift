@@ -79,6 +79,8 @@ public final class BenchStore {
     /// Delay before the `slow` screen loads (PRD: deterministic 1.5 s from when the screen appears).
     @ObservationIgnored public var slowLoadDelay: Duration = .milliseconds(1500)
     @ObservationIgnored private var resetInstant = ContinuousClock.now
+    /// Wall-clock ms of the last reset: an event's wall time is reset_epoch_ms + t_ms (replay sync check).
+    @ObservationIgnored private var resetEpochMs = Int(Date().timeIntervalSince1970 * 1000)
     @ObservationIgnored private var nextSeq = 1
     @ObservationIgnored private var slowGeneration = 0
 
@@ -120,6 +122,7 @@ public final class BenchStore {
         events = []
         nextSeq = 1
         resetInstant = ContinuousClock.now
+        resetEpochMs = Int(Date().timeIntervalSince1970 * 1000)
         resetGeneration += 1
         slowGeneration += 1
         self.screen = screen
@@ -172,6 +175,7 @@ public final class BenchStore {
             "ax_ids": .string(axIDs.rawValue),
             "state": .object(state),
             "events": .array(events.map(\.json)),
+            "reset_epoch_ms": .number(Double(resetEpochMs)),
         ])
     }
 

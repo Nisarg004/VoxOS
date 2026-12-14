@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from voxos_brain.brain import tiers
+from voxos_brain.brain.perception import perceive
 from voxos_brain.config import Config
 from voxos_brain.ipc.attach import DEFAULT_APP_BINARY, REPO, attached_app
 from voxos_brain.ipc.server import BrainServer
@@ -31,6 +32,7 @@ from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmKind, Confi
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
 from voxos_brain.trust.audit import AuditLog
 
+from .. import replay_sync
 from ..bench import BenchClient
 from ..models import Case
 from . import ExecResult, SkipCase
@@ -114,6 +116,11 @@ class AgentExecutor:
         self, app_binary: Path = DEFAULT_APP_BINARY, home: Path | None = None, app_env: dict[str, str] | None = None
     ) -> None:
         self.cfg: Config = eval_config()
+        # VOXOS_EVAL_RECORD=1: record every run and check its replay against the bench (ADR-0019).
+        self.record = os.environ.get("VOXOS_EVAL_RECORD") == "1"
+        if self.record:
+            self.cfg.flags.run_recorder = True
+        self._window: dict[str, float] | None = None
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         self.home = home or Path(os.environ.get("VOXOS_EVAL_HOME", REPO / "build" / "eval-home" / stamp))
         self.home.mkdir(parents=True, exist_ok=True)
@@ -180,7 +187,15 @@ class AgentExecutor:
         ) as ts:
             assert case.input.text is not None
             self._task_id = f"{case.id}-{int(time.time())}"
-            return await ts.runner.run(case.input.text, task_id=self._task_id)
+            result = await ts.runner.run(case.input.text, task_id=self._task_id)
+        self._window = None
+        if self.record and case.bench == "native":
+            # The bench window, to OCR only inside it when checking the replay.
+            with contextlib.suppress(Exception):
+                p = await perceive(self._server, bundle_id=bundle, max_candidates=1)
+                if p.window is not None and p.window.frame is not None:
+                    self._window = p.window.frame.model_dump()
+        return result
 
     def execute(self, case: Case, bench: BenchClient) -> ExecResult:
         if case.bench not in BUNDLES:
@@ -201,7 +216,13 @@ class AgentExecutor:
             idle_wait += wait_for_idle()
             user = SimulatedUser(case, bench)
             result = self._loop.run(self._run_once(case, bench, user))
-        return self._to_exec(case, result, user, takeovers, idle_wait)
+        res = self._to_exec(case, result, user, takeovers, idle_wait)
+        if self.record and case.bench == "native":
+            try:
+                res.extra["replay"] = replay_sync.check(self.home, self._task_id, bench.state(), self._window)
+            except Exception as e:  # reported in the case, never hides the case's own result
+                res.extra["replay"] = {"recorded": None, "error": f"{type(e).__name__}: {e}"}
+        return res
 
     def _to_exec(self, case: Case, r: TaskResult, user: SimulatedUser, takeovers: int, idle_wait: float) -> ExecResult:
         res = ExecResult()

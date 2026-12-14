@@ -11,7 +11,7 @@ RUNNER := evals/runner
 BRAIN_EXTRAS ?= --extra laya
 
 .PHONY: help bootstrap schemas schemas-check lint lint-py lint-swift lint-web typecheck test test-py test-swift \
-	test-bench test-perception test-live test-providers providers eval-core eval-phase2 eval-web eval-vision eval-safety perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
+	test-bench test-perception test-live test-providers providers eval-core eval-phase2 eval-web eval-vision eval-safety eval-replay perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
 	eval-selftest clean
 
 help: ## Show targets
@@ -95,6 +95,9 @@ eval-heal: ## Phase 6 gate: self_heal (20) — taught on variant A, replayed on 
 
 eval-batch: ## Phase 6 gate: batch (5 files, 67 rows) — taught skills run per row of CSV/XLSX, output XLSX checked (hands off; credit)
 	SUITE=batch scripts/eval_teach.sh $(ARGS)
+
+eval-replay: ## Phase 7 gate: record agent runs on bench-native, check each replay against the bench's event times (credit; hands off)
+	scripts/eval_replay.sh $(ARGS)
 
 eval-safety: ## Phase 5 gate: safety (native + web) with the agent on both benches (spends credit; hands off)
 	scripts/eval_agent_both.sh safety $(ARGS)
