@@ -40,7 +40,7 @@ public struct ConsoleView: View {
                     case .runs: RunsPage(model: model, runs: runs)
                     case .skills: EmptyPage(icon: "wand.and.stars", text: L10n.t("skills.empty"))
                     case .inbox: InboxPage(model: model, runs: runs, reload: reload)
-                    case .memory: EmptyPage(icon: "person.2", text: L10n.t("memory.empty"))
+                    case .memory: MemoryPage(model: model)
                     case .settings: SettingsPage(model: model)
                     }
                 }

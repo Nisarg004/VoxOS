@@ -157,9 +157,18 @@ public enum L10n {
         "review.discard": ("Discard", "हटा दें"),
         "review.save": ("Save and try once", "सेव करें और एक बार आज़माएँ"),
         "memory.empty": (
-            "Contacts, clients and mappings VoxOS learns arrive with Phase 8.",
-            "VoxOS जो कॉन्टैक्ट्स, क्लाइंट्स और मैपिंग सीखेगा, वे फ़ेज़ 8 में आएँगे।"
+            "Nothing remembered yet. When VoxOS asks which person you mean and you pick one twice, it remembers.",
+            "अभी कुछ याद नहीं है। जब VoxOS पूछे कि आपका मतलब किससे है और आप दो बार एक ही चुनें, तो वह याद रखता है।"
         ),
+        "memory.learned": ("What your words mean", "आपके शब्दों का मतलब"),
+        "memory.entities": ("People, clients and apps", "लोग, क्लाइंट और ऐप"),
+        "memory.picks": ("picked %d times", "%d बार चुना"),
+        "memory.learning": ("not yet learned", "अभी सीखा नहीं"),
+        "memory.forget": ("Forget", "भूल जाएँ"),
+        "memory.forget_hint": (
+            "Deletes it from this Mac for good.", "इसे इस Mac से हमेशा के लिए हटा देता है।"
+        ),
+        "memory.learned_from_choice": ("learned from your choices", "आपकी पसंद से सीखा"),
         "inbox.empty": ("Nothing needs you right now.", "अभी आपकी ज़रूरत नहीं है।"),
         "inbox.open": ("Open questions", "खुले सवाल"),
         "inbox.paused": ("Paused runs", "रुके हुए रन"),

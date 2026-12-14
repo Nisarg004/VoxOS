@@ -199,6 +199,16 @@ public final class AppModel {
             timeout: .seconds(60))
     }
 
+    /// Console > Memory (ADR-0020): entities and the phrases learned from the user's choices.
+    public func memory() async throws -> MemoryResult {
+        try await ask(.memoryQuery, MemoryQuery(), expect: .memoryResult)
+    }
+
+    /// Forget an entity (and what was learned about it) or one learned phrase, for good.
+    public func forgetMemory(entityID: Int? = nil, phrase: String? = nil) async throws -> MemoryResult {
+        try await ask(.memoryForget, MemoryForget(entityID: entityID, phrase: phrase), expect: .memoryResult)
+    }
+
     /// Checks every provider now (no paid call); the face's badge follows the answer.
     public func checkProviders() async throws -> ProviderStatus {
         let st: ProviderStatus = try await ask(
