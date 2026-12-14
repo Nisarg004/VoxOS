@@ -116,6 +116,10 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--web-url", default=DEFAULT_URLS["web"])
     r.add_argument("--ready-timeout", type=float, default=30.0)
     r.add_argument("--out", default=str(REPO / "evals" / "reports"))
+    cmp = sub.add_parser("compare", help="did a change lower a suite's gated metrics? (two report dirs or json)")
+    cmp.add_argument("before", type=Path)
+    cmp.add_argument("after", type=Path)
+    cmp.add_argument("--out", type=Path, help="also write the comparison as Markdown here")
     a = sub.add_parser("audio", help="audio fixtures (gen) and the STT WER report (wer)")
     asub = a.add_subparsers(dest="audio_cmd", required=True)
     ag = asub.add_parser("gen", help="render evals/audio/utterances.yaml with Sarvam TTS (synthetic)")
@@ -134,6 +138,14 @@ def main(argv: list[str] | None = None) -> None:
     rec.add_argument("--set", dest="which", choices=["utterances", "commands"], default="utterances")
     rec.add_argument("--only", action="append", help="only these keys (e.g. hi-IN-03, cmd-volume)")
     args = p.parse_args(argv)
+    if args.cmd == "compare":
+        from .compare import compare, report_md
+
+        res = compare(args.before, args.after)
+        if args.out:
+            args.out.write_text(report_md(res), encoding="utf-8")
+        print(report_md(res))
+        raise SystemExit(0 if res["ok"] else 1)
     if args.cmd == "audio":
         from . import audio
 

@@ -133,7 +133,7 @@ class AgentExecutor:
 
     async def _start(self, app_binary: Path, app_env: dict[str, str] | None) -> tuple[BrainServer, ProviderSet]:
         server = await self._stack.enter_async_context(attached_app(app_binary, env=app_env))
-        providers = build_providers(self.cfg)
+        providers = build_providers(self.cfg, home=self.home)
         self._stack.push_async_callback(providers.aclose)
         preload = getattr(providers.selector, "preload", None)
         if preload is not None:
