@@ -3,17 +3,18 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last completed:** S16 — Phase 7b (run recorder + replay player, ADR-0019). **Phase 7 gate PASSED**
-  (2026-12-15): safety 57/57 with 0 unsafe (S15); redaction fixtures 100 % in both languages; audit chain
-  verified after every eval case; replay of 12/12 recorded agent runs in sync with their timeline.
-- **Next:** S17 = Phase 8 (memory, hindsight labels, calibration, fine-tune/shadow/promote). Then S18 Phase 9
-  (website), S19 Phase 10.
-  Still open: Console replay player, Settings > Privacy & data and "Delete all local data" clicked through by a
-  person; batch UI (file picker, voice route, Mission Control progress, Open file / Replay, parked rows in "Needs
-  you"); flow G answered by a person; web skills; from earlier: Actions menu on bench-native variants B/C,
-  latency session, human voice recordings, VoxOS VoiceOver pass, second display, agent run of `web_actions` A/B.
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S16 not pushed yet.
-- **OpenRouter:** S15 spent ≈ $1.06, S16 ≈ $0.33 ($9.23 was left before S15 → ≈ $7.84 now, not re-read from the key).
+- **Last completed:** S17 — Phase 8a (ADR-0020): memory store + entity matching + Console > Memory, decision log
+  v2, hindsight labeler, free bench labels, calibration job. Phase 8 gate **not closed**: calibration did not
+  measurably improve held-out ECE on 228 bench labels (0.195 → 0.195, bootstrap interval includes 0); the
+  fine-tune → shadow → promote cycle is 8b.
+- **Next:** S18 = Phase 8b (Laya fine-tune job, shadow mode, promotion gate, rollback; candidate question
+  wording `Command:/Now:`; two `safety` agent runs, shadow then promoted, ~$1.8 approved; re-run calibration with
+  their live v2 labels). PLAN shifted: S19 Phase 9 (website), S20 Phase 10.
+  Still open: memory learning live with the real planner; Console Memory/replay player, Settings > Privacy & data
+  clicked through by a person; batch UI; flow G answered by a person; web skills; Actions menu on bench-native
+  B/C, latency session, human voice recordings, VoiceOver pass, second display, agent run of `web_actions` A/B.
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S17 not pushed yet.
+- **OpenRouter:** ≈ $7.84 left after S16 (estimated, not re-read); S17 spent $0 (all labels local).
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -563,3 +564,44 @@ run ids (now `safe_id`).
 
 **Not verified (carried forward):** the replay player in the real Console by a person; recorder CPU overhead;
 second display; a live batch recording; resumed-run segments replayed; plus everything carried from S15.
+
+---
+
+## S17 — 2026-12-15 — Phase 8a: memory, decision log v2, hindsight labels, bench labels, calibration
+**User decisions:** split Phase 8 into 8a (S17) and 8b (S18); ~$1.8 of credit approved for 8b's cycle (two
+`safety` runs: shadow, then promoted).
+
+**Done**
+- ADR-0020. Decision log schema v2 (`executed`, `source`; v1 migrated in place); task loop records the executed
+  option; gate decisions carry their source.
+- `learning/hindsight.py` (user > outcome > later success; per decision point, shadow rows included),
+  `learning/calibration.py` (split by command, 5-fold grouped cross-validation over none / temperature /
+  binning, all Laya's own fitters; test slice; bootstrap interval; curves; §5.4 thresholds reported),
+  `learning/cli.py` (`learn labels|calibrate`), `learning/bench_labels.py` + `PlanRunner(before_step=)` +
+  scripted executor `VOXOS_EVAL_DECISIONS=1`.
+- `memory/entities.py` (`MemoryStore`: entities, phrases learned at 2 confirmed name-shaped picks, ties never
+  learned; matching with aliases, Devanagari, same-length fuzzy, ambiguity reported); planner `<memory>`
+  section (through the Vault); `memory_learned` audit records; IPC `memory.query/forget/result` (+ fixtures,
+  `make schemas`); Console > Memory page (EN/HI); Privacy & data inventory + Delete all for memory and
+  calibration results.
+- Docs: ADR-0020, PHASE_8 (in progress) + calibration report, PLAN (8a/8b split, sessions shifted), IPC, EVALS,
+  DEPENDENCIES (Laya learning API), CLAUDE.md.
+
+**Results:** `core_actions` scripted 96/96 and `web_actions` scripted 60/60 with the labeller on (0 wrong, 0
+unsafe) → 228 bench labels. Laya picked the right element 131/228 (57 %); 73.8 % right when it said ≥ 0.90 (test
+commands). Calibration: cross-validation chose temperature (T 2.54); test ECE 0.1953 → 0.1953, Brier 0.243 →
+0.251, ECE change interval −0.136…+0.118: **not an improvement**. Offline wording experiment: `Command:/Now:`
+140/228 vs current 128/228. `make check` exit 0 (brain 581 + 23 skipped, runner 48, Swift all suites). $0.
+
+**Bugs found and fixed:** v1 decision rows can't be labelled (no executed option; the gate acts on the
+planner's target); a single small validation slice picked a method by noise (now grouped CV); fuzzy entity
+matching across different word counts; junk phrases from action choices ("Save" vs "Save as draft").
+
+**Lessons / gotchas**
+- Laya's per-bucket temperature needs ≥ 2,000 records per bucket; its own ECE holdout returns NaN below that.
+- Laya calibration targets must be distribution vectors, not indices.
+- 13 of 30 confident Laya misses picked a sidebar row named "Step": the gate's state scaffolding leaks into the
+  choice. Wording changes go through shadow (8b).
+
+**Not verified (carried forward):** memory learning with the real planner live; Console > Memory by a person;
+calibration on live labels (8b); plus everything carried from S16.
