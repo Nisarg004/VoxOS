@@ -111,6 +111,8 @@ class DecisionGate:
         self.second = second_opinion
         self.t = thresholds
         self.decisions = decisions
+        # "bench" when the decisions are asked on scripted eval runs to collect labels (ADR-0020).
+        self.source: str = "live"
 
     def _log(
         self,
@@ -141,6 +143,7 @@ class DecisionGate:
                 step_id=step_id,
                 latency_ms=latency_ms,
                 shadow=shadow,
+                source=self.source,  # type: ignore[arg-type]
             )
         )
 

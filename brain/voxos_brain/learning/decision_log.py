@@ -18,7 +18,7 @@ from typing import Any, Literal, cast
 
 from voxos_brain.trust.redaction import redact
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 Outcome = Literal["pending", "pass", "fail", "aborted"]
 QuestionType = Literal["router", "choice", "score", "noul", "risk", "done", "select_candidate", "other"]
 
@@ -41,7 +41,9 @@ CREATE TABLE IF NOT EXISTS decisions (
     outcome         TEXT NOT NULL DEFAULT 'pending',
     user_correction TEXT,                   -- option id the user picked instead, if any
     latency_ms      REAL,
-    shadow          INTEGER NOT NULL DEFAULT 0  -- 1 = shadow-mode decision, never executed
+    shadow          INTEGER NOT NULL DEFAULT 0, -- 1 = shadow-mode decision, never executed
+    executed        TEXT,                   -- v2: option id actually acted on (the outcome is about this one)
+    source          TEXT NOT NULL DEFAULT 'live'  -- v2: live (real tasks) or bench (scripted eval labels)
 );
 CREATE INDEX IF NOT EXISTS decisions_task ON decisions(task_id, step_id);
 CREATE INDEX IF NOT EXISTS decisions_ts ON decisions(ts_ms);
@@ -64,6 +66,7 @@ class Decision:
     trace_id: str | None = None
     latency_ms: float | None = None
     shadow: bool = False
+    source: Literal["live", "bench"] = "live"
 
 
 class DecisionLog:
@@ -86,7 +89,12 @@ class DecisionLog:
             raise RuntimeError(f"decision log schema v{version} is newer than this brain (v{SCHEMA_VERSION})")
         if version < 1:
             self._db.executescript(_DDL)
-            self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        elif version < 2:
+            # v2 (S17): which option was executed, and where the row came from. Older rows keep NULL: their
+            # outcome describes the executed step, but which option that was is unknown (ADR-0020).
+            self._db.execute("ALTER TABLE decisions ADD COLUMN executed TEXT")
+            self._db.execute("ALTER TABLE decisions ADD COLUMN source TEXT NOT NULL DEFAULT 'live'")
+        self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
     def close(self) -> None:
         with self._lock:
@@ -111,19 +119,24 @@ class DecisionLog:
             d.tier,
             d.latency_ms,
             int(d.shadow),
+            d.source,
         )
         with self._lock:
             cur = self._db.execute(
                 "INSERT INTO decisions (ts_ms, run_id, task_id, step_id, trace_id, question_type, question,"
-                " state_summary, options, chosen, probabilities, provider, tier, latency_ms, shadow)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " state_summary, options, chosen, probabilities, provider, tier, latency_ms, shadow, source)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 row,
             )
             return int(cur.lastrowid or 0)
 
-    def set_outcome(self, decision_id: int, outcome: Outcome) -> None:
+    def set_outcome(self, decision_id: int, outcome: Outcome, *, executed: str | None = None) -> None:
+        """The step's verified result, and which option was acted on (the planner's, or the user's pick)."""
         with self._lock:
-            n = self._db.execute("UPDATE decisions SET outcome=? WHERE id=?", (outcome, decision_id)).rowcount
+            n = self._db.execute(
+                "UPDATE decisions SET outcome=?, executed=COALESCE(?, executed) WHERE id=?",
+                (outcome, executed, decision_id),
+            ).rowcount
         if n != 1:
             raise KeyError(decision_id)
 

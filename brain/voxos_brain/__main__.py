@@ -381,6 +381,9 @@ def main(argv: list[str] | None = None) -> None:
     ps.add_argument(
         "--rollback", nargs=2, metavar=("SKILL", "VERSION"), help="make that version the active one"
     )
+    from voxos_brain.learning import cli as learn_cli
+
+    learn_cli.add_parser(sub)
     args = p.parse_args(argv)
 
     if args.cmd == "serve":
@@ -412,6 +415,9 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(asyncio.run(_batch(args)))
     elif args.cmd == "skills":
         sys.exit(_skills(args))
+    elif args.cmd == "learn":
+        setup_logging("warning")
+        sys.exit(learn_cli.run(args))
     elif args.cmd == "config":
         cfg = load_config()
         print(f"# {config_path()}")
