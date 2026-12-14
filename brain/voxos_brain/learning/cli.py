@@ -25,7 +25,27 @@ from voxos_brain.learning.hindsight import Label, LabelStats, label
 
 def add_parser(sub: Any) -> None:
     pl = sub.add_parser("learn", help="decision-model labels and calibration (PRD §9.3)")
-    pl.add_argument("action", choices=["labels", "calibrate"])
+    pl.add_argument(
+        "action",
+        choices=[
+            "labels",
+            "calibrate",
+            "finetune",
+            "add-wording",
+            "compare",
+            "shadow",
+            "promote",
+            "rollback",
+            "status",
+        ],
+    )
+    pl.add_argument("version", nargs="?", help="compare / shadow / promote: the version id")
+    pl.add_argument("--id", help="finetune / add-wording: the new version's id")
+    pl.add_argument("--wording", choices=["task_step", "command_now"], default="task_step")
+    pl.add_argument("--min-rows", type=int, help="finetune: override [learning] finetune_min_rows (recorded)")
+    pl.add_argument("--epochs", type=int, default=4)
+    pl.add_argument("--stop", action="store_true", help="shadow: stop the shadow")
+    pl.add_argument("--reason", default="manual", help="rollback: why")
     pl.add_argument("--db", action="append", type=Path, help="decision log(s); default: the support dir's")
     pl.add_argument("--source", choices=["live", "bench", "all"], default="all")
     pl.add_argument("--provider", default="laya:", help="model id prefix (default laya:)")
@@ -63,6 +83,10 @@ def labelled(args: argparse.Namespace) -> tuple[list[Label], LabelStats]:
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.action in ("finetune", "add-wording", "compare", "shadow", "promote", "rollback", "status"):
+        import asyncio
+
+        return asyncio.run(_cycle(args))
     labels, stats = labelled(args)
     if args.action == "labels":
         per: dict[str, dict[str, int]] = {}
@@ -89,3 +113,116 @@ def run(args: argparse.Namespace) -> int:
         args.report.write_text(report_md(res), encoding="utf-8")
     print(json.dumps({"saved": str(path), **{k: v for k, v in res.to_json().items() if "curve" not in k}}))
     return 0
+
+
+# ---------------------------------------------------------------------------------------------- cycle (8b)
+async def _cycle(args: argparse.Namespace) -> int:
+    """fine-tune → compare → shadow → promote → rollback (ADR-0021). Prints one JSON object."""
+    import time
+
+    from voxos_brain.learning import cycle
+    from voxos_brain.learning.models import ModelRegistry, Version, VersionSelector
+    from voxos_brain.providers.laya_selector import LayaSelector
+    from voxos_brain.trust.audit import AuditLog
+
+    cfg = load_config(write_default=False)
+    home = support_dir()
+    audit = AuditLog(home / "audit.db")
+    reg = ModelRegistry.at(home, cfg.models.laya_checkpoint, audit=audit)
+    base_name = f"laya:{cfg.models.laya_checkpoint}"
+
+    def selector(v: Version) -> VersionSelector:
+        inner = LayaSelector(v.checkpoint, device=cfg.laya.device, max_options=cfg.thresholds.max_candidates)
+        return VersionSelector(inner, v, base_name=base_name)
+
+    def out(obj: Any) -> int:
+        print(json.dumps(obj, indent=2, default=str))
+        return 0
+
+    try:
+        if args.action == "status":
+            st = reg.state
+            return out(
+                {
+                    "active": st.active,
+                    "shadow": st.shadow,
+                    "previous": st.previous,
+                    "versions": {k: asdict(v) for k, v in st.versions.items()},
+                    "events": st.events[-10:],
+                }
+            )
+        if args.action == "rollback":
+            return out({"active": reg.rollback(reason=args.reason)})
+        if args.action == "add-wording":
+            vid = args.id or f"w-{args.wording}"
+            a = reg.active
+            v = reg.add(Version(vid, a.checkpoint, args.wording, "wording", parent=a.id))
+            return out(asdict(v))
+        if args.action == "shadow":
+            if args.stop:
+                reg.stop_shadow()
+                return out({"shadow": None})
+            reg.start_shadow(args.version)
+            return out({"shadow": args.version})
+        labels, _ = labelled(args)
+        active = reg.active
+        active_name = selector(active).name
+        if args.action == "finetune":
+            vid = args.id or time.strftime("ft-%Y%m%d-%H%M")
+            out_dir = home / "learning" / "models" / vid
+            summary = cycle.finetune(
+                labels,
+                provider=active_name,
+                base_checkpoint=active.checkpoint,
+                out_dir=out_dir,
+                wording=args.wording,
+                min_rows=args.min_rows or cfg.learning.finetune_min_rows,
+                epochs=args.epochs,
+                device=cfg.laya.device,
+            )
+            summary["min_rows"] = args.min_rows or cfg.learning.finetune_min_rows
+            summary["min_rows_overridden"] = args.min_rows is not None
+            v = reg.add(
+                Version(
+                    vid,
+                    str(out_dir / "model"),
+                    args.wording,
+                    "finetune",
+                    parent=active.id,
+                    metrics={"training": summary},
+                )
+            )
+            return out({"version": v.id, "training": {k: v for k, v in summary.items() if k != "laya"}})
+        if args.action == "compare":
+            cand = reg.state.version(args.version)
+            if cand is None:
+                raise cycle.CycleError(f"no version {args.version}")
+            test = [lab for lab in cycle.one_per_point(labels, active_name) if cycle.is_test(lab)]
+            scores = {}
+            for name, v in (("active", active), ("candidate", cand)):
+                sel = selector(v)
+                try:
+                    scores[name] = asdict(await cycle.offline(sel, v.id, test))
+                finally:
+                    await sel.aclose()
+            reg.set_metrics(cand.id, "offline", scores["candidate"])
+            reg.set_metrics(active.id, "offline_" + cand.id, scores["active"])
+            return out(scores)
+        if args.action == "promote":
+            cand = reg.state.version(args.version)
+            if cand is None:
+                raise cycle.CycleError(f"no version {args.version}")
+            rows = read_rows(args.db or [home / "voxos.db"])
+            rep = cycle.shadow_report(labels, rows, active=active_name, shadow=selector(cand).name)
+            ok, evidence = cycle.promotion_gate(cand, active, rep, min_tasks=cfg.learning.shadow_min_tasks)
+            if not ok:
+                print(json.dumps({"promoted": False, **evidence}, indent=2, default=str))
+                return 1
+            reg.promote(cand.id, gate=evidence)
+            return out({"promoted": True, **evidence})
+        return 2
+    except (cycle.CycleError, ValueError, KeyError) as e:
+        print(json.dumps({"error": str(e)}))
+        return 1
+    finally:
+        audit.close()
