@@ -33,6 +33,7 @@ from voxos_brain.schemas.generated.ipc.handoff_request import HandoffRequest
 from voxos_brain.skills.invoke import SkillLibrary
 from voxos_brain.skills.store import SkillStore
 from voxos_brain.trust.audit import AuditLog
+from voxos_brain.trust.recorder import RunRecorder
 
 log = logging.getLogger("voxos.loop.session")
 
@@ -105,6 +106,7 @@ class TaskSession:
     store: TaskStore
     decisions: DecisionLog
     audit: AuditLog
+    recorder: RunRecorder
 
 
 @asynccontextmanager
@@ -124,6 +126,7 @@ async def task_session(
     store = TaskStore(home / "tasks.db")
     decisions = DecisionLog(home / "voxos.db")
     audit = AuditLog(home / "audit.db")
+    recorder = RunRecorder(server, cfg, home, audit)
     if cfg.laya.preload:
         preload = getattr(providers.selector, "preload", None)
         if preload is not None:
@@ -157,9 +160,10 @@ async def task_session(
             min_score=cfg.thresholds.skill_reuse_similarity,
         ),
         audit=audit,
+        recorder=recorder,
     )
     try:
-        yield TaskSession(runner, providers, store, decisions, audit)
+        yield TaskSession(runner, providers, store, decisions, audit, recorder)
     finally:
         store.close()
         decisions.close()

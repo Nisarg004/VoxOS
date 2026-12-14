@@ -230,7 +230,16 @@ async def _batch(args: argparse.Namespace) -> int:
         async def say(text: str) -> None:
             print(text, file=sys.stderr, flush=True)
 
-        runner = BatchRunner(tr.skills, audited, replayer, home=support_dir(), say=say, audit=ts.audit)
+        runner = BatchRunner(
+            tr.skills,
+            audited,
+            replayer,
+            home=support_dir(),
+            say=say,
+            audit=ts.audit,
+            recorder=ts.recorder,
+            bundle_id=args.bundle_id,
+        )
         try:
             if args.resume:
                 st = runner.batches.load(args.resume)

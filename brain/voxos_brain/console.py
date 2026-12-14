@@ -54,6 +54,7 @@ from voxos_brain.schemas.generated.ipc.runs_query import RunsQuery
 from voxos_brain.schemas.generated.ipc.runs_result import RunDetail, RunRow, RunsResult, RunStats
 from voxos_brain.trust.audit import AuditLog
 from voxos_brain.trust.data import Paths, delete_all, inventory
+from voxos_brain.trust.recorder import replay
 
 log = logging.getLogger("voxos.console")
 
@@ -124,6 +125,13 @@ SPECS: tuple[Spec, ...] = (
     Spec("privacy.audit_days", "Privacy & data", "Keep audit log (days)", min=1, max=3650),
     Spec("privacy.batches_days", "Privacy & data", "Keep batch checkpoints (days)", min=1, max=3650),
     Spec("privacy.logs_days", "Privacy & data", "Keep logs (days)", min=1, max=365),
+    Spec(
+        "flags.run_recorder",
+        "Privacy & data",
+        "Record runs (screen)",
+        "Records the screen during each run for replay in Runs. Blank while a password field has focus.",
+    ),
+    Spec("recorder.batches", "Privacy & data", "Record batch runs", "On by default (PRD §8)."),
     Spec("privacy.recordings_days", "Privacy & data", "Keep run recordings (days)", min=1, max=365),
     Spec("budgets.max_steps", "Run limits", "Steps per task", min=1, max=200),
     Spec("budgets.wall_time_s", "Run limits", "Time per task (s)", min=30, max=3600),
@@ -353,6 +361,59 @@ def query_runs(
     return RunsResult(runs=runs, stats=stats, detail=detail)
 
 
+def _batch_runs(home: Path) -> list[tuple[RunRow, RunDetail]]:
+    """Batch runs (ADR-0017) for the Runs list: they live in their own checkpoints, not in the task store."""
+    from voxos_brain.skills.batch import BatchState
+
+    out = []
+    for p in sorted((home / "batches").glob("b-*.json")):
+        try:
+            st = BatchState.from_json(p.read_text(encoding="utf-8"))
+            updated = int(p.stat().st_mtime * 1000)
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+        c = st.counts()
+        status = "paused" if st.stopped else ("done" if st.output_path else "running")
+        title = f"Batch: {st.skill}, {len(st.rows)} rows of {Path(st.input_path).name}"
+        message = f"{c['done']} done, {c['parked']} need you, {c['failed']} failed, {c['pending']} pending"
+        row = RunRow(
+            task_id=st.batch_id,
+            title=title[:120],
+            status=status,
+            message=message,
+            created_ms=st.created_ms,
+            updated_ms=updated,
+            verified_steps=c["done"],
+            intent="batch",
+        )
+        detail = RunDetail(
+            task_id=st.batch_id,
+            goal=title,
+            status=status,
+            message=message,
+            steps=[f"Row {r.index}: {r.status}" + (f" ({r.notes})" if r.notes else "") for r in st.rows],
+        )
+        out.append((row, detail))
+    return out
+
+
+def runs_with_replay(home: Path, *, limit: int = 50, task_id: str | None = None) -> RunsResult:
+    """`runs.query`: tasks and batch runs, newest first; with task_id, its detail + timeline + recording."""
+    res = query_runs(home / "tasks.db", limit=limit, task_id=task_id)
+    batches = _batch_runs(home)
+    if batches:
+        rows = sorted([*res.runs, *(r for r, _ in batches)], key=lambda r: r.updated_ms, reverse=True)
+        res.runs = rows[:limit]
+    if task_id is not None:
+        detail = res.detail or next((d for r, d in batches if r.task_id == task_id), None)
+        if detail is not None:
+            events, recording = replay(home, task_id)
+            detail.timeline = events or None
+            detail.recording = recording
+        res.detail = detail
+    return res
+
+
 def _checkpoint(state: str) -> dict[str, Any] | None:
     try:
         cp = json.loads(state).get("checkpoint") or {}
@@ -395,9 +456,7 @@ class ConsoleService:
     async def _on_runs(self, msg: Message, conn: ServerConnection) -> None:
         assert isinstance(msg.payload, RunsQuery)
         q = msg.payload
-        res = await asyncio.to_thread(
-            query_runs, self.home / "tasks.db", limit=q.limit or 50, task_id=q.task_id
-        )
+        res = await asyncio.to_thread(runs_with_replay, self.home, limit=q.limit or 50, task_id=q.task_id)
         await self._reply(conn, msg, "runs.result", res)
 
     def _config_result(self, *, error: str | None = None, restart: list[str] | None = None) -> ConfigResult:

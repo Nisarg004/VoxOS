@@ -135,7 +135,7 @@ class Budgets(_Section):
 class Flags(_Section):
     speculative_execution: bool = False
     wake_word: bool = False
-    run_recorder: bool = False
+    run_recorder: bool = False  # record ordinary runs (opt-in; ADR-0019). Batches: [recorder] batches
 
 
 class Browser(_Section):
@@ -172,6 +172,17 @@ class Privacy(_Section):
     recordings_days: int = Field(default=14, ge=1, le=365)  # run recorder (PRD §8 default)
 
 
+class Recorder(_Section):
+    """The run recorder (PRD §8, ADR-0019): screen recordings of runs, synced to the step timeline for replay.
+    Ordinary runs are recorded only when `[flags] run_recorder` is on (opt-in); batch runs are recorded by
+    default. Retention is `[privacy] recordings_days`."""
+
+    batches: bool = True
+    fps: int = Field(default=10, ge=1, le=30)
+    max_width: int = Field(default=1920, ge=640, le=3840)
+    max_seconds: int = Field(default=3600, ge=10, le=14400)
+
+
 class Logging(_Section):
     level: Literal["debug", "info", "warning", "error"] = "info"
     to_file: bool = True
@@ -192,6 +203,7 @@ class Config(_Section):
     browser: Browser = Browser()
     vision: Vision = Vision()
     privacy: Privacy = Privacy()
+    recorder: Recorder = Recorder()
     logging: Logging = Logging()
 
 

@@ -68,6 +68,7 @@ from voxos_brain.schemas.generated.ipc.task_update import StepStatus, TaskStatus
 from voxos_brain.schemas.generated.ipc.user_interrupt import UserInterrupt
 from voxos_brain.schemas.generated.task_state import Budget, Checkpoint, HistoryEntry
 from voxos_brain.trust.audit import AuditLog
+from voxos_brain.trust.recorder import RunRecorder
 from voxos_brain.trust.untrusted import follows_injection, looks_like_injection
 from voxos_brain.voice.readback import spoken
 
@@ -164,9 +165,13 @@ class TaskRunner:
         senses: Senses | None = None,
         skills: SkillLibrary | None = None,
         audit: AuditLog | None = None,
+        recorder: RunRecorder | None = None,
     ) -> None:
         self.server = server
         self.audit = audit
+        # The run recorder (ADR-0019): records the run when [flags] run_recorder is on.
+        self.recorder = recorder
+        self._recording: str | None = None
         self._actor = "typed"
         self.skills = skills
         self.senses = senses or Senses(server)
@@ -280,12 +285,29 @@ class TaskRunner:
         task_id = task_id or f"t-{uuid.uuid4().hex[:12]}"
         self._actor = "voice" if spoken else "typed"
         try:
-            res = await self._run(text, task_id=task_id, spoken=spoken)
-        except Exception as e:
-            self._audit("end", task_id, {"status": "failed", "outcome": "error", "error": type(e).__name__})
-            raise
-        self._audit_end(res)
-        return res
+            try:
+                res = await self._run(text, task_id=task_id, spoken=spoken)
+            except Exception as e:
+                self._audit(
+                    "end", task_id, {"status": "failed", "outcome": "error", "error": type(e).__name__}
+                )
+                raise
+            self._audit_end(res)
+            return res
+        finally:
+            await self._stop_recording()  # after the end record, so the video covers the whole run
+
+    # ------------------------------------------------------------------ run recorder (ADR-0019)
+    async def _start_recording(self, run_id: str, task_id: str) -> None:
+        if self.recorder is None or not self.recorder.wanted("task"):
+            return
+        if await self.recorder.start(run_id, bundle_id=self.bundle_id, kind="task", task_id=task_id):
+            self._recording = run_id
+
+    async def _stop_recording(self) -> None:
+        run_id, self._recording = self._recording, None
+        if run_id is not None and self.recorder is not None:
+            await self.recorder.stop(run_id)
 
     async def _run(self, text: str, *, task_id: str, spoken: bool) -> TaskResult:
         self._reset_run()
@@ -321,6 +343,7 @@ class TaskRunner:
         if route.intent in UNSUPPORTED:
             return await self._finish_early(res, TaskStatus.failed, "unsupported", _unsupported(route.intent))
         await self._bind_app()
+        await self._start_recording(task_id, task_id)
         if self.skills is not None:
             ran = await self._try_skill(cmd, res, task_id)
             if ran is not None:
@@ -471,14 +494,23 @@ class TaskRunner:
             "Resumed after an interruption: re-check the screen before acting."
         )
         log.info("resuming task", extra={"task_id": task_id, "step": st.current_step, "status": status})
-        await self._settle_pending_step(st)
+        if self.recorder is not None:
+            # A resumed run is a new segment: <task>-r1.mov, <task>-r2.mov, ...
+            n = len(list(self.recorder.home.glob(f"recordings/{task_id}*.mov")))
+            await self._start_recording(task_id if n == 0 else f"{task_id}-r{n}", task_id)
         try:
-            res = await self._drive(st, res)
-        except Exception as e:
-            self._audit("end", task_id, {"status": "failed", "outcome": "error", "error": type(e).__name__})
-            raise
-        self._audit_end(res)
-        return res
+            await self._settle_pending_step(st)
+            try:
+                res = await self._drive(st, res)
+            except Exception as e:
+                self._audit(
+                    "end", task_id, {"status": "failed", "outcome": "error", "error": type(e).__name__}
+                )
+                raise
+            self._audit_end(res)
+            return res
+        finally:
+            await self._stop_recording()
 
     async def _settle_pending_step(self, st: TaskState) -> None:
         """The brain may have died after acting but before checkpointing. Never act twice: if the pending
@@ -852,7 +884,14 @@ class TaskRunner:
         self._audit("handoff", st.task_id, {"reason": reason.value, "message": message})
         await self._save(st, TaskStatus.waiting_user, message)
         await self._publish(st, TaskStatus.waiting_user, res)
-        done = await self.conversation.handoff(req, task_id=st.task_id)
+        # What the user types for a handoff (a password, an OTP) is never recorded (ADR-0019).
+        if self._recording is not None and self.recorder is not None:
+            await self.recorder.pause(self._recording, "handoff")
+        try:
+            done = await self.conversation.handoff(req, task_id=st.task_id)
+        finally:
+            if self._recording is not None and self.recorder is not None:
+                await self.recorder.resume(self._recording)
         self._audit("handoff_result", st.task_id, {"reason": reason.value, "done": done}, actor="user")
         if not done:
             raise _Stop(TaskStatus.waiting_user, "handoff", message)
@@ -867,12 +906,15 @@ class TaskRunner:
             self._last_entry = None
             self._last_gate = None
             self._running_step = step.id
+            started_ms = _now_ms()
             try:
                 r = await self._run_step(st, res, step, i)
             finally:
                 self._running_step = None
             res.steps.append(r)
-            self._audit("step", st.task_id, _step_record(step, r, self._last_gate))
+            self._audit(
+                "step", st.task_id, {**_step_record(step, r, self._last_gate), "started_ms": started_ms}
+            )
             if r.outcome == Outcome.verified and self._last_entry is not None:
                 entered = [e for e in data.get("entered", []) if e.get("label") != self._last_entry["label"]]
                 data["entered"] = [*entered[-7:], self._last_entry]

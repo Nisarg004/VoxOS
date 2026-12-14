@@ -36,6 +36,7 @@ from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmKind, Confi
 from voxos_brain.schemas.generated.ipc.task_update import TaskStatus
 from voxos_brain.schemas.generated.skill import SkillParam
 from voxos_brain.trust.audit import AuditLog
+from voxos_brain.trust.recorder import RunRecorder
 from voxos_brain.trust.redaction import Vault
 
 from .invoke import STRICT_TYPES, SkillLibrary, value_fits
@@ -306,8 +307,13 @@ class BatchRunner:
         say: Callable[[str], Awaitable[None]] | None = None,
         on_row: Callable[[BatchRow], Awaitable[None]] | None = None,
         audit: AuditLog | None = None,
+        recorder: RunRecorder | None = None,
+        bundle_id: str | None = None,
     ) -> None:
         self.audit = audit
+        # The run recorder (ADR-0019): batch runs are recorded by default ([recorder] batches).
+        self.recorder = recorder
+        self.bundle_id = bundle_id
         self.library = library
         self.conversation = conversation
         self.make_replayer = make_replayer
@@ -389,6 +395,17 @@ class BatchRunner:
 
     async def run(self, st: BatchState) -> BatchResult:
         """Every unfinished row, in order; checkpoint after each. Also resumes a stopped batch."""
+        if self.recorder is None:
+            return await self._run(st)
+        # A resumed batch is a new segment: <batch>-r1.mov, ...
+        n = len(list(self.recorder.home.glob(f"recordings/{st.batch_id}*.mov")))
+        run_id = st.batch_id if n == 0 else f"{st.batch_id}-r{n}"
+        async with self.recorder.recording(
+            run_id, bundle_id=self.bundle_id, kind="batch", task_id=st.batch_id
+        ):
+            return await self._run(st)
+
+    async def _run(self, st: BatchState) -> BatchResult:
         t0 = time.perf_counter()
         st.stopped = False
         for row in st.rows:

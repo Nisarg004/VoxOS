@@ -220,3 +220,37 @@ async def test_batch_is_audited(voxos_home: Path) -> None:
     assert recs[-1].data["counts"]["done"] == 1
     assert audit.verify().ok
     audit.close()
+
+
+async def test_batch_run_is_recorded_by_default_and_listed_in_runs(voxos_home: Path) -> None:
+    from voxos_brain.config import Config
+    from voxos_brain.console import runs_with_replay
+    from voxos_brain.trust.audit import AuditLog
+    from voxos_brain.trust.recorder import RunRecorder
+
+    store = skill_store(voxos_home)
+    src = write_csv(voxos_home / "c.csv", ["Name", "Email", "Category"], [ROWS[0], ROWS[2]])
+    app = form_app()
+    user = SimUser()
+    audit = AuditLog(voxos_home / "audit.db")
+    async with serve_app(voxos_home, app) as srv:
+        runner = BatchRunner(
+            SkillLibrary(store, None),
+            user,
+            lambda: SkillReplayer(srv, user, preview_ms=0),
+            home=voxos_home,
+            audit=audit,
+            recorder=RunRecorder(srv, Config(), voxos_home, audit),  # defaults: batches recorded
+            bundle_id="com.fake",
+        )
+        st = runner.start(runner.plan("add_a_client", src))
+        await runner.run(st)
+    audit.close()
+    assert [r["action"] for r in app.records] == ["start", "stop"]
+    assert app.records[0]["run_id"] == st.batch_id and app.records[0]["bundle_id"] == "com.fake"
+    res = runs_with_replay(voxos_home, task_id=st.batch_id)
+    assert any(r.task_id == st.batch_id and r.intent == "batch" for r in res.runs)
+    d = res.detail
+    assert d is not None and d.recording is not None and d.recording.intact is True
+    kinds = [e.kind for e in d.timeline or []]
+    assert kinds[0] == "batch_start" and kinds.count("batch_row") == 2 and "batch_end" in kinds

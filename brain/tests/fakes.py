@@ -57,6 +57,9 @@ class ScreenApp:
     acts: list[dict[str, Any]] = field(default_factory=list)
     ws: ClientConnection | None = None
     fail_acts: int = 0  # the next N acts report failed
+    # The run recorder (ADR-0019): every record.control, and a refusal to answer start with (e.g. permission).
+    records: list[dict[str, Any]] = field(default_factory=list)
+    record_refusal: str | None = None
 
     def elements(self) -> list[El]:
         return self.screens[self.screen]
@@ -167,6 +170,40 @@ class ScreenApp:
                 )
             elif t == "act.execute":
                 await self.ws.send(encode("act.result", self.act(env["payload"]), reply_to=env["id"]))
+            elif t == "record.control":
+                await self.ws.send(encode("record.status", self.record(env["payload"]), reply_to=env["id"]))
+
+    def record(self, p: dict[str, Any]) -> dict[str, Any]:
+        """Like the app's RecorderResponder: start remembers the path; stop writes a movie + sidecar."""
+        self.records.append(p)
+        run, action = p["run_id"], p["action"]
+        started = next((r for r in self.records if r["run_id"] == run and r["action"] == "start"), None)
+        if action == "start" and self.record_refusal:
+            return {"run_id": run, "state": "failed", "error": self.record_refusal}
+        if started is None:
+            return {"run_id": run, "state": "failed", "error": "not recording"}
+        path = Path(started["path"])
+        if action == "stop":
+            path.write_bytes(b"fake movie " + run.encode())
+            status = {
+                "run_id": run,
+                "state": "stopped",
+                "path": str(path),
+                "started_ms": 1_000,
+                "ended_ms": 9_000,
+                "frames": 42,
+                "width": 1280,
+                "height": 800,
+                "bytes": path.stat().st_size,
+                "display_frame": {"x": 0, "y": 0, "w": 1280, "h": 800},
+                "gaps": [{"from_ms": 2_000, "to_ms": 3_000, "reason": "handoff"}]
+                if any(r["run_id"] == run and r["action"] == "pause" for r in self.records)
+                else [],
+            }
+            path.with_suffix(".json").write_text(json.dumps(status))
+            return status
+        state = "paused" if action == "pause" else "recording"
+        return {"run_id": run, "state": state, "path": str(path), "started_ms": 1_000}
 
 
 @asynccontextmanager
