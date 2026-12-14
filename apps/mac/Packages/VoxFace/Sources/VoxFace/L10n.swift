@@ -114,7 +114,23 @@ public enum L10n {
         "home.recent": ("Recent runs", "हाल के रन"),
         "home.no_runs": ("No runs yet. Hold ⌥ Space and say what to do.", "अभी कोई रन नहीं। ⌥ Space दबाकर बोलिए क्या करना है।"),
         "runs.detail_hint": ("Select a run to see its steps.", "चरण देखने के लिए कोई रन चुनिए।"),
-        "runs.replay_later": ("Run recordings and replay arrive with Phase 7.", "रन रिकॉर्डिंग और रीप्ले फ़ेज़ 7 में आएँगे।"),
+        "runs.replay": ("Replay", "रीप्ले"),
+        "runs.not_recorded": (
+            "Not recorded. Turn on Settings > Privacy & data > Record runs to replay future runs.",
+            "रिकॉर्ड नहीं हुआ। आगे के रन रीप्ले करने के लिए सेटिंग्स > प्राइवेसी और डेटा > रन रिकॉर्ड करें चालू कीजिए।"
+        ),
+        "runs.recording_intact": ("Recording matches the audit log.", "रिकॉर्डिंग ऑडिट लॉग से मेल खाती है।"),
+        "runs.recording_changed": (
+            "This recording was changed after it was recorded.", "यह रिकॉर्डिंग बनने के बाद बदली गई है।"
+        ),
+        "runs.gap.secure_input": (
+            "Not recorded: a password field had focus.", "रिकॉर्ड नहीं हुआ: पासवर्ड फ़ील्ड चुना हुआ था।"
+        ),
+        "runs.gap.handoff": (
+            "Not recorded: you were finishing a step yourself.", "रिकॉर्ड नहीं हुआ: आप खुद एक चरण पूरा कर रहे थे।"
+        ),
+        "runs.gap.paused": ("Not recorded here.", "यहाँ रिकॉर्ड नहीं हुआ।"),
+        "runs.seek_hint": ("Plays the recording from this moment.", "इस पल से रिकॉर्डिंग चलाता है।"),
         "runs.steps": ("What was done", "क्या किया गया"),
         "runs.notes": ("Notes", "नोट्स"),
         "runs.usage": ("Usage", "उपयोग"),
@@ -154,6 +170,13 @@ public enum L10n {
         "status.waiting_user": ("Needs you", "आपकी ज़रूरत"),
         "status.running": ("Running", "चल रहा"),
         "status.planning": ("Planning", "योजना"),
+        "status.verified": ("Verified", "पुष्टि हुई"),
+        "status.approved": ("Approved", "मंज़ूर"),
+        "status.declined": ("Declined", "नामंज़ूर"),
+        "status.parked": ("Needs you", "आपकी ज़रूरत"),
+        "status.waiting": ("Waiting", "इंतज़ार"),
+        "status.handoff": ("Your turn", "आपकी बारी"),
+        "status.pending": ("Pending", "बाकी"),
         // Settings
         "settings.app": ("This Mac", "यह Mac"),
         "settings.ui_language": ("Interface language", "इंटरफ़ेस की भाषा"),

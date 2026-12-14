@@ -344,7 +344,7 @@ struct RunsPage: View {
                     Row(label: "Cloud cost", value: d.costUsedUsd.map { String(format: "$%.4f", $0) } ?? "—")
                     Row(label: "App", value: d.bundleID ?? "—")
                     Row(label: "Trace", value: d.taskID)
-                    Text(L10n.t("runs.replay_later")).font(Typo.ui(12)).foregroundStyle(Theme.muted)
+                    ReplaySection(detail: d)
                 } else {
                     Text(L10n.t("runs.detail_hint")).foregroundStyle(Theme.muted)
                 }
