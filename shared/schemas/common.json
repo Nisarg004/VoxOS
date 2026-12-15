@@ -177,7 +177,10 @@
         "open",
         "applescript",
         "wait_for",
-        "read"
+        "read",
+        "quit_app",
+        "close_window",
+        "minimize_window"
       ]
     },
     "Action": {
@@ -286,7 +289,8 @@
         "clipboard_equals",
         "ocr_text_contains",
         "vlm_judgement",
-        "screen_changed"
+        "screen_changed",
+        "app_not_running"
       ]
     },
     "Condition": {

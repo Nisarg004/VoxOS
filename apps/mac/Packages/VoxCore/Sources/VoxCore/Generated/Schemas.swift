@@ -397,6 +397,7 @@ public struct DOMFingerprint: Codable, Equatable, Sendable {
 
 public enum ConditionType: String, Codable, Equatable, Sendable {
     case appFrontmost = "app_frontmost"
+    case appNotRunning = "app_not_running"
     case clipboardEquals = "clipboard_equals"
     case elementAbsent = "element_absent"
     case elementExists = "element_exists"
@@ -476,9 +477,12 @@ public enum ActionType: String, Codable, Equatable, Sendable {
     case actionTypeOpen = "open"
     case applescript = "applescript"
     case click = "click"
+    case closeWindow = "close_window"
     case doubleClick = "double_click"
     case focus = "focus"
     case keyCombo = "key_combo"
+    case minimizeWindow = "minimize_window"
+    case quitApp = "quit_app"
     case read = "read"
     case rightClick = "right_click"
     case scroll = "scroll"

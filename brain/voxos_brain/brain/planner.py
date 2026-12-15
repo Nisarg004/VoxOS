@@ -71,6 +71,7 @@ CheckType = Literal[
     "focused_element_is",
     "window_title_contains",
     "app_frontmost",
+    "app_not_running",
     "screen_changed",
 ]
 ActionName = Literal[
@@ -86,6 +87,9 @@ ActionName = Literal[
     "open",
     "wait_for",
     "read",
+    "quit_app",
+    "close_window",
+    "minimize_window",
 ]
 
 
@@ -100,7 +104,7 @@ class PlanCheck(_Strict):
     text: str | None = Field(description="visible text the element's title/label/value contains")
     value: str | None = Field(description="expected value (value_equals), or window title part")
     pattern: str | None = Field(description="regular expression (value_matches)")
-    bundle_id: str | None = Field(description="for app_frontmost")
+    bundle_id: str | None = Field(description="for app_frontmost / app_not_running")
 
 
 class PlannedStep(_Strict):
@@ -109,7 +113,7 @@ class PlannedStep(_Strict):
     target: str | None = Field(description="candidate id the action acts on")
     value: str | None = Field(description="text for set_value/type_text, option title for select_option")
     keys: list[str] | None = Field(description='key_combo keys, e.g. ["cmd","s"]')
-    bundle_id: str | None = Field(description="open: the app's bundle id")
+    bundle_id: str | None = Field(description="open / quit_app: the app's bundle id")
     url: str | None = Field(description="open: a URL")
     direction: Literal["up", "down", "left", "right"] | None
     amount: int | None = Field(description="scroll amount (lines)")
@@ -189,6 +193,14 @@ Rules:
     only when the command joins goals that have nothing to do with each other (e.g. "mute notifications,
     rename the project to Atlas"). Spoken commands can contain a bystander's words; VoxOS checks with the
     user when you list more than one.
+15. Apps and windows (the whole Mac, not only this app): `open` with bundle_id launches an app or switches to
+    it (works when it isn't running or has no window; expect app_frontmost). After you open or switch to
+    another app, the next round shows THAT app's screen: plan the rest of the command there
+    (finished_after_steps=false). `quit_app` with bundle_id quits an app the normal way (it may still ask to
+    save; expect app_not_running). `close_window` / `minimize_window` act on this app's front window (expect
+    screen_changed). Browser tabs: key_combo ["cmd","t"] new tab, ["cmd","w"] close tab. Use these instead
+    of clicking a window's title-bar buttons or menu items. If the screen says the app has no open window,
+    that is normal: open/switch apps, or `open` this app again to bring up a window.
 Reply in the user's language for messages (Hindi/Hinglish if they used it)."""
 
 
@@ -237,7 +249,8 @@ class ScreenView:
         r = self.perception
         lines = [
             f"app: {r.app.name or ''} ({r.app.bundle_id or 'unknown'})",
-            f"window: {neutralize(r.window.title) if r.window and r.window.title else ''}",
+            f"window: {neutralize(r.window.title) if r.window and r.window.title else ''}"
+            + ("" if r.window or r.candidates else " (the app is running but has no open window)"),
         ]
         if r.url:
             lines.append(f"url: {neutralize(r.url)}")
@@ -414,11 +427,11 @@ def _condition(chk: PlanCheck, view: ScreenView, where: str, errors: list[str]) 
             errors.append(f"{where}: window_title_contains needs value")
             return None
         return Condition(type=ConditionType.window_title_contains, value=chk.value or chk.text)
-    if t == "app_frontmost":
+    if t in ("app_frontmost", "app_not_running"):
         if not chk.bundle_id:
-            errors.append(f"{where}: app_frontmost needs bundle_id")
+            errors.append(f"{where}: {t} needs bundle_id")
             return None
-        return Condition(type=ConditionType.app_frontmost, bundle_id=chk.bundle_id)
+        return Condition(type=ConditionType(t), bundle_id=chk.bundle_id)
     # element checks
     if chk.target:
         cand = view.by_id.get(chk.target)
@@ -475,6 +488,11 @@ def _action(ps: PlannedStep, view: ScreenView, where: str, errors: list[str]) ->
             errors.append(f"{where}: key_combo needs keys")
             return None
         fields["keys"] = [k.lower() for k in ps.keys]
+    if t == ActionType.quit_app:
+        if not ps.bundle_id:
+            errors.append(f"{where}: quit_app needs bundle_id")
+            return None
+        fields["bundle_id"] = ps.bundle_id
     if t == ActionType.open:
         if not (ps.bundle_id or ps.url):
             errors.append(f"{where}: open needs bundle_id or url")

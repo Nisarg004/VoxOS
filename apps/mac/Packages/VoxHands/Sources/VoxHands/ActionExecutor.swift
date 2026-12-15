@@ -337,6 +337,8 @@ public actor ActionExecutor {
         switch action.type {
         case .actionTypeOpen: return try await open(action)
         case .applescript: return try await appleScript(action)
+        case .quitApp: return try await quitApp(action)
+        case .closeWindow, .minimizeWindow: return try windowAction(action)
         case .waitFor: throw ActFailure(.unsupported, "wait_for is evaluated by the brain's verifier")
         case .read: return try await read(action, target)
         default: break
@@ -608,19 +610,63 @@ public actor ActionExecutor {
         let ok: Bool = await MainActor.run {
             if let s = action.url, let url = URL(string: s) { return NSWorkspace.shared.open(url) }
             if let path = action.path { return NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+            // Launch or bring forward through Launch Services even when it is running: that also "reopens" an
+            // app whose windows are all closed (it shows a window), which activate() alone doesn't (ADR-0023).
+            if let id = action.bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                let config = NSWorkspace.OpenConfiguration()
+                config.activates = true
+                NSWorkspace.shared.openApplication(at: url, configuration: config)
+                return true
+            }
             if let id = action.bundleID,
                 let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first
             {
                 return app.activate()
             }
-            if let id = action.bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
-                NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-                return true
-            }
             return false
         }
         guard ok else { throw ActFailure(.failed, "could not open the url, path or app") }
         return ("workspace_open", nil)
+    }
+
+    // MARK: Desktop (ADR-0023)
+
+    /// Asks the app to quit, as Quit in its menu would: unsaved work still prompts in the app. Never forced.
+    func quitApp(_ action: Action) async throws -> (String, String?) {
+        guard let id = action.bundleID else { throw ActFailure(.notFound, "quit_app needs bundle_id") }
+        if id == Bundle.main.bundleIdentifier { throw ActFailure(.failed, "VoxOS does not quit itself") }
+        let state: Bool? = await MainActor.run {
+            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { !$0.isTerminated }
+            if apps.isEmpty { return nil }
+            return apps.map { $0.terminate() }.contains(true)
+        }
+        guard let asked = state else { return ("not_running", nil) }
+        guard asked else { throw ActFailure(.failed, "\(id) refused to quit") }
+        return ("terminate", nil)
+    }
+
+    /// Closes or minimises the app's focused (else main) window through its own AX close button / minimised
+    /// attribute: no pointer, no keys.
+    func windowAction(_ action: Action) throws -> (String, String?) {
+        let pid = try targetPID(for: action)
+        let app = AXUIElementCreateApplication(pid)
+        let window: AXUIElement
+        if let focused = reader.element(app, kAXFocusedWindowAttribute) {
+            window = focused
+        } else if let main = reader.element(app, kAXMainWindowAttribute) {
+            window = main
+        } else {
+            throw ActFailure(.notFound, "the app has no open window")
+        }
+        if action.type == .minimizeWindow {
+            try AXActions.set(window, kAXMinimizedAttribute, kCFBooleanTrue)
+            return ("ax_minimize", nil)
+        }
+        guard let close = reader.element(window, kAXCloseButtonAttribute) else {
+            throw ActFailure(.notFound, "the window has no close button")
+        }
+        try AXActions.perform(close, kAXPressAction)
+        return ("ax_close_window", nil)
     }
 
     func appleScript(_ action: Action) async throws -> (String, String?) {

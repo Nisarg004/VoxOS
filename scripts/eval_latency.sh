@@ -2,7 +2,8 @@
 # Phase 11 (ADR-0022): the latency suite on bench-native and/or the real_apps suite (Calculator, Reminders,
 # independent checker), agent executor through the real app. Spends OpenRouter credit; moves the pointer and
 # types: hands off the Mac, screen unlocked.
-# Usage: scripts/eval_latency.sh [latency] [real_apps] [-- extra voxos-eval args]   (default: both)
+# Usage: scripts/eval_latency.sh [latency] [real_apps] [real_desktop] [-- extra voxos-eval args]
+#   (default: latency real_apps)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOGS="$ROOT/build/logs"
@@ -24,7 +25,7 @@ cd "$ROOT/evals/runner"
 status=0
 for s in "${suites[@]}"; do
   bench=native
-  [ "$s" = "real_apps" ] && bench=real
+  case "$s" in real_apps|real_desktop) bench=real ;; esac
   caffeinate -d -i uv run --extra laya voxos-eval run "$ROOT/evals/suites/$s.yaml" --executor agent --bench "$bench" \
     --ready-timeout 60 "$@" || status=1
 done

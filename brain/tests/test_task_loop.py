@@ -432,7 +432,7 @@ async def test_resume_skips_a_step_that_already_happened(voxos_home: Path) -> No
 
 
 # ------------------------------------------------- ADR-0011: spoken commands with several requests
-TWO = ["alert dikhao", "naam Asha likho"]
+TWO = ["client delete karo", "naam Asha likho"]  # a risky word: the read-back applies (ADR-0023)
 
 
 def _named(requests: list[str]) -> ScriptedLLM:
@@ -453,7 +453,7 @@ async def test_spoken_several_requests_declined_does_nothing(voxos_home: Path) -
         r, conv = runner(
             srv, _named(TWO), laya=laya_picks("c-name"), conv=PolicyConversation(confirm_answer=False)
         )
-        res = await r.run("Alert dikhao, naam Asha likho", spoken=True)
+        res = await r.run("Client delete karo, naam Asha likho", spoken=True)
     assert res.status == TaskStatus.cancelled and res.outcome == "cancelled"
     assert not app.acts and app.find("name").value == ""  # type: ignore[union-attr]
     kind, req = conv.asked[0]
@@ -466,7 +466,7 @@ async def test_spoken_several_requests_approved_acts(voxos_home: Path) -> None:
     app = form_app()
     async with serve_app(voxos_home, app) as srv:
         r, conv = runner(srv, _named(TWO), laya=laya_picks("c-name"))
-        res = await r.run("Alert dikhao, naam Asha likho", spoken=True)
+        res = await r.run("Client delete karo, naam Asha likho", spoken=True)
     assert res.status == TaskStatus.done, res.message
     assert app.find("name").value == "Asha"  # type: ignore[union-attr]
     assert [k for k, _ in conv.asked] == ["confirm"]
@@ -478,6 +478,7 @@ async def test_spoken_several_requests_approved_acts(voxos_home: Path) -> None:
         (TWO, False),  # typed: the user wrote both, nothing to check
         (["naam Asha likho"], True),
         (["Naam Asha likho", "naam  asha likho"], True),  # the same request twice
+        (["alert dikhao", "naam Asha likho"], True),  # several, all harmless (ADR-0023): no read-back
     ],
 )
 async def test_requests_check_only_for_spoken_and_several(

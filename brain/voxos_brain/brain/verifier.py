@@ -93,6 +93,14 @@ class Verifier:
             if t == ConditionType.app_frontmost:
                 r = await perceive(self.server, settle=settle, max_candidates=1)
                 return Check(r.app.bundle_id == cond.bundle_id, f"frontmost {r.app.bundle_id}", r.state_hash)
+            if t == ConditionType.app_not_running:
+                try:
+                    await perceive(self.server, bundle_id=cond.bundle_id, max_candidates=1)
+                except PerceptionFailed as e:
+                    if e.code == "perceive.app_not_running":
+                        return Check(True, f"{cond.bundle_id} is not running")
+                    raise
+                return Check(False, f"{cond.bundle_id} is still running")
             if t in (ConditionType.file_exists, ConditionType.file_contains):
                 return await asyncio.to_thread(_file_check, cond)
             if t == ConditionType.clipboard_equals:

@@ -12,7 +12,7 @@ BRAIN_EXTRAS ?= --extra laya
 
 .PHONY: help bootstrap schemas schemas-check lint lint-py lint-swift lint-web typecheck test test-py test-swift \
 	test-bench test-perception test-live test-providers providers eval-core eval-phase2 eval-web eval-vision eval-safety eval-replay perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
-	eval-selftest eval-latency eval-real-apps clean
+	eval-selftest eval-latency eval-real-apps eval-real-desktop clean
 
 help: ## Show targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -152,6 +152,9 @@ eval-latency: ## Phase 11: latency suite on bench-native (agent; credit; hands o
 
 eval-real-apps: ## Phase 11: real_apps suite (Calculator, Reminders; independent checker; credit; moves the pointer)
 	scripts/eval_latency.sh real_apps
+
+eval-real-desktop: ## Phase 11 S20: real_desktop (open/quit/minimise/close, no-window apps, cross-app; credit; hands off)
+	scripts/eval_latency.sh real_desktop
 
 clean: ## Remove build outputs
 	rm -rf build $(SWIFT_PKG)/.build $(BENCH_NATIVE)/.build

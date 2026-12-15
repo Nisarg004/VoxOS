@@ -212,7 +212,11 @@ public final class Perceiver: @unchecked Sendable {
             roots.append((child, "AXMenu[\(menuIndex)]"))
             menuIndex += 1
         }
-        if roots.isEmpty { throw PerceptionError.noWindow(target.bundleID) }
+        // No window and no open menu: a running app with nothing open is a normal state (a fresh launch, the
+        // last window closed). It reads as an empty screen, not an error (ADR-0023); the brain plans from it.
+        if roots.isEmpty {
+            return FlatRead(flat: [], windowInfo: nil, windowFrame: nil, url: nil, nodesRead: 0, truncated: false)
+        }
 
         var nodesRead = 0
         var truncated = false

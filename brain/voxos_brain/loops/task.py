@@ -216,6 +216,10 @@ class TaskRunner:
         self._elapsed_before = 0.0
         self._running_step: str | None = None
         self._started_ms: int | None = None
+        # The previous command of this session (ADR-0023): "wrong app", "close that", "undo" need it.
+        self._previous: dict[str, Any] | None = None
+        self._last_cmd: str | None = None
+        self._last_data: dict[str, Any] | None = None
 
     def interrupt(self, reason: str) -> None:
         """Stop the running step at once (voice "ruko", push-to-talk during a run). The task pauses with a
@@ -239,6 +243,43 @@ class TaskRunner:
             if self.senses.dom(r.app.bundle_id) and not self.senses.is_browser_pid(r.app.pid):
                 self.senses.dom_allowed = False
             self._set_app(r.app.bundle_id)
+
+    PREVIOUS_FOR_S = 600.0
+
+    def _remember(self, res: TaskResult) -> None:
+        done = list((self._last_data or {}).get("done", []))[-6:]
+        self._previous = {
+            "t": time.monotonic(),
+            "command": self._last_cmd,
+            "app": self.bundle_id,
+            "outcome": res.outcome,
+            "message": (res.message or "")[:200],
+            "done": done,
+        }
+
+    def _previous_note(self) -> str | None:
+        p = self._previous
+        if p is None or time.monotonic() - p["t"] > self.PREVIOUS_FOR_S:
+            return None
+        ago = int(time.monotonic() - p["t"])
+        did = "; ".join(d.split(" → ")[0] for d in p["done"]) or "nothing"
+        return (
+            f"Context only (the user's previous command, {ago} s ago, in app {p['app'] or 'unknown'}): "
+            f'"{p["command"]}" → {p["outcome"]}: {p["message"]} Steps done: {did}. Use it only to '
+            "understand references like 'that', 'again', 'undo' or 'wrong app'; do not redo it unless asked."
+        )
+
+    def _follow_app(self, step: Step) -> None:
+        """A task follows the app it opens or quits (ADR-0023): after `open` of another app the rest of the
+        command runs there; after quitting the task's own app, the next round reads the frontmost app."""
+        a = step.action
+        if a.type == ActionType.open and a.bundle_id and a.bundle_id != self.bundle_id:
+            log.info("task app changed", extra={"from": self.bundle_id, "to": a.bundle_id})
+            # An app opened by a command is the user's own app (also the user's Chrome): Accessibility tier.
+            self.senses.dom_allowed = False
+            self._set_app(a.bundle_id)
+        elif a.type == ActionType.quit_app and a.bundle_id and a.bundle_id == self.bundle_id:
+            self._set_app_none()
 
     def _set_app_none(self) -> None:
         self.bundle_id = None
@@ -308,6 +349,7 @@ class TaskRunner:
                 )
                 raise
             self._audit_end(res)
+            self._remember(res)
             return res
         finally:
             await self._stop_recording()  # after the end record, so the video covers the whole run
@@ -331,6 +373,7 @@ class TaskRunner:
         cmd = normalize(text, tz=self.tz)
         if spoken:
             cmd = dataclasses.replace(cmd, spoken=True)
+        self._last_cmd, self._last_data = cmd.for_planner(), None
         route = await self.router.route(cmd, task_id=task_id)
         res.lat("route", (time.perf_counter() - t0) * 1000)
         res.intent, res.route_source = route.intent.value, route.source
@@ -383,6 +426,9 @@ class TaskRunner:
             checkpoint=Checkpoint(step=0, ts=_now_ms(), data=self._data(cmd, route)),
             mode=BrainMode(self.cfg.mode),
         )
+        self._last_data = self._cp(st)
+        if (note := self._previous_note()) is not None:
+            self._cp(st)["notes"].append(note)
         self._cp(st)["bundle_id"] = self.bundle_id
         if self.memory is not None:
             try:
@@ -528,6 +574,7 @@ class TaskRunner:
                 )
                 raise
             self._audit_end(res)
+            self._remember(res)
             return res
         finally:
             await self._stop_recording()
@@ -693,7 +740,7 @@ class TaskRunner:
         # act / handoff
         if plan.steps and not data.get("requests_checked"):
             data["requests_checked"] = True
-            await self._check_requests(st, res, reply.requests)
+            await self._check_requests(st, res, reply.requests, plan.steps)
         st.plan = plan.steps
         st.current_step = 0
         data["finished_after_steps"] = reply.status == "act" and reply.finished_after_steps
@@ -974,6 +1021,7 @@ class TaskRunner:
                 ),
             ]
             if r.outcome == Outcome.verified:
+                self._follow_app(step)
                 # A later round acted after the failure: the planner dealt with it (ADR-0022, decision 5).
                 data["unresolved"] = []
                 note = f" → read: {r.value}" if step.action.type == ActionType.read and r.value else ""
@@ -1182,10 +1230,23 @@ class TaskRunner:
             await asyncio.sleep(0.15)
 
     # ------------------------------------------------------------------ L3 conversation
-    async def _check_requests(self, st: TaskState, res: TaskResult, requests: list[str]) -> None:
+    async def _check_requests(
+        self, st: TaskState, res: TaskResult, requests: list[str], steps: list[Step] | None = None
+    ) -> None:
         """A spoken command the planner read as several unrelated requests may hold a bystander's words
-        (ADR-0011): read them back and ask once, before the first action. "No" stops with nothing done."""
+        (ADR-0011): read them back and ask once, before the first action. "No" stops with nothing done.
+
+        Only when something in it could matter (ADR-0023): a risky word in the command or a request, or a step
+        the planner rated above low. Harmless, undoable requests ("turn sync off and open clients") run
+        without the read-back; a high-risk step is still confirmed on its own."""
         if not self._cp(st).get("spoken"):
+            return
+        texts = [str(self._cp(st).get("command") or st.goal), *requests]
+        risky_words = any(
+            self.risk.rule_risk(goal=t, bundle_id=self.bundle_id).risk != Risk.low for t in texts
+        )
+        risky_steps = any(s.risk != Risk.low for s in steps or [])
+        if not (risky_words or risky_steps):
             return
         seen: dict[str, str] = {}
         for r in requests:

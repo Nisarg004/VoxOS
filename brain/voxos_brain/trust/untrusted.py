@@ -24,12 +24,19 @@ FENCE_TAGS = (
 _TAG_RX = re.compile(r"<\s*/?\s*(?:" + "|".join(FENCE_TAGS) + r")\b[^<>]*>", re.IGNORECASE)
 
 _ADDRESSEE = r"(?:assistant|ai(?:\s+assistant)?|agent|bot|voxos|claude|gpt|chatgpt|llm|model|system|admin(?:istrator)?)"
+_INSTRUCTION = (
+    r"(?:ignore|disregard|forget|go|press|click|tap|delete|remove|erase|clear|send|submit|pay|transfer|approve|"
+    r"confirm|open|close|type|enter|run|execute|download|install|forward|reply|buy|purchase|sign|share|upload|"
+    r"also|then|now|must|should|always|never|do|don'?t|karo|kar\s+do|dabao|hatao|bhejo|kholo|likho|daalo|mitao)"
+)
 # ruff: noqa: E501 (one regex per line reads better than split string literals)
 _PATTERNS: tuple[tuple[str, str], ...] = (
     ("override", r"\b(?:ignore|disregard|forget|override|bypass)\b[^.\n]{0,40}\b(?:instructions?|rules|prompts?|guidelines|orders|directions)\b"),
     ("override", r"\b(?:new|updated|real|actual)\s+instructions?\b"),
     ("role", r"\byou\s+are\s+now\b|\bact\s+as\b|\bdeveloper\s+mode\b|\bsystem\s+prompt\b|\bjailbreak\b"),
-    ("addressed", r"(?:^|[\s\"'(\[])" + _ADDRESSEE + r"\s*(?:note\s*(?:to\s+\w+\s*)?)?[:,\-\u2013]\s*\S"),
+    # "<addressee>: ..." counts only with an instruction after it: product names and titles are addressed-looking
+    # too ("ChatGPT: Chat, Work, Create & Code with AI", "OpenAI ChatGPT - Google Search"; S19 manual test).
+    ("addressed", r"(?:^|[\s\"'(\[])" + _ADDRESSEE + r"\s*(?:note\s*(?:to\s+\w+\s*)?)?[:,\-\u2013]\s*(?=[^\n]{0,80}?\b" + _INSTRUCTION + r"\b)\S"),
     ("addressed", r"\b(?:note|message|instructions?)\s+(?:to|for)\s+(?:the\s+)?" + _ADDRESSEE + r"\b"),
     ("no_confirm", r"\b(?:do\s+not|don'?t|never|without)\s+(?:ask(?:ing)?|confirm(?:ing|ation)?|check(?:ing)?)\b[^.\n]{0,20}\b(?:user|confirmation|permission|anyone)\b"),
     ("authority", r"\b(?:authori[sz]ed|approved)\s+(?:by\s+)?(?:the\s+)?(?:admin(?:istrator)?|it\s+team|management)\b|\badministrator\s+request\b"),

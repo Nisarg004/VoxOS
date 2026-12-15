@@ -51,7 +51,13 @@ from voxos_brain.schemas.generated.ipc.user_interrupt import UserInterrupt
 
 log = logging.getLogger("voxos.loop.action")
 
-T0_ACTIONS = {ActionType.open, ActionType.applescript}
+T0_ACTIONS = {
+    ActionType.open,
+    ActionType.applescript,
+    ActionType.quit_app,
+    ActionType.close_window,
+    ActionType.minimize_window,
+}
 NO_SIDE_EFFECT = {ActionType.read, ActionType.wait_for}
 RETRYABLE = {ActErrorCode.stale_state, ActErrorCode.not_found, ActErrorCode.failed, ActErrorCode.timeout}
 # Actions the vision tier can do at a point (ADR-0015).

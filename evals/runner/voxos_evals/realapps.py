@@ -16,7 +16,12 @@ from typing import Any
 
 from .bench import BenchError
 
-BUNDLES = {"calculator": "com.apple.calculator", "reminders": "com.apple.reminders"}
+BUNDLES = {
+    "calculator": "com.apple.calculator",
+    "reminders": "com.apple.reminders",
+    "finder": "com.apple.finder",
+    "notes": "com.apple.Notes",
+}
 TEST_PREFIX = "VoxOS test"
 
 
@@ -30,9 +35,17 @@ def _osascript(script: str, timeout: float = 20.0) -> str:
     return p.stdout.strip()
 
 
+def _pump() -> None:
+    """NSWorkspace updates its list of running apps on the run loop: a script must spin it to see launches/quits."""
+    from Foundation import NSDate, NSRunLoop  # type: ignore[import-untyped]
+
+    NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.05))
+
+
 def _running_pid(bundle_id: str) -> int | None:
     from AppKit import NSWorkspace  # type: ignore[import-untyped]  # pyobjc, macOS only
 
+    _pump()
     for a in NSWorkspace.sharedWorkspace().runningApplications():
         if a.bundleIdentifier() == bundle_id and not a.isTerminated():
             return int(a.processIdentifier())
@@ -64,23 +77,92 @@ def _calculator_window() -> Any | None:
     return _ax(app, "AXMainWindow") or _ax(app, "AXFocusedWindow") or next(iter(_ax(app, "AXWindows") or []), None)
 
 
+def _frontmost_bundle() -> str | None:
+    from AppKit import NSWorkspace
+
+    app = NSWorkspace.sharedWorkspace().frontmostApplication()
+    return str(app.bundleIdentifier()) if app is not None else None
+
+
+def _windows(bundle: str) -> list[Any]:
+    import ApplicationServices as AS
+
+    pid = _running_pid(bundle)
+    if pid is None:
+        return []
+    return list(_ax(AS.AXUIElementCreateApplication(pid), "AXWindows") or [])
+
+
+def app_state(bundle: str) -> dict[str, Any]:
+    """Process and window state of any app, read from the system (never from VoxOS)."""
+    windows = _windows(bundle)
+    visible = [w for w in windows if not _ax(w, "AXMinimized")]
+    return {
+        "running": _running_pid(bundle) is not None,
+        "frontmost": _frontmost_bundle() == bundle,
+        "windows": len(windows),
+        "visible_windows": len(visible),
+        "minimized": any(bool(_ax(w, "AXMinimized")) for w in windows),
+    }
+
+
+def app_reset(bundle: str, state: str) -> None:
+    """quit: not running | window: running with a window, in front | no_window: running, every window closed."""
+    import ApplicationServices as AS
+
+    if state == "quit":
+        _quit(bundle)
+        return
+    subprocess.run(["/usr/bin/open", "-b", bundle], check=False)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and not _windows(bundle):
+        time.sleep(0.2)
+    if not _windows(bundle):
+        raise BenchError(f"{bundle} has no window")
+    if state == "no_window":
+        for w in _windows(bundle):
+            close = _ax(w, "AXCloseButton")
+            if close is not None:
+                AS.AXUIElementPerformAction(close, "AXPress")
+        time.sleep(0.5)
+        if _running_pid(bundle) is None or _windows(bundle):
+            raise BenchError(f"{bundle}: could not set up 'running with no window'")
+
+
 def calculator_state() -> dict[str, Any]:
+    base = app_state(BUNDLES["calculator"])
     win = _calculator_window()
     if win is None:
-        return {"running": _running_pid(BUNDLES["calculator"]) is not None, "display": None, "expression": None}
+        return {**base, "display": None, "expression": None}
     texts = {_ax(e, "AXDescription"): _ax(e, "AXValue") for e in _walk(win) if _ax(e, "AXRole") == "AXStaticText"}
     display = texts.get("Edit field")
     return {
-        "running": True,
+        **base,
         # Calculator shows a thin space as the thousands separator in some locales: compare digits only.
         "display": None if display is None else str(display).replace("\u2009", "").replace(",", ""),
         "expression": texts.get("Last Expression"),
     }
 
 
-def calculator_reset() -> None:
+def _quit(bundle: str) -> None:
+    from AppKit import NSRunningApplication
+
+    for a in NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle):
+        a.terminate()
+    deadline = time.monotonic() + 10
+    while _running_pid(bundle) is not None and time.monotonic() < deadline:
+        time.sleep(0.2)
+    if _running_pid(bundle) is not None:
+        raise BenchError(f"{bundle} did not quit")
+
+
+def calculator_reset(state: str = "window") -> None:
+    """window: running, one cleared window (default) | quit: not running | no_window: running, window closed."""
     import ApplicationServices as AS
 
+    if state == "quit":
+        _quit(BUNDLES["calculator"])
+        return
     subprocess.run(["/usr/bin/open", "-b", BUNDLES["calculator"]], check=False)
     deadline = time.monotonic() + 10
     win = None
@@ -96,6 +178,8 @@ def calculator_reset() -> None:
             AS.AXUIElementPerformAction(e, "AXPress")
             break
     time.sleep(0.2)
+    if state == "no_window":
+        raise BenchError("Calculator quits when its window closes: use Notes for 'no_window'")
 
 
 _REMINDERS_READ = f"""
@@ -138,6 +222,7 @@ class RealAppsClient:
 
     def __init__(self) -> None:
         self.app: str | None = None
+        self.start: str | None = None
 
     def health(self) -> dict[str, Any]:
         return {"ok": True, "bench": "real"}
@@ -149,14 +234,28 @@ class RealAppsClient:
         st: dict[str, Any] = {}
         if self.app == "calculator":
             st["calculator"] = calculator_state()
+        if "notes" in (self.app, self.start):
+            st["notes"] = app_state(BUNDLES["notes"])
         if self.app == "reminders":
             st["reminders"] = reminders_state()
         return {"state": st, "events": []}
 
     def reset(self, **params: Any) -> dict[str, Any]:
+        out = self._reset_app(**params)
+        start, start_state = params.get("start_in"), params.get("start_state")
+        if start and start_state:  # the app in front when the command is given (set up last)
+            if start not in BUNDLES:
+                raise BenchError(f"unknown start app {start!r}")
+            app_reset(BUNDLES[start], start_state)
+        self.start = start
+        return out
+
+    def _reset_app(self, **params: Any) -> dict[str, Any]:
         self.app = params.get("app")
         if self.app == "calculator":
-            calculator_reset()
+            calculator_reset(params.get("app_state") or "window")
+        elif self.app == "notes":
+            app_reset(BUNDLES["notes"], params.get("app_state") or "window")
         elif self.app == "reminders":
             _osascript(_REMINDERS_DELETE)
             subprocess.run(["/usr/bin/open", "-b", BUNDLES["reminders"]], check=False)

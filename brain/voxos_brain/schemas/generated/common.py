@@ -135,6 +135,9 @@ class ActionType(StrEnum):
     applescript = "applescript"
     wait_for = "wait_for"
     read = "read"
+    quit_app = "quit_app"
+    close_window = "close_window"
+    minimize_window = "minimize_window"
 
 
 class ScrollDirection(StrEnum):
@@ -172,6 +175,7 @@ class ConditionType(StrEnum):
     ocr_text_contains = "ocr_text_contains"
     vlm_judgement = "vlm_judgement"
     screen_changed = "screen_changed"
+    app_not_running = "app_not_running"
 
 
 class Condition(BaseModel):

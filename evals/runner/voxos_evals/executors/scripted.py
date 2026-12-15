@@ -41,7 +41,7 @@ def bundle_for(case: Case) -> str | None:
     if case.bench == "real":
         from ..realapps import BUNDLES as REAL
 
-        return REAL.get(case.preconditions.app or "")
+        return REAL.get(case.preconditions.start_in or case.preconditions.app or "")
     return BUNDLES.get(case.bench)
 
 
