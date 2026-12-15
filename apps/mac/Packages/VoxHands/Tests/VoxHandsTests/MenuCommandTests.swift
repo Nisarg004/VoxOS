@@ -112,6 +112,20 @@ struct MenuCommandTests {
         #expect(MenuMatch.isRisky("mita do") && MenuMatch.isRisky("File Return"))
     }
 
+    @Test func nativeAppOpsWinOverTheSameMenuTitle() {
+        let items = [Self.item("Safari > Hide Safari", "H"), Self.item("Safari > Quit Safari", "Q")]
+        let c = FastCompiler(index: Self.index)
+        guard
+            case .program(let p) = c.compile(
+                "hide safari", id: "c", taskApp: "com.apple.Safari", menus: ["com.apple.Safari": items],
+                running: Self.running)
+        else {
+            Issue.record("no program")
+            return
+        }
+        #expect(p.steps.map(\.op) == [.appHide])
+    }
+
     @Test func unknownAppMenusAreRequested() {
         let c = FastCompiler(index: Self.index)
         #expect(

@@ -374,6 +374,9 @@ extension FastCompiler {
         }
         let items = menus[target]
         if intent == nil {
+            // A native app op ("hide calculator", "quit safari") wins over the same words as a menu title ("Hide
+            // Calculator"): it is verified by NSWorkspace events (S22 gate review: 53 → 530 ms otherwise).
+            if Self.parse(clause) != nil { return nil }
             // An exact menu title of the app in front ("show sidebar"); only when its menus are known.
             guard let items, let item = MenuMatch.exactTitle(rest, in: items) else { return nil }
             return .steps(

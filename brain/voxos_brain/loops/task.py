@@ -650,6 +650,8 @@ class TaskRunner:
                 continue
             if r.program is None:
                 return None
+            if r.compile_ms is not None:
+                res.lat("fast_compile", r.compile_ms)  # compiled by the dry run
             program = self._fast_risk(r.program, cmd)
             if program is None:
                 return None  # high risk: the planner path, which asks the user first
@@ -744,8 +746,6 @@ class TaskRunner:
             )
         if r.total_ms is not None:
             res.lat("fast_app", r.total_ms)
-        if r.compile_ms is not None:
-            res.lat("fast_compile", r.compile_ms)
         self._audit(
             "fast",
             task_id,
