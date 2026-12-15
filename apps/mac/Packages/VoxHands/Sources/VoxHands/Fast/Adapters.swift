@@ -453,13 +453,8 @@ extension ActionExecutor {
             let want = WhatsAppChat.key(name)
             guard await FastExecutor.axWait(pid: pid, timeout: .seconds(3), { WhatsAppChat.openChat(pid: pid) == want })
             else { throw ActFailure(.failed, "the chat \(name) did not open") }
-            let typed = try WhatsAppChat.type(text, pid: pid)
-            if FastExecutor.loose(typed).contains(FastExecutor.loose(text)) { return ("ax_whatsapp_chat", typed) }
-            // WhatsApp's message box ignores AX text writes (S23b): the safe paste (clipboard saved and restored,
-            // ⌘V to WhatsApp only; never Enter).
-            guard let box = WhatsAppChat.composer(pid: pid) else { throw ActFailure(.notFound, "no message box") }
-            try await safePaste(text, element: box, pid: pid, replace: false)
-            return ("safe_paste_whatsapp_chat", AXActions.stringValue(box))
+            // No paste fallback: when the box can't take focus, ⌘V would land elsewhere (S23b).
+            return ("ax_whatsapp_chat", try WhatsAppChat.type(text, pid: pid))
         case .messageDraft:
             guard let url = MessageURL.make(app: action.bundleID, handle: args?.handle, text: args?.text) else {
                 throw ActFailure(.failed, "message.draft needs a recipient and text")
@@ -617,7 +612,11 @@ enum WhatsAppChat {
         guard let box = composer(pid: pid) else { throw ActFailure(.notFound, "no message box in WhatsApp") }
         AXUIElementSetAttributeValue(box, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         if ActionExecutor.isSecure(box) { throw ActFailure(.handoffRequiredSecureField, "secure field") }
-        let err = AXUIElementSetAttributeValue(box, kAXSelectedTextAttribute as CFString, text as CFString)
+        // WhatsApp's box ignores AXSelectedText writes (they report success) but takes its whole value (S23b):
+        // what was already there stays, the text is added after it.
+        let before = attr(box, kAXValueAttribute) ?? ""
+        let joined = before.isEmpty ? text : before + (before.hasSuffix(" ") ? "" : " ") + text
+        let err = AXUIElementSetAttributeValue(box, kAXValueAttribute as CFString, joined as CFString)
         guard err == .success else {
             throw ActFailure(.failed, "typing into the message box failed (AXError \(err.rawValue))")
         }
