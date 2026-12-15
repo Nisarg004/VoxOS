@@ -780,7 +780,7 @@ class RealAppsClient:
             whatsapp_close_chat()
             st0 = whatsapp_state()
             if st0["open_chat"]:
-                raise BenchError(f"a WhatsApp chat is still open: {st0['open_chat']!r}")
+                raise BenchError("a WhatsApp chat is still open (its name is not recorded)")
         if "finder" in self.checks:  # a known front window (Home) that no case's folder is
             subprocess.run(["/usr/bin/open", _home()], check=False)
             time.sleep(0.8)
