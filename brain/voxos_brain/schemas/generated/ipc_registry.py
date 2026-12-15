@@ -15,6 +15,8 @@ from .ipc.config_set import ConfigSet
 from .ipc.confirm_request import ConfirmRequest
 from .ipc.earcon import Earcon
 from .ipc.error import ErrorMessage
+from .ipc.fast_result import FastResult
+from .ipc.fast_run import FastRun
 from .ipc.handoff_request import HandoffRequest
 from .ipc.health_ping import HealthPing
 from .ipc.health_pong import HealthPong
@@ -67,6 +69,8 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "confirm.request": ConfirmRequest,
     "earcon": Earcon,
     "error": ErrorMessage,
+    "fast.result": FastResult,
+    "fast.run": FastRun,
     "handoff.request": HandoffRequest,
     "health.ping": HealthPing,
     "health.pong": HealthPong,
@@ -121,6 +125,8 @@ DIRECTIONS: dict[str, str] = {
     "confirm.request": "brain->app",
     "earcon": "brain->app",
     "error": "both",
+    "fast.result": "app->brain",
+    "fast.run": "brain->app",
     "handoff.request": "brain->app",
     "health.ping": "both",
     "health.pong": "both",

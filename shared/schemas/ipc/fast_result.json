@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/fast_result.json",
+  "title": "FastResult",
+  "type": "object",
+  "description": "App → brain: the fast path's outcome. handled = compiled and run (ok says whether every step verified); ask = an app name matched two apps closely; pass = not for the fast path (the brain plans it).",
+  "properties": {
+    "command_id": {"type": "string"},
+    "status": {"type": "string", "enum": ["handled", "ask", "pass"]},
+    "ok": {"type": "boolean"},
+    "reason": {"type": "string"},
+    "program": {"$ref": "../voxscript.json"},
+    "steps": {"type": "array", "items": {"$ref": "#/$defs/FastStepTrace"}},
+    "compile_ms": {"type": "number"},
+    "total_ms": {"type": "number"},
+    "speak": {"type": "string"},
+    "ask_name": {"type": "string"},
+    "options": {"type": "array", "items": {"$ref": "#/$defs/FastOption"}}
+  },
+  "required": ["command_id", "status"],
+  "additionalProperties": false,
+  "$defs": {
+    "FastStepTrace": {
+      "title": "FastStepTrace",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "op": {"type": "string"},
+        "ok": {"type": "boolean"},
+        "channel": {"type": "string", "description": "how it was done: workspace, coreaudio, local, ..."},
+        "start_ms": {"type": "number", "description": "from the start of the run"},
+        "end_ms": {"type": "number"},
+        "verified_by": {"type": "string", "description": "the event or read that proved it"},
+        "value": {"type": "string"},
+        "error": {"type": "string"}
+      },
+      "required": ["id", "op", "ok"],
+      "additionalProperties": false
+    },
+    "FastOption": {
+      "title": "FastOption",
+      "type": "object",
+      "properties": {"bundle_id": {"type": "string"}, "name": {"type": "string"}, "score": {"type": "number"}},
+      "required": ["bundle_id", "name"],
+      "additionalProperties": false
+    }
+  }
+}

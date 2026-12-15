@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/fast_run.json",
+  "title": "FastRun",
+  "type": "object",
+  "description": "Brain → app (ADR-0024): compile and run a command on the app's fast path, before any planning. Answered with fast.result.",
+  "properties": {
+    "command_id": {"type": "string"},
+    "text": {"type": "string", "description": "the command as normalised by the brain (numbers as digits)"},
+    "original": {"type": "string"},
+    "bundle_id": {"type": "string", "description": "the task's app when it is fixed (pinned / chosen); else the app uses the frontmost app"},
+    "resolved": {"type": "object", "additionalProperties": {"type": "string"}, "description": "app name → bundle id the user chose after an `ask`"},
+    "dry_run": {"type": "boolean", "description": "compile and resolve only, act on nothing (evals of the resolver)"}
+  },
+  "required": ["command_id", "text"],
+  "additionalProperties": false
+}

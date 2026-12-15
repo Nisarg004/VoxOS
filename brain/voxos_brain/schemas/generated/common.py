@@ -138,6 +138,8 @@ class ActionType(StrEnum):
     quit_app = "quit_app"
     close_window = "close_window"
     minimize_window = "minimize_window"
+    hide_app = "hide_app"
+    set_volume = "set_volume"
 
 
 class ScrollDirection(StrEnum):

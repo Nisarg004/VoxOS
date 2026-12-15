@@ -180,7 +180,9 @@
         "read",
         "quit_app",
         "close_window",
-        "minimize_window"
+        "minimize_window",
+        "hide_app",
+        "set_volume"
       ]
     },
     "Action": {

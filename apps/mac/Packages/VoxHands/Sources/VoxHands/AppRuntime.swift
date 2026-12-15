@@ -20,6 +20,8 @@ public final class AppRuntime {
     public let teach: TeachRecorder
     /// The run recorder (ADR-0019): screen recordings of runs, when the brain asks for one.
     public let recorder: RecorderResponder
+    /// The fast path (ADR-0024): T0 compiler + executor for `fast.run`.
+    public let fast: FastResponder
 
     public init(log: Log, presenter: (any PreviewPresenter)? = nil) {
         self.presenter = presenter
@@ -31,6 +33,7 @@ public final class AppRuntime {
         let executor = ActionExecutor(
             guardState: guardState, store: store, log: log, presenter: presenter, vision: perception.vision)
         hands = HandsResponder(executor: executor, guardState: guardState, log: log)
+        fast = FastResponder(hands: executor, log: log)
         voice = VoiceResponder(log: log)
         teach = TeachRecorder(log: log)
         recorder = RecorderResponder(log: log)
@@ -66,6 +69,8 @@ public final class AppRuntime {
         let handsStream = client.messages()
         let teachStream = client.messages()
         let recordStream = client.messages()
+        let fastStream = client.messages()
+        let fast = fast
         let recorder = recorder
         let teachResponder = TeachResponder(recorder: teach)
         let env = ProcessInfo.processInfo.environment
@@ -79,7 +84,8 @@ public final class AppRuntime {
             async let act: Void = hands.run(client: client, messages: handsStream)
             async let learn: Void = teachResponder.run(client: client, messages: teachStream)
             async let record: Void = recorder.run(client: client, messages: recordStream)
-            _ = await (eyes, act, learn, record)
+            async let quick: Void = fast.run(client: client, messages: fastStream)
+            _ = await (eyes, act, learn, record, quick)
             ear.cancel()
         }
     }

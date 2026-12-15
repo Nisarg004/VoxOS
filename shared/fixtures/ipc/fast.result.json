@@ -1,0 +1,53 @@
+{
+  "id": "00000000-0000-4000-8000-000000000202",
+  "type": "fast.result",
+  "ts": 1797350000000,
+  "payload": {
+    "command_id": "c1",
+    "status": "handled",
+    "ok": true,
+    "program": {
+      "id": "c1",
+      "utterance": "WhatsApp kholo",
+      "lang": "hinglish",
+      "tier": "t0",
+      "steps": [
+        {
+          "id": "s1",
+          "op": "app.open",
+          "app": "net.whatsapp.WhatsApp",
+          "app_name": "WhatsApp",
+          "args": {},
+          "after": [],
+          "risk": "low",
+          "reversible": true
+        }
+      ],
+      "speak": "WhatsApp open hai"
+    },
+    "steps": [
+      {
+        "id": "s1",
+        "op": "app.open",
+        "ok": true,
+        "channel": "workspace",
+        "start_ms": 1.2,
+        "end_ms": 182.5,
+        "verified_by": "didActivateApplication",
+        "value": "net.whatsapp.WhatsApp"
+      }
+    ],
+    "compile_ms": 2.1,
+    "total_ms": 185.0,
+    "speak": "WhatsApp open hai",
+    "ask_name": "notes",
+    "options": [
+      {
+        "bundle_id": "com.apple.Notes",
+        "name": "Notes",
+        "score": 0.91
+      }
+    ]
+  },
+  "task_id": "t1"
+}

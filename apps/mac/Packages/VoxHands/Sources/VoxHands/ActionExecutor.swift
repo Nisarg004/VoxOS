@@ -338,6 +338,8 @@ public actor ActionExecutor {
         case .actionTypeOpen: return try await open(action)
         case .applescript: return try await appleScript(action)
         case .quitApp: return try await quitApp(action)
+        case .hideApp: return try await hideApp(action)
+        case .setVolume: return try setVolume(action.value ?? "")
         case .closeWindow, .minimizeWindow: return try windowAction(action)
         case .waitFor: throw ActFailure(.unsupported, "wait_for is evaluated by the brain's verifier")
         case .read: return try await read(action, target)
@@ -643,6 +645,47 @@ public actor ActionExecutor {
         guard let asked = state else { return ("not_running", nil) }
         guard asked else { throw ActFailure(.failed, "\(id) refused to quit") }
         return ("terminate", nil)
+    }
+
+    /// Hides an app (as ⌘H would): reversible, nothing closes.
+    func hideApp(_ action: Action) async throws -> (String, String?) {
+        guard let id = action.bundleID else { throw ActFailure(.notFound, "hide_app needs bundle_id") }
+        let state: String? = await MainActor.run {
+            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { !$0.isTerminated }
+            guard !apps.isEmpty else { return nil }
+            if apps.allSatisfy(\.isHidden) { return "already_hidden" }
+            return apps.map { $0.hide() }.contains(true) ? "hide" : "refused"
+        }
+        guard let state else { throw ActFailure(.notFound, "\(id) is not running") }
+        guard state != "refused" else { throw ActFailure(.failed, "\(id) refused to hide") }
+        return (state, nil)
+    }
+
+    /// The default output's volume: "level:N" (0–100), "delta:±N", "mute:true|false". Read back to verify.
+    func setVolume(_ spec: String) throws -> (String, String?) {
+        let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { throw ActFailure(.failed, "set_volume needs level:N, delta:N or mute:B") }
+        switch parts[0] {
+        case "mute":
+            let on = parts[1] == "true"
+            guard SystemVolume.setMuted(on), SystemVolume.muted() == on else {
+                throw ActFailure(.failed, "the output device did not change its mute state")
+            }
+            return ("coreaudio_mute", on ? "muted" : "unmuted")
+        case "level", "delta":
+            guard let n = Int(parts[1]), let now = SystemVolume.get() else {
+                throw ActFailure(.failed, "the output device has no volume control")
+            }
+            let target = parts[0] == "level" ? Float(n) / 100 : now + Float(n) / 100
+            let clamped = min(max(target, 0), 1)
+            if clamped > 0, SystemVolume.muted() == true { _ = SystemVolume.setMuted(false) }
+            guard SystemVolume.set(clamped), let after = SystemVolume.get(), abs(after - clamped) < 0.02 else {
+                throw ActFailure(.failed, "the volume did not change")
+            }
+            return ("coreaudio_volume", String(Int((after * 100).rounded())))
+        default:
+            throw ActFailure(.failed, "unknown volume spec \(spec)")
+        }
     }
 
     /// Closes or minimises the app's focused (else main) window through its own AX close button / minimised

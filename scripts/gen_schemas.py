@@ -82,7 +82,7 @@ def gen_python(types: dict[str, dict[str, str]]) -> None:
 
 
 def gen_swift(types: dict[str, dict[str, str]]) -> None:
-    files = ["envelope.json", "step.json", "task_state.json", "skill.json"]
+    files = ["envelope.json", "step.json", "task_state.json", "skill.json", "voxscript.json"]
     files += sorted(f"ipc/{p.name}" for p in (SCHEMAS / "ipc").glob("*.json"))
     with tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / "Schemas.swift"

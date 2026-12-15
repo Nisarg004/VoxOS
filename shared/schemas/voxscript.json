@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "voxscript.json",
+  "title": "VoxScript",
+  "description": "A compiled command (ADR-0024): typed steps from the capability registry, run by the app's executor. Steps form a DAG through `after`.",
+  "type": "object",
+  "properties": {
+    "id": {"type": "string"},
+    "utterance": {"type": "string"},
+    "lang": {"type": "string", "description": "en | hi | hinglish"},
+    "tier": {"type": "string", "description": "the compiler tier that produced it: t0 | t1 | t2 | t3"},
+    "steps": {"type": "array", "items": {"$ref": "#/$defs/VoxStep"}, "minItems": 1},
+    "speak": {"type": "string", "description": "what VoxOS says when it is done"}
+  },
+  "required": ["id", "utterance", "steps"],
+  "additionalProperties": false,
+  "$defs": {
+    "VoxOp": {
+      "title": "VoxOp",
+      "type": "string",
+      "enum": ["app.open", "app.activate", "app.hide", "app.quit", "url.open", "audio.volume_set", "audio.volume_step", "audio.mute", "math.eval"]
+    },
+    "VoxArgs": {
+      "title": "VoxArgs",
+      "type": "object",
+      "properties": {
+        "url": {"type": "string"},
+        "expression": {"type": "string"},
+        "level": {"type": "integer", "minimum": 0, "maximum": 100},
+        "delta": {"type": "integer", "minimum": -100, "maximum": 100},
+        "muted": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "VoxStep": {
+      "title": "VoxStep",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "op": {"$ref": "#/$defs/VoxOp"},
+        "app": {"type": "string", "description": "bundle id of the app the op acts on"},
+        "app_name": {"type": "string"},
+        "args": {"$ref": "#/$defs/VoxArgs"},
+        "after": {"type": "array", "items": {"type": "string"}},
+        "risk": {"$ref": "common.json#/$defs/Risk"},
+        "reversible": {"type": "boolean"}
+      },
+      "required": ["id", "op", "risk", "reversible"],
+      "additionalProperties": false
+    }
+  }
+}

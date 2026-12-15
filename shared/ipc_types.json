@@ -255,6 +255,16 @@
       "schema": "memory_result.json",
       "title": "MemoryResult",
       "direction": "brain->app"
+    },
+    "fast.run": {
+      "schema": "fast_run.json",
+      "title": "FastRun",
+      "direction": "brain->app"
+    },
+    "fast.result": {
+      "schema": "fast_result.json",
+      "title": "FastResult",
+      "direction": "app->brain"
     }
   }
 }

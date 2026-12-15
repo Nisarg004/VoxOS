@@ -17,6 +17,7 @@ normalize → route → [perceive → plan → validate] → per step: decision 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import logging
 import time
@@ -57,6 +58,8 @@ from voxos_brain.schemas.generated.common import (
 )
 from voxos_brain.schemas.generated.ipc.choice_request import ChoiceOption, ChoiceRequest
 from voxos_brain.schemas.generated.ipc.confirm_request import ConfirmKind, ConfirmRequest, ReadbackField
+from voxos_brain.schemas.generated.ipc.fast_result import FastResult, Status
+from voxos_brain.schemas.generated.ipc.fast_run import FastRun
 from voxos_brain.schemas.generated.ipc.handoff_request import HandoffReason, HandoffRequest
 from voxos_brain.schemas.generated.ipc.perceive_result import Candidate, PerceiveResult
 from voxos_brain.schemas.generated.ipc.provider_status import (
@@ -400,6 +403,10 @@ class TaskRunner:
             return res
         if route.intent in UNSUPPORTED:
             return await self._finish_early(res, TaskStatus.failed, "unsupported", _unsupported(route.intent))
+        if self.cfg.flags.fast_path:
+            fast = await self._try_fast(cmd, res, task_id)
+            if fast is not None:
+                return fast
         await self._bind_app()
         await self._start_recording(task_id, task_id)
         if self.skills is not None:
@@ -596,6 +603,117 @@ class TaskRunner:
         if check.ok:
             data["done"].append(f"{step.goal} ({step.action.type.value}) → verified (found done on resume)")
             st.current_step += 1
+
+    # ------------------------------------------------------------------ fast path (ADR-0024)
+    FAST_TIMEOUT_S = 20.0  # compile is milliseconds; a cold app launch can take seconds
+
+    async def _try_fast(self, cmd: Normalized, res: TaskResult, task_id: str) -> TaskResult | None:
+        """The app's T0 compiler + executor first: `handled` ends the task here, `ask` asks a one-word
+        question and tries once more, `pass` (or no app / no answer) returns None and the planner path runs
+        unchanged."""
+        resolved: dict[str, str] = {}
+        for _ in range(2):
+            req = FastRun(
+                command_id=task_id,
+                text=cmd.text,
+                original=cmd.original,
+                bundle_id=self.bundle_id,
+                resolved=resolved or None,
+            )
+            t0 = time.perf_counter()
+            try:
+                reply = await self.server.request(
+                    "fast.run", req, timeout=self.FAST_TIMEOUT_S, task_id=task_id
+                )
+            except (TimeoutError, NoClientError):
+                log.warning("fast path not answering: planning instead", extra={"task_id": task_id})
+                return None
+            res.lat("fast", (time.perf_counter() - t0) * 1000)
+            r = reply.payload
+            if not isinstance(r, FastResult) or r.status == Status.pass_:
+                return None
+            if r.status == Status.ask:
+                pick = await self._ask_app(r, task_id)
+                if pick is None:
+                    return await self._finish_early(
+                        res, TaskStatus.cancelled, "cancelled", "Okay, I didn't open anything."
+                    )
+                resolved = {r.ask_name or "": pick}
+                continue
+            return await self._finish_fast(r, res, task_id)
+        return None
+
+    async def _ask_app(self, r: FastResult, task_id: str) -> str | None:
+        hindi = self.cfg.voice.language == "hi-IN"
+        names = [o.name for o in r.options or []]
+        q = (" ya ".join(names) + "?") if hindi else ("Which one: " + " or ".join(names) + "?")
+        req = ChoiceRequest(
+            request_id=f"app-{uuid.uuid4().hex[:8]}",
+            question=q,
+            options=[ChoiceOption(id=o.bundle_id, label=o.name) for o in r.options or []],
+        )
+        pick = await self.conversation.choose(req, task_id=task_id)
+        valid = {o.bundle_id for o in r.options or []}
+        self._audit("choice", task_id, {"kind": "app", "options": names, "pick": pick}, actor="user")
+        return pick if pick in valid else None
+
+    async def _finish_fast(self, r: FastResult, res: TaskResult, task_id: str) -> TaskResult:
+        res.route_source = "fast"
+        steps = r.steps or []
+        program = r.program
+        ops = [s.op.value for s in program.steps] if program else []
+        res.intent = (
+            "open_app"
+            if ops and all(o in ("app.open", "app.activate") for o in ops)
+            else ("single_action" if len(ops) == 1 else "multi_step")
+        )
+        for s in steps:
+            res.steps.append(
+                StepResult(
+                    s.id,
+                    Outcome.verified if s.ok else Outcome.failed,
+                    attempts=1,
+                    error=s.error,
+                    method=s.channel,
+                )
+            )
+        if r.total_ms is not None:
+            res.lat("fast_app", r.total_ms)
+        if r.compile_ms is not None:
+            res.lat("fast_compile", r.compile_ms)
+        self._audit(
+            "fast",
+            task_id,
+            {
+                "program": program.model_dump(mode="json", exclude_none=True) if program else None,
+                "steps": [s.model_dump(mode="json", exclude_none=True) for s in steps],
+                "ok": r.ok,
+                "compile_ms": r.compile_ms,
+                "total_ms": r.total_ms,
+            },
+        )
+        # The app's guard was armed by the fast actions: the run is over (as a planned task's end would say).
+        with contextlib.suppress(Exception):
+            await self.server.broadcast(
+                "task.update",
+                TaskUpdate(
+                    title=res.message or "fast",
+                    status=TaskStatus.done if r.ok else TaskStatus.failed,
+                    trace_id=task_id,
+                    steps=[],
+                ),
+                task_id=task_id,
+            )
+        if r.ok:
+            hindi = self.cfg.voice.language == "hi-IN"
+            msg = r.speak or ("Ho gaya." if hindi else "Done.")
+            return await self._finish_early(res, TaskStatus.done, "done", msg)
+        return await self._finish_early(
+            res,
+            TaskStatus.failed,
+            "failed",
+            f"I couldn't finish that: {r.reason or 'a step was not verified'}.",
+        )
 
     # ------------------------------------------------------------------ the loop
     def _reset_run(self) -> None:

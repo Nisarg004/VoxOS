@@ -17,6 +17,8 @@ public enum MessageType: String, CaseIterable, Sendable {
     case confirmRequest = "confirm.request"
     case earcon = "earcon"
     case error = "error"
+    case fastResult = "fast.result"
+    case fastRun = "fast.run"
     case handoffRequest = "handoff.request"
     case healthPing = "health.ping"
     case healthPong = "health.pong"
@@ -72,6 +74,8 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .confirmRequest: return ConfirmRequest.self
         case .earcon: return Earcon.self
         case .error: return ErrorMessage.self
+        case .fastResult: return FastResult.self
+        case .fastRun: return FastRun.self
         case .handoffRequest: return HandoffRequest.self
         case .healthPing: return HealthPing.self
         case .healthPong: return HealthPong.self
@@ -128,6 +132,8 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .confirmRequest: return "brain->app"
         case .earcon: return "brain->app"
         case .error: return "both"
+        case .fastResult: return "app->brain"
+        case .fastRun: return "brain->app"
         case .handoffRequest: return "brain->app"
         case .healthPing: return "both"
         case .healthPong: return "both"

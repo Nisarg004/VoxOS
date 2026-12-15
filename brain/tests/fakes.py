@@ -60,6 +60,9 @@ class ScreenApp:
     # The run recorder (ADR-0019): every record.control, and a refusal to answer start with (e.g. permission).
     records: list[dict[str, Any]] = field(default_factory=list)
     record_refusal: str | None = None
+    # The fast path (ADR-0024): every fast.run received, and how to answer it (None = "pass").
+    fast_runs: list[dict[str, Any]] = field(default_factory=list)
+    fast: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None
 
     def elements(self) -> list[El]:
         return self.screens[self.screen]
@@ -172,6 +175,15 @@ class ScreenApp:
                 await self.ws.send(encode("act.result", self.act(env["payload"]), reply_to=env["id"]))
             elif t == "record.control":
                 await self.ws.send(encode("record.status", self.record(env["payload"]), reply_to=env["id"]))
+            elif t == "fast.run":
+                self.fast_runs.append(env["payload"])
+                reply = self.fast(env["payload"]) if self.fast else None
+                payload = reply or {
+                    "command_id": env["payload"]["command_id"],
+                    "status": "pass",
+                    "reason": "fake",
+                }
+                await self.ws.send(encode("fast.result", payload, reply_to=env["id"]))
 
     def record(self, p: dict[str, Any]) -> dict[str, Any]:
         """Like the app's RecorderResponder: start remembers the path; stop writes a movie + sidecar."""

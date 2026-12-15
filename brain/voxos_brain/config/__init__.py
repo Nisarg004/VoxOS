@@ -139,6 +139,7 @@ class Flags(_Section):
     speculative_execution: bool = False
     wake_word: bool = False
     run_recorder: bool = False  # record ordinary runs (opt-in; ADR-0019). Batches: [recorder] batches
+    fast_path: bool = True  # the app's T0 compiler + executor before any planning (ADR-0024)
 
 
 class Browser(_Section):

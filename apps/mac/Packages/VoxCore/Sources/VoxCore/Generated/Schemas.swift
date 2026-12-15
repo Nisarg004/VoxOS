@@ -480,6 +480,7 @@ public enum ActionType: String, Codable, Equatable, Sendable {
     case closeWindow = "close_window"
     case doubleClick = "double_click"
     case focus = "focus"
+    case hideApp = "hide_app"
     case keyCombo = "key_combo"
     case minimizeWindow = "minimize_window"
     case quitApp = "quit_app"
@@ -488,6 +489,7 @@ public enum ActionType: String, Codable, Equatable, Sendable {
     case scroll = "scroll"
     case selectOption = "select_option"
     case setValue = "set_value"
+    case setVolume = "set_volume"
     case typeText = "type_text"
     case waitFor = "wait_for"
 }
@@ -1440,6 +1442,298 @@ public struct ErrorMessage: Codable, Equatable, Sendable {
     public init(code: String, message: String) {
         self.code = code
         self.message = message
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App → brain: the fast path's outcome. handled = compiled and run (ok says whether every
+/// step verified); ask = an app name matched two apps closely; pass = not for the fast path
+/// (the brain plans it).
+// MARK: - FastResult
+public struct FastResult: Codable, Equatable, Sendable {
+    public let askName: String?
+    public let commandID: String
+    public let compileMS: Double?
+    public let ok: Bool?
+    public let options: [FastOption]?
+    public let program: VoxScript?
+    public let reason: String?
+    public let speak: String?
+    public let status: Status
+    public let steps: [FastStepTrace]?
+    public let totalMS: Double?
+
+    public enum CodingKeys: String, CodingKey {
+        case askName = "ask_name"
+        case commandID = "command_id"
+        case compileMS = "compile_ms"
+        case ok = "ok"
+        case options = "options"
+        case program = "program"
+        case reason = "reason"
+        case speak = "speak"
+        case status = "status"
+        case steps = "steps"
+        case totalMS = "total_ms"
+    }
+
+    public init(askName: String?, commandID: String, compileMS: Double?, ok: Bool?, options: [FastOption]?, program: VoxScript?, reason: String?, speak: String?, status: Status, steps: [FastStepTrace]?, totalMS: Double?) {
+        self.askName = askName
+        self.commandID = commandID
+        self.compileMS = compileMS
+        self.ok = ok
+        self.options = options
+        self.program = program
+        self.reason = reason
+        self.speak = speak
+        self.status = status
+        self.steps = steps
+        self.totalMS = totalMS
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - FastOption
+public struct FastOption: Codable, Equatable, Sendable {
+    public let bundleID: String
+    public let name: String
+    public let score: Double?
+
+    public enum CodingKeys: String, CodingKey {
+        case bundleID = "bundle_id"
+        case name = "name"
+        case score = "score"
+    }
+
+    public init(bundleID: String, name: String, score: Double?) {
+        self.bundleID = bundleID
+        self.name = name
+        self.score = score
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// A compiled command (ADR-0024): typed steps from the capability registry, run by the app's
+/// executor. Steps form a DAG through `after`.
+// MARK: - VoxScript
+public struct VoxScript: Codable, Equatable, Sendable {
+    public let id: String
+    /// en | hi | hinglish
+    public let lang: String?
+    /// what VoxOS says when it is done
+    public let speak: String?
+    public let steps: [VoxStep]
+    /// the compiler tier that produced it: t0 | t1 | t2 | t3
+    public let tier: String?
+    public let utterance: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case lang = "lang"
+        case speak = "speak"
+        case steps = "steps"
+        case tier = "tier"
+        case utterance = "utterance"
+    }
+
+    public init(id: String, lang: String?, speak: String?, steps: [VoxStep], tier: String?, utterance: String) {
+        self.id = id
+        self.lang = lang
+        self.speak = speak
+        self.steps = steps
+        self.tier = tier
+        self.utterance = utterance
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - VoxStep
+public struct VoxStep: Codable, Equatable, Sendable {
+    public let after: [String]?
+    /// bundle id of the app the op acts on
+    public let app: String?
+    public let appName: String?
+    public let args: VoxArgs?
+    public let id: String
+    public let op: VoxOp
+    public let reversible: Bool
+    public let risk: Risk
+
+    public enum CodingKeys: String, CodingKey {
+        case after = "after"
+        case app = "app"
+        case appName = "app_name"
+        case args = "args"
+        case id = "id"
+        case op = "op"
+        case reversible = "reversible"
+        case risk = "risk"
+    }
+
+    public init(after: [String]?, app: String?, appName: String?, args: VoxArgs?, id: String, op: VoxOp, reversible: Bool, risk: Risk) {
+        self.after = after
+        self.app = app
+        self.appName = appName
+        self.args = args
+        self.id = id
+        self.op = op
+        self.reversible = reversible
+        self.risk = risk
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - VoxArgs
+public struct VoxArgs: Codable, Equatable, Sendable {
+    public let delta: Int?
+    public let expression: String?
+    public let level: Int?
+    public let muted: Bool?
+    public let url: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case delta = "delta"
+        case expression = "expression"
+        case level = "level"
+        case muted = "muted"
+        case url = "url"
+    }
+
+    public init(delta: Int?, expression: String?, level: Int?, muted: Bool?, url: String?) {
+        self.delta = delta
+        self.expression = expression
+        self.level = level
+        self.muted = muted
+        self.url = url
+    }
+}
+
+public enum VoxOp: String, Codable, Equatable, Sendable {
+    case appActivate = "app.activate"
+    case appHide = "app.hide"
+    case appOpen = "app.open"
+    case appQuit = "app.quit"
+    case audioMute = "audio.mute"
+    case audioVolumeSet = "audio.volume_set"
+    case audioVolumeStep = "audio.volume_step"
+    case mathEval = "math.eval"
+    case urlOpen = "url.open"
+}
+
+public enum Status: String, Codable, Equatable, Sendable {
+    case ask = "ask"
+    case handled = "handled"
+    case pass = "pass"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - FastStepTrace
+public struct FastStepTrace: Codable, Equatable, Sendable {
+    /// how it was done: workspace, coreaudio, local, ...
+    public let channel: String?
+    public let endMS: Double?
+    public let error: String?
+    public let id: String
+    public let ok: Bool
+    public let op: String
+    /// from the start of the run
+    public let startMS: Double?
+    public let value: String?
+    /// the event or read that proved it
+    public let verifiedBy: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case channel = "channel"
+        case endMS = "end_ms"
+        case error = "error"
+        case id = "id"
+        case ok = "ok"
+        case op = "op"
+        case startMS = "start_ms"
+        case value = "value"
+        case verifiedBy = "verified_by"
+    }
+
+    public init(channel: String?, endMS: Double?, error: String?, id: String, ok: Bool, op: String, startMS: Double?, value: String?, verifiedBy: String?) {
+        self.channel = channel
+        self.endMS = endMS
+        self.error = error
+        self.id = id
+        self.ok = ok
+        self.op = op
+        self.startMS = startMS
+        self.value = value
+        self.verifiedBy = verifiedBy
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// Brain → app (ADR-0024): compile and run a command on the app's fast path, before any
+/// planning. Answered with fast.result.
+// MARK: - FastRun
+public struct FastRun: Codable, Equatable, Sendable {
+    /// the task's app when it is fixed (pinned / chosen); else the app uses the frontmost app
+    public let bundleID: String?
+    public let commandID: String
+    /// compile and resolve only, act on nothing (evals of the resolver)
+    public let dryRun: Bool?
+    public let original: String?
+    /// app name → bundle id the user chose after an `ask`
+    public let resolved: [String: String]?
+    /// the command as normalised by the brain (numbers as digits)
+    public let text: String
+
+    public enum CodingKeys: String, CodingKey {
+        case bundleID = "bundle_id"
+        case commandID = "command_id"
+        case dryRun = "dry_run"
+        case original = "original"
+        case resolved = "resolved"
+        case text = "text"
+    }
+
+    public init(bundleID: String?, commandID: String, dryRun: Bool?, original: String?, resolved: [String: String]?, text: String) {
+        self.bundleID = bundleID
+        self.commandID = commandID
+        self.dryRun = dryRun
+        self.original = original
+        self.resolved = resolved
+        self.text = text
     }
 }
 
