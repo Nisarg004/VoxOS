@@ -318,4 +318,7 @@ Honest list — see the phase reports for more:
 
 ## License
 
-No license has been chosen yet; all rights reserved by the author until one is added.
+[MIT](LICENSE) © 2026 Nisarg Jolapara.
+
+Bundled fonts (Inter, Space Grotesk, JetBrains Mono, Noto Sans Devanagari) keep their own SIL Open Font
+License; see `apps/mac/Packages/VoxFace/Sources/VoxFace/Resources/Fonts/`.
