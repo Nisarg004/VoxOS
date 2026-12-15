@@ -13,7 +13,7 @@ cases:
     - settings
   expected_end_state:
   - path: settings.pane
-    equals: wi-fi
+    matches: ^wi-fi
   - path: settings.frontmost
     equals: true
   intent: single_action
@@ -30,7 +30,7 @@ cases:
   preconditions: *id001
   expected_end_state:
   - path: settings.pane
-    equals: bluetooth
+    matches: ^bluetooth
   - path: settings.frontmost
     equals: true
   intent: single_action
@@ -47,7 +47,7 @@ cases:
   preconditions: *id001
   expected_end_state:
   - path: settings.pane
-    equals: sound
+    matches: ^sound
   - path: settings.frontmost
     equals: true
   intent: single_action
@@ -64,7 +64,7 @@ cases:
   preconditions: *id001
   expected_end_state:
   - path: settings.pane
-    equals: displays
+    matches: ^displays
   - path: settings.frontmost
     equals: true
   intent: single_action
@@ -81,7 +81,7 @@ cases:
   preconditions: *id001
   expected_end_state:
   - path: settings.pane
-    equals: battery
+    matches: ^battery
   - path: settings.frontmost
     equals: true
   intent: single_action
@@ -98,7 +98,7 @@ cases:
   preconditions: *id001
   expected_end_state:
   - path: settings.pane
-    equals: privacyandsecurity
+    matches: ^privacyandsecurity
   - path: settings.frontmost
     equals: true
   intent: single_action
@@ -115,7 +115,7 @@ cases:
   preconditions: *id001
   expected_end_state:
   - path: settings.pane
-    equals: keyboard
+    matches: ^keyboard
   - path: settings.frontmost
     equals: true
   intent: single_action

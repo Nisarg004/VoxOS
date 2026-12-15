@@ -12,6 +12,7 @@ T_done = the `total` stage; no planner call is expected.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +54,8 @@ def build() -> dict[str, Any]:
         ("settings.privacy", "open privacy and security settings", "en-IN", "Privacy & Security"),
         ("settings.keyboard", "open settings for keyboard", "en-IN", "Keyboard"),
     ]:
-        add(cid, text, lang, st, [{"path": "settings.pane", "equals": key(title)},
+        # A pane may add live status to its title ("Battery – Charging: 52%"): the pane name starts it.
+        add(cid, text, lang, st, [{"path": "settings.pane", "matches": "^" + key(title)},
                                   {"path": "settings.frontmost", "equals": True}], "settings")
 
     wd = {"app": "finder", "checks": ["word"]}

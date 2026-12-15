@@ -685,7 +685,15 @@ class RealAppsClient:
         self.checks = list(params.get("checks") or [])
         for key in _OFFICE:
             if key in self.checks and key not in self._office_baseline:
-                self._office_baseline[key] = office_docs(key)  # the user's own documents: never touched
+                # Running first (a cold Office launch opens its own startup document, S23b): the documents open now
+                # are the user's or the app's own and are never touched; the run's are counted from here.
+                if _running_pid(BUNDLES[key]) is None:
+                    subprocess.run(["/usr/bin/open", "-g", "-b", BUNDLES[key]], check=False)
+                    deadline = time.monotonic() + 30
+                    while _running_pid(BUNDLES[key]) is None and time.monotonic() < deadline:
+                        time.sleep(0.5)
+                    time.sleep(5.0)  # its startup document
+                self._office_baseline[key] = office_docs(key)
         if ("textedit" in self.checks or "textedit" in (params.get("app"), params.get("start_in"))) and (
             self._textedit_baseline is None
         ):

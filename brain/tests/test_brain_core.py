@@ -99,7 +99,8 @@ async def test_router_rules_and_shadow(voxos_home: Path) -> None:
     assert (await r.route(normalize("ruko", now=NOW))).intent == Intent.control
     assert (await r.route(normalize("open example.com", now=NOW))).intent == Intent.open_url
     assert (await r.route(normalize("Do this for every row in the sheet", now=NOW))).intent == Intent.batch
-    assert (await r.route(normalize("Add these clients from this Excel file", now=NOW))).intent == Intent.batch
+    from_file = await r.route(normalize("Add these clients from this Excel file", now=NOW))
+    assert from_file.intent == Intent.batch
     for app_cmd in ("new Excel sheet", "excel mein nayi sheet banao", "open a new spreadsheet in Excel"):
         assert (await r.route(normalize(app_cmd, now=NOW))).intent != Intent.batch, app_cmd
     assert (await r.route(normalize("Let me show you how", now=NOW))).intent == Intent.teach

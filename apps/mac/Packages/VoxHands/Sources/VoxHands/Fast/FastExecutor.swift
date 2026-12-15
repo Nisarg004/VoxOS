@@ -67,7 +67,9 @@ public actor FastExecutor {
             let r = await act(step, Action.make(type: .actionTypeOpen, bundleID: id))
             guard r.ok else { return trace(false, "workspace", nil, error: r.error?.message) }
             // A running app activates in well under a second; a cold launch gets longer (SPEED_PLAN §2 floors).
-            let ok = alreadyFront ? true : await waiter.wait(timeout: running ? .milliseconds(1500) : .seconds(8))
+            // Office apps can take 10–15 s to launch cold (S23b: Excel 13 s); still an event, not a poll.
+            let ok =
+                alreadyFront ? true : await waiter.wait(timeout: running ? .milliseconds(1500) : .seconds(20))
             let front = await MainActor.run { AppInstances.userIsFront(id) }
             return trace(
                 ok || front, "workspace",
@@ -281,7 +283,8 @@ public actor FastExecutor {
             }
             guard let pid else { return trace(false, channel, nil, value, "System Settings is not running") }
             let ok = await Self.axWait(pid: pid, timeout: .seconds(3)) {
-                Self.titleKey(Self.focusedWindowTitle(pid: pid) ?? "") == want
+                // Some panes add live status to the title ("Battery – Charging: 52%"): the pane name starts it.
+                Self.titleKey(Self.focusedWindowTitle(pid: pid) ?? "").hasPrefix(want)
             }
             return trace(
                 ok, channel, ok ? "Settings window \(a?.paneTitle ?? "")" : nil, value,
