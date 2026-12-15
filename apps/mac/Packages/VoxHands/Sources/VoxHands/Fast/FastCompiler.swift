@@ -9,6 +9,8 @@ public struct FastCompiler: Sendable {
         case program(VoxScript)
         case ask(name: String, options: [AppMatch])
         case pass(String)
+        /// A menu command for an app whose menus aren't read yet: read them, then compile again.
+        case needMenus(String)
     }
 
     public let index: AppIndex
@@ -19,13 +21,29 @@ public struct FastCompiler: Sendable {
 
     /// `taskApp`: the app the command is said in (frontmost or pinned); math is left to Calculator there.
     public func compile(
-        _ text: String, id: String, taskApp: String? = nil, resolved: [String: String] = [:]
+        _ text: String, id: String, taskApp: String? = nil, resolved: [String: String] = [:],
+        menus: [String: [MenuItemInfo]] = [:], running: Set<String> = []
     ) -> Outcome {
         let clauses = Self.clauses(text)
         guard !clauses.isEmpty, clauses.count <= 4 else { return .pass("no clauses") }
         var steps: [VoxStep] = []
         var speak: [String] = []
         for clause in clauses {
+            // After "Safari kholo", the next clause ("new tab kholo") is about Safari.
+            let currentApp = steps.last(where: { $0.op == .appOpen || $0.op == .appActivate })?.app ?? taskApp
+            if let menu = menuStep(
+                clause, stepID: "s\(steps.count + 1)", after: steps.last.map { [$0.id] } ?? [], taskApp: currentApp,
+                menus: menus, running: running, hindi: Self.isHinglish(text))
+            {
+                switch menu {
+                case .steps(let s, let said):
+                    steps += s
+                    speak.append(said)
+                    continue
+                case .outcome(let o):
+                    return o
+                }
+            }
             guard let parsed = Self.parse(clause) else { return .pass("not a fast command: \(clause)") }
             let stepID = "s\(steps.count + 1)"
             let after = steps.last.map { [$0.id] } ?? []
@@ -311,7 +329,98 @@ public enum MathEval {
 }
 
 extension VoxArgs {
-    init(url: String? = nil, expression: String? = nil, level: Int? = nil, delta: Int? = nil, muted: Bool? = nil) {
-        self.init(delta: delta, expression: expression, level: level, muted: muted, url: url)
+    init(
+        url: String? = nil, expression: String? = nil, level: Int? = nil, delta: Int? = nil, muted: Bool? = nil,
+        command: String? = nil, menuTitles: [String]? = nil, menuPath: [String]? = nil
+    ) {
+        self.init(
+            command: command, delta: delta, expression: expression, level: level, menuPath: menuPath,
+            menuTitles: menuTitles, muted: muted, url: url)
+    }
+}
+
+// MARK: Menu commands (ADR-0025)
+
+extension FastCompiler {
+    enum MenuCompiled {
+        case steps([VoxStep], String)
+        case outcome(Outcome)
+    }
+
+    /// "new tab", "Chrome mein new tab kholo", "undo", "new tab in Safari": a menu command of the named app, or
+    /// of the app in front. Nil when the clause isn't a menu command (the other grammar tries it).
+    func menuStep(
+        _ clause: String, stepID: String, after: [String], taskApp: String?, menus: [String: [MenuItemInfo]],
+        running: Set<String>, hindi: Bool
+    ) -> MenuCompiled? {
+        var rest = clause
+        var named: AppMatch?
+        let scoped: [(String, Int, Int)] = [
+            ("^(.+?)\\s+(?:mein|me|main|में|par|pe|पर)\\s+(.+)$", 0, 1), ("^(.+?)\\s+in\\s+(.+)$", 1, 0),
+        ]
+        for (pattern, appGroup, restGroup) in scoped {
+            guard let g = Self.groups(clause, pattern) else { continue }
+            if case .app(let m) = index.resolve(g[appGroup]), m.score >= Self.scopeScore,
+                MenuMatch.intent(for: g[restGroup]) != nil
+            {
+                named = m
+                rest = g[restGroup]
+                break
+            }
+        }
+        let intent = MenuMatch.intent(for: rest)
+        guard let target = named?.entry.bundleID ?? taskApp else {
+            return intent == nil ? nil : .outcome(.pass("no app for \(rest)"))
+        }
+        let items = menus[target]
+        if intent == nil {
+            // An exact menu title of the app in front ("show sidebar"); only when its menus are known.
+            guard let items, let item = MenuMatch.exactTitle(rest, in: items) else { return nil }
+            return .steps(
+                [menuVoxStep(stepID, after, target, named?.entry.name, "title", [item.normalized], item.path, .low)],
+                item.title)
+        }
+        guard let intent else { return nil }
+        let isRunning = running.contains(target)
+        var steps: [VoxStep] = []
+        var deps = after
+        if let named, named.entry.bundleID != taskApp || !isRunning {
+            steps.append(
+                VoxStep(
+                    after: after, app: target, appName: named.entry.name, args: nil, id: stepID + "a", op: .appOpen,
+                    reversible: true, risk: .low))
+            deps = [stepID + "a"]
+        }
+        var path: [String]?
+        if isRunning {
+            guard let items else { return .outcome(.needMenus(target)) }
+            guard let item = MenuMatch.item(for: intent, in: items) else {
+                return .outcome(.pass("no \(intent.id) in the menus of \(target)"))
+            }
+            if MenuMatch.isRisky(item.title) { return .outcome(.pass("risky menu command \(item.title)")) }
+            path = item.path
+        }
+        steps.append(menuVoxStep(stepID, deps, target, named?.entry.name, intent.id, intent.titles, path, intent.risk))
+        let said = hindi ? "Ho gaya" : "Done"
+        return .steps(steps, said)
+    }
+
+    static let scopeScore = 0.85
+
+    func menuVoxStep(
+        _ id: String, _ after: [String], _ app: String, _ appName: String?, _ command: String, _ titles: [String],
+        _ path: [String]?, _ risk: Risk
+    ) -> VoxStep {
+        VoxStep(
+            after: after, app: app, appName: appName,
+            args: VoxArgs(command: command, menuTitles: titles, menuPath: path), id: id, op: .menuInvoke,
+            reversible: risk == .low, risk: risk)
+    }
+
+    static func groups(_ s: String, _ pattern: String) -> [String]? {
+        guard let rx = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+            let m = rx.firstMatch(in: s, range: NSRange(s.startIndex..., in: s))
+        else { return nil }
+        return (1..<m.numberOfRanges).map { i in Range(m.range(at: i), in: s).map { String(s[$0]) } ?? "" }
     }
 }

@@ -140,6 +140,7 @@ class ActionType(StrEnum):
     minimize_window = "minimize_window"
     hide_app = "hide_app"
     set_volume = "set_volume"
+    menu_command = "menu_command"
 
 
 class ScrollDirection(StrEnum):

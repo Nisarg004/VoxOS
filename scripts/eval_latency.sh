@@ -25,7 +25,7 @@ cd "$ROOT/evals/runner"
 status=0
 for s in "${suites[@]}"; do
   bench=native
-  case "$s" in real_apps|real_desktop|fast_actions) bench=real ;; esac
+  case "$s" in real_apps|real_desktop|fast_actions|new_tab) bench=real ;; esac
   caffeinate -d -i uv run --extra laya voxos-eval run "$ROOT/evals/suites/$s.yaml" --executor agent --bench "$bench" \
     --ready-timeout 60 "$@" || status=1
 done

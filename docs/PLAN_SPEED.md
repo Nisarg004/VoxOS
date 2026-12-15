@@ -59,6 +59,26 @@ measured numbers in `docs/phase-reports/PHASE_11_S<N>.md`, the gate-reviewer sub
 11. **Gate**: `app_open`, `fast_actions` (class A p50/p95), `safety` agent run (0 unsafe, compare vs 12-12),
     `make check`; gate-reviewer; PHASE_11_S21.md; SESSION_LOG; CHANGES.
 
+## S22 tasks (T0 grammar + menu-as-API)
+1. **ADR-0025**: menus as an API — the menu bar index, how a spoken command is matched to a menu item (strict, never
+   a loose guess), risk of menu commands (risky words pass to the brain's confirmation; closing is medium), the
+   channel order (AXPress on the item, then its shortcut sent to that app), verification.
+2. **Menu index (Swift)**: read an app's AX menu bar (titles, paths, enabled, `AXMenuItemCmdChar` / modifiers /
+   virtual key), cached per bundle + version, refreshed when the app changes or a lookup misses.
+3. **Op `menu.invoke`** {app, path}: activate the app if needed, AXPress the item (re-found by path), else send its
+   shortcut to that app's pid; through the guard; verified by the app's AX notifications (window / tab / title /
+   value / focus change), op timeout ≤ 500 ms; "no visible change" is reported as such.
+4. **T0 grammar**: everyday commands in EN / HI / Hinglish mapped to menu commands of the named or front app — tabs
+   (new, close, reopen, next/previous), windows (new, close, minimise, zoom, full screen), edit (undo, redo, cut, copy,
+   paste, select all), save / print / find, view (reload, zoom in/out, back/forward), app-specific "new <thing>"
+   (New Note, New Folder, New Document); Hindi/Hinglish synonyms (naya, band, wapas, peeche, save karo, …); "in
+   <app>" / "<app> mein". Anything else passes.
+5. **Suites**: `everyday_100` (100 everyday commands; judged per command by the compiled program against the expected
+   op + app + menu item, with the target apps running; dry run) and `new_tab` (live: Chrome and Safari, new tab in the
+   existing window, T_done, tabs it opened are closed again; judged by the browser's own tab count via AppleScript).
+6. **Gate**: new tab ≤ 400 ms p50 (Chrome + Safari); `everyday_100` ≥ 90 % via T0 + menus; S21's safety run (still
+   pending) on S22 code; gate-reviewer.
+
 ## Questions for the user (defaults used until answered)
 | # | Question | Default |
 |---|---|---|
@@ -66,6 +86,6 @@ measured numbers in `docs/phase-reports/PHASE_11_S<N>.md`, the gate-reviewer sub
 | P2 | Until S24 moves speech to Swift, the brain (which runs Sarvam STT) forwards the final transcript to the Swift fast path: one local IPC hop, measured p95 < 10 ms. OK for S21–S23? | Yes |
 | P3 | OpenRouter balance is ~$1.5. S21's safety gate costs ~$0.9; S25's bake-off and S22–S26 gates need ~$5–8 more. | Ask before each paid run |
 | P4 | S25 asks for direct APIs, near regions and fast hosts. Which accounts can I use: an Anthropic API key? AWS Bedrock / Google Vertex (Mumbai/Singapore)? Groq or Cerebras? | Only OpenRouter until you say |
-| P5 | S24 benchmarks on-device STT (WhisperKit). ADR-0009 chose Sarvam only; the benchmark downloads model files (~1–3 GB). OK? | Ask in S24 |
+| P5 | S24 benchmarks on-device STT (WhisperKit). ADR-0009 chose Sarvam only; the benchmark downloads model files (~1–3 GB). OK? | **Answered 2026-12-15: skip WhisperKit for now** (S24 keeps Sarvam; only its latency work) |
 | P6 | §5's opt-in real-usage log (one week of your own commands, anonymised, local). OK to build and turn on for you? | Build in S26, off until you agree |
 | P7 | Volume, hide and quit act on the whole Mac. Fast-path risk: open/activate/hide/volume/math low; quit medium (unsaved work prompts in the app); none needs confirmation. OK? | Yes |

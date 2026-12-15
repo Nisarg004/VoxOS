@@ -188,3 +188,75 @@ public final class AXValueWatcher: @unchecked Sendable {
 
     deinit { stop() }
 }
+
+/// Calls back on chosen AX notifications from one app (the fast path's menu-command verification, ADR-0025): a
+/// change caused by the action proves it ran. Observing starts in `init`, so subscribe before acting.
+public final class AXEventWatcher: @unchecked Sendable {
+    private final class Box: @unchecked Sendable {
+        let onEvent: @Sendable (String) -> Void
+        init(_ onEvent: @escaping @Sendable (String) -> Void) { self.onEvent = onEvent }
+    }
+
+    public static let changes: [String] = [
+        kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification, kAXWindowCreatedNotification,
+        kAXTitleChangedNotification, kAXValueChangedNotification, kAXFocusedUIElementChangedNotification,
+        kAXUIElementDestroyedNotification, kAXSelectedChildrenChangedNotification, kAXWindowMiniaturizedNotification,
+        kAXWindowDeminiaturizedNotification, kAXResizedNotification, kAXSheetCreatedNotification,
+        kAXCreatedNotification,
+    ]
+
+    private let pid: pid_t
+    private let names: [String]
+    private var observer: AXObserver?
+    private var refcon: Unmanaged<Box>?
+
+    /// `onEvent` runs on the AX observer thread with the notification's name.
+    public init?(
+        pid: pid_t, notifications: [String] = AXEventWatcher.changes, onEvent: @escaping @Sendable (String) -> Void
+    ) {
+        self.pid = pid
+        names = notifications
+        let box = Unmanaged.passRetained(Box(onEvent))
+        let thread = AXObserverThread.shared
+        let obs: AXObserver? = thread.sync {
+            var obs: AXObserver?
+            let callback: AXObserverCallback = { _, _, name, refcon in
+                guard let refcon else { return }
+                Unmanaged<Box>.fromOpaque(refcon).takeUnretainedValue().onEvent(name as String)
+            }
+            guard AXObserverCreate(pid, callback, &obs) == .success, let obs else { return nil }
+            let app = AXUIElementCreateApplication(pid)
+            var attached = 0
+            for name in notifications
+            where AXObserverAddNotification(obs, app, name as CFString, box.toOpaque()) == .success {
+                attached += 1
+            }
+            guard attached > 0 else { return nil }
+            CFRunLoopAddSource(thread.runLoop, AXObserverGetRunLoopSource(obs), .defaultMode)
+            return obs
+        }
+        guard let obs else {
+            box.release()
+            return nil
+        }
+        observer = obs
+        refcon = box
+    }
+
+    public func stop() {
+        guard let observer else { return }
+        let pid = pid
+        let names = names
+        let thread = AXObserverThread.shared
+        thread.sync {
+            CFRunLoopRemoveSource(thread.runLoop, AXObserverGetRunLoopSource(observer), .defaultMode)
+            let app = AXUIElementCreateApplication(pid)
+            for name in names { AXObserverRemoveNotification(observer, app, name as CFString) }
+        }
+        self.observer = nil
+        refcon?.release()
+        refcon = nil
+    }
+
+    deinit { stop() }
+}

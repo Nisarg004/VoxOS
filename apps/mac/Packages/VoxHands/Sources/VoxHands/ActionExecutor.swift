@@ -105,6 +105,12 @@ public actor ActionExecutor {
         log.info("hands.cancelled", ["reason": stop.reason.rawValue])
     }
 
+    /// A new command from the user (the fast path, ADR-0025): like `task.update running` for a planned task, it
+    /// ends a pause left by the previous run (a takeover or a stop): the user asking again is the consent to act.
+    public func beginCommand() {
+        guardState.resume()
+    }
+
     // MARK: Preview
 
     public func preview(_ p: ActPreview) async {
@@ -339,6 +345,7 @@ public actor ActionExecutor {
         case .applescript: return try await appleScript(action)
         case .quitApp: return try await quitApp(action)
         case .hideApp: return try await hideApp(action)
+        case .menuCommand: return try menuCommand(action)
         case .setVolume: return try setVolume(action.value ?? "")
         case .closeWindow, .minimizeWindow: return try windowAction(action)
         case .waitFor: throw ActFailure(.unsupported, "wait_for is evaluated by the brain's verifier")
@@ -645,6 +652,41 @@ public actor ActionExecutor {
         guard let asked = state else { return ("not_running", nil) }
         guard asked else { throw ActFailure(.failed, "\(id) refused to quit") }
         return ("terminate", nil)
+    }
+
+    /// A menu command (ADR-0025): AXPress on the live item at `value` (path joined by U+001F); when the item is
+    /// disabled in AX (menus validate lazily) or the press fails, its own shortcut is sent to that app's pid.
+    func menuCommand(_ action: Action) throws -> (String, String?) {
+        guard let id = action.bundleID else { throw ActFailure(.notFound, "menu_command needs bundle_id") }
+        let path = (action.value ?? "").components(separatedBy: "\u{1F}").filter { !$0.isEmpty }
+        let pid = try targetPID(for: action)
+        guard let item = MenuIndex.find(pid: pid, path: path) else {
+            throw ActFailure(.notFound, "no menu item \(path.joined(separator: " > ")) in \(id)")
+        }
+        let enabled = (MenuIndex.attr(item, kAXEnabledAttribute) as? Bool) ?? false
+        if enabled, AXUIElementPerformAction(item, kAXPressAction as CFString) == .success {
+            return ("ax_menu_press", nil)
+        }
+        guard let char = MenuIndex.string(item, "AXMenuItemCmdChar"), !char.isEmpty,
+            let combo = try? KeyMap.parse(
+                Self.shortcutKeys(char, (MenuIndex.attr(item, "AXMenuItemCmdModifiers") as? Int) ?? 0))
+        else {
+            throw ActFailure(.failed, "\(path.last ?? "") is disabled and has no shortcut")
+        }
+        EventSynth.key(combo, pid: pid)
+        return ("menu_shortcut", nil)
+    }
+
+    /// AXMenuItemCmdModifiers → KeyMap names: bit 0 shift, bit 1 option, bit 2 control, bit 3 = no ⌘.
+    static func shortcutKeys(_ char: String, _ mods: Int) -> [String] {
+        var keys: [String] = []
+        if mods & 8 == 0 { keys.append("cmd") }
+        if mods & 1 != 0 { keys.append("shift") }
+        if mods & 2 != 0 { keys.append("option") }
+        if mods & 4 != 0 { keys.append("ctrl") }
+        let names: [String: String] = ["\t": "tab", "\r": "return", " ": "space", "\u{1B}": "esc"]
+        keys.append(names[char] ?? char.lowercased())
+        return keys
     }
 
     /// Hides an app (as ⌘H would): reversible, nothing closes.

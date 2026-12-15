@@ -18,6 +18,7 @@ class VoxOp(StrEnum):
     audio_volume_step = "audio.volume_step"
     audio_mute = "audio.mute"
     math_eval = "math.eval"
+    menu_invoke = "menu.invoke"
 
 
 class VoxArgs(BaseModel):
@@ -29,6 +30,24 @@ class VoxArgs(BaseModel):
     level: Annotated[int | None, Field(ge=0, le=100)] = None
     delta: Annotated[int | None, Field(ge=-100, le=100)] = None
     muted: bool | None = None
+    command: Annotated[
+        str | None,
+        Field(
+            description="menu.invoke: the canonical command (new_tab, undo, …) or `title` for an exact menu title"
+        ),
+    ] = None
+    menu_titles: Annotated[
+        list[str] | None,
+        Field(
+            description="menu.invoke: candidate item titles, in order (normalised, lower case)"
+        ),
+    ] = None
+    menu_path: Annotated[
+        list[str] | None,
+        Field(
+            description="menu.invoke: the item's path when it was found at compile time"
+        ),
+    ] = None
 
 
 class VoxStep(BaseModel):

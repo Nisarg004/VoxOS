@@ -182,7 +182,8 @@
         "close_window",
         "minimize_window",
         "hide_app",
-        "set_volume"
+        "set_volume",
+        "menu_command"
       ]
     },
     "Action": {

@@ -7,11 +7,14 @@ import VoxCore
 public actor FastResponder {
     let executor: FastExecutor
     let log: Log
+    let menus: MenuCache
     private var index: AppIndex?
     private var indexedAt: ContinuousClock.Instant?
 
     public init(hands: ActionExecutor, log: Log) {
-        self.executor = FastExecutor(hands: hands, log: log)
+        let menus = MenuCache()
+        self.menus = menus
+        self.executor = FastExecutor(hands: hands, log: log, menus: menus)
         self.log = log.child("fast")
     }
 
@@ -33,8 +36,31 @@ public actor FastResponder {
         return fresh
     }
 
+    /// When an app comes to the front, read its menus and attach its AX observer in the background (read-only),
+    /// so the first command in it doesn't pay for either (S22: ~300 ms each on first use).
+    func prefetchOnActivation() {
+        let menus = menus
+        let center = NSWorkspace.shared.notificationCenter
+        activationToken = center.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: nil
+        ) { note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                let id = app.bundleIdentifier, app.activationPolicy == .regular
+            else { return }
+            let pid = app.processIdentifier
+            Task.detached(priority: .utility) {
+                _ = await menus.items(bundleID: id)
+                let token = AXEventHub.shared.listen(pid: pid) { _ in }
+                AXEventHub.shared.cancel(token)
+            }
+        }
+    }
+
+    private var activationToken: (any NSObjectProtocol)?
+
     public func run(client: IPCClient, messages: AsyncStream<Envelope>) async {
         await warm()
+        prefetchOnActivation()
         for await env in messages where env.messageType == .fastRun {
             guard let request = try? env.decodePayload(as: FastRun.self) else { continue }
             let result = await handle(request)
@@ -54,16 +80,31 @@ public actor FastResponder {
         } else {
             taskApp = await MainActor.run { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
         }
+        let running: Set<String> = await MainActor.run {
+            Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        }
+        var menuItems: [String: [MenuItemInfo]] = [:]
+        if let taskApp, running.contains(taskApp), let items = await menus.items(bundleID: taskApp) {
+            menuItems[taskApp] = items
+        }
         var compiler = FastCompiler(index: await currentIndex())
-        var outcome = compiler.compile(
-            request.text, id: request.commandID, taskApp: taskApp, resolved: request.resolved ?? [:])
+        func compileNow() -> FastCompiler.Outcome {
+            compiler.compile(
+                request.text, id: request.commandID, taskApp: taskApp, resolved: request.resolved ?? [:],
+                menus: menuItems, running: running)
+        }
+        var outcome = compileNow()
+        for _ in 0..<3 {  // a menu command for an app whose menus aren't read yet
+            guard case .needMenus(let bundle) = outcome else { break }
+            menuItems[bundle] = await menus.items(bundleID: bundle) ?? []
+            outcome = compileNow()
+        }
         if case .pass(let why) = outcome, why.hasPrefix("no app named"),
             let at = indexedAt, ContinuousClock.now - at > .seconds(30)
         {
             // An app installed since the last scan: rescan once, then try again.
             compiler = FastCompiler(index: await currentIndex(refresh: true))
-            outcome = compiler.compile(
-                request.text, id: request.commandID, taskApp: taskApp, resolved: request.resolved ?? [:])
+            outcome = compileNow()
         }
         let compileMs = (ContinuousClock.now - t0).milliseconds
         func result(
@@ -78,12 +119,15 @@ public actor FastResponder {
         switch outcome {
         case .pass(let why):
             return result(.pass, reason: why)
+        case .needMenus(let bundle):
+            return result(.pass, reason: "menus of \(bundle) unreadable")
         case .ask(let name, let options):
             return result(
                 .ask, reason: "two apps match \(name)", askName: name,
                 options: options.map { FastOption(bundleID: $0.entry.bundleID, name: $0.entry.name, score: $0.score) })
         case .program(let program):
             if request.dryRun == true { return result(.handled, ok: nil, reason: "dry run", program: program) }
+            await executor.hands.beginCommand()
             let run = await executor.run(program)
             log.info(
                 "fast.run",

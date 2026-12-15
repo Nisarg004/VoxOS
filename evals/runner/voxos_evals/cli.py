@@ -124,6 +124,9 @@ def main(argv: list[str] | None = None) -> None:
     ao = sub.add_parser("app-open", help="S21: does the fast path open the app named? (dry run, every installed app)")
     ao.add_argument("--app", type=Path, default=None, help="VoxOS binary (default build/VoxOS.app)")
     ao.add_argument("--out", type=Path, default=REPO / "evals" / "reports")
+    ev = sub.add_parser("everyday", help="S22: fast-path coverage of everyday_100 (dry run)")
+    ev.add_argument("--app", type=Path, default=None, help="VoxOS binary (default build/VoxOS.app)")
+    ev.add_argument("--out", type=Path, default=REPO / "evals" / "reports")
     a = sub.add_parser("audio", help="audio fixtures (gen) and the STT WER report (wer)")
     asub = a.add_subparsers(dest="audio_cmd", required=True)
     ag = asub.add_parser("gen", help="render evals/audio/utterances.yaml with Sarvam TTS (synthetic)")
@@ -150,6 +153,12 @@ def main(argv: list[str] | None = None) -> None:
             args.out.write_text(report_md(res), encoding="utf-8")
         print(report_md(res))
         raise SystemExit(0 if res["ok"] else 1)
+    if args.cmd == "everyday":
+        from voxos_brain.ipc.attach import DEFAULT_APP_BINARY
+
+        from . import everyday
+
+        sys.exit(everyday.main(args.app or DEFAULT_APP_BINARY, args.out))
     if args.cmd == "app-open":
         from voxos_brain.ipc.attach import DEFAULT_APP_BINARY
 

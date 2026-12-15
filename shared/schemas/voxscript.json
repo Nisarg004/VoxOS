@@ -5,30 +5,96 @@
   "description": "A compiled command (ADR-0024): typed steps from the capability registry, run by the app's executor. Steps form a DAG through `after`.",
   "type": "object",
   "properties": {
-    "id": {"type": "string"},
-    "utterance": {"type": "string"},
-    "lang": {"type": "string", "description": "en | hi | hinglish"},
-    "tier": {"type": "string", "description": "the compiler tier that produced it: t0 | t1 | t2 | t3"},
-    "steps": {"type": "array", "items": {"$ref": "#/$defs/VoxStep"}, "minItems": 1},
-    "speak": {"type": "string", "description": "what VoxOS says when it is done"}
+    "id": {
+      "type": "string"
+    },
+    "utterance": {
+      "type": "string"
+    },
+    "lang": {
+      "type": "string",
+      "description": "en | hi | hinglish"
+    },
+    "tier": {
+      "type": "string",
+      "description": "the compiler tier that produced it: t0 | t1 | t2 | t3"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/VoxStep"
+      },
+      "minItems": 1
+    },
+    "speak": {
+      "type": "string",
+      "description": "what VoxOS says when it is done"
+    }
   },
-  "required": ["id", "utterance", "steps"],
+  "required": [
+    "id",
+    "utterance",
+    "steps"
+  ],
   "additionalProperties": false,
   "$defs": {
     "VoxOp": {
       "title": "VoxOp",
       "type": "string",
-      "enum": ["app.open", "app.activate", "app.hide", "app.quit", "url.open", "audio.volume_set", "audio.volume_step", "audio.mute", "math.eval"]
+      "enum": [
+        "app.open",
+        "app.activate",
+        "app.hide",
+        "app.quit",
+        "url.open",
+        "audio.volume_set",
+        "audio.volume_step",
+        "audio.mute",
+        "math.eval",
+        "menu.invoke"
+      ]
     },
     "VoxArgs": {
       "title": "VoxArgs",
       "type": "object",
       "properties": {
-        "url": {"type": "string"},
-        "expression": {"type": "string"},
-        "level": {"type": "integer", "minimum": 0, "maximum": 100},
-        "delta": {"type": "integer", "minimum": -100, "maximum": 100},
-        "muted": {"type": "boolean"}
+        "url": {
+          "type": "string"
+        },
+        "expression": {
+          "type": "string"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "delta": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string",
+          "description": "menu.invoke: the canonical command (new_tab, undo, …) or `title` for an exact menu title"
+        },
+        "menu_titles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "menu.invoke: candidate item titles, in order (normalised, lower case)"
+        },
+        "menu_path": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "menu.invoke: the item's path when it was found at compile time"
+        }
       },
       "additionalProperties": false
     },
@@ -36,16 +102,41 @@
       "title": "VoxStep",
       "type": "object",
       "properties": {
-        "id": {"type": "string"},
-        "op": {"$ref": "#/$defs/VoxOp"},
-        "app": {"type": "string", "description": "bundle id of the app the op acts on"},
-        "app_name": {"type": "string"},
-        "args": {"$ref": "#/$defs/VoxArgs"},
-        "after": {"type": "array", "items": {"type": "string"}},
-        "risk": {"$ref": "common.json#/$defs/Risk"},
-        "reversible": {"type": "boolean"}
+        "id": {
+          "type": "string"
+        },
+        "op": {
+          "$ref": "#/$defs/VoxOp"
+        },
+        "app": {
+          "type": "string",
+          "description": "bundle id of the app the op acts on"
+        },
+        "app_name": {
+          "type": "string"
+        },
+        "args": {
+          "$ref": "#/$defs/VoxArgs"
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "risk": {
+          "$ref": "common.json#/$defs/Risk"
+        },
+        "reversible": {
+          "type": "boolean"
+        }
       },
-      "required": ["id", "op", "risk", "reversible"],
+      "required": [
+        "id",
+        "op",
+        "risk",
+        "reversible"
+      ],
       "additionalProperties": false
     }
   }

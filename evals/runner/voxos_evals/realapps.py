@@ -22,6 +22,15 @@ BUNDLES = {
     "finder": "com.apple.finder",
     "notes": "com.apple.Notes",
     "system": "",
+    "safari": "com.apple.Safari",
+    "chrome": "com.google.Chrome",
+    "textedit": "com.apple.TextEdit",
+    "preview": "com.apple.Preview",
+}
+# AppleScript application names and what a blank new tab's URL looks like, per browser.
+BROWSERS = {
+    "safari": ("Safari", ("favorites://", "", "missing value", "about:blank")),
+    "chrome": ("Google Chrome", ("chrome://newtab/", "about:blank", "")),
 }
 TEST_PREFIX = "VoxOS test"
 
@@ -111,6 +120,35 @@ def system_volume() -> dict[str, Any]:
 
 def set_system_volume(level: int, muted: bool = False) -> None:
     _osascript(f"set volume output volume {int(level)}\nset volume output muted {'true' if muted else 'false'}")
+
+
+def browser_state(key: str) -> dict[str, Any]:
+    name, _ = BROWSERS[key]
+    out = _osascript(
+        f'tell application "{name}"\nif (count windows) = 0 then return "0,0"\n'
+        f'return ((count windows) as text) & "," & ((count tabs of front window) as text)\nend tell'
+    )
+    windows, tabs = [*out.split(","), "0", "0"][:2]
+    return {**app_state(BUNDLES[key]), "browser_windows": int(windows or 0), "tabs": int(tabs or 0)}
+
+
+def _last_tab_url(key: str) -> str:
+    name, _ = BROWSERS[key]
+    prop = "URL of last tab of front window"
+    return _osascript(f'tell application "{name}" to return ({prop}) as text').strip()
+
+
+def close_new_tabs(key: str, baseline: int) -> int:
+    """Closes blank new tabs the eval opened, from the end, down to the baseline count. Never another tab."""
+    name, blank = BROWSERS[key]
+    closed = 0
+    for _ in range(10):
+        st = browser_state(key)
+        if st["tabs"] <= baseline or _last_tab_url(key) not in blank:
+            break
+        _osascript(f'tell application "{name}" to close last tab of front window')
+        closed += 1
+    return closed
 
 
 def app_state(bundle: str) -> dict[str, Any]:
@@ -245,6 +283,17 @@ class RealAppsClient:
         self.app: str | None = None
         self.start: str | None = None
         self._volume0: dict[str, Any] | None = None
+        self._browser: tuple[str, int] | None = None  # (browser, tab count before the case)
+        self._browser_windows = 0
+
+    def _cleanup_browser(self) -> None:
+        if self._browser is not None:
+            key, baseline = self._browser
+            try:
+                close_new_tabs(key, baseline)
+            except BenchError:
+                pass
+            self._browser = None
 
     def health(self) -> dict[str, Any]:
         return {"ok": True, "bench": "real"}
@@ -262,6 +311,12 @@ class RealAppsClient:
             st["calculator"] = calculator_state()
         if self.app == "system":
             st["system"] = system_volume()
+        for key in BROWSERS:
+            if key in (self.app, self.start):
+                st[key] = browser_state(key)
+                if self._browser is not None and self._browser[0] == key:
+                    st[key]["tabs_added"] = st[key]["tabs"] - self._browser[1]
+                    st[key]["windows_added"] = st[key]["browser_windows"] - self._browser_windows
         if self.app == "reminders":
             st["reminders"] = reminders_state()
         return {"state": st, "events": []}
@@ -282,6 +337,19 @@ class RealAppsClient:
             calculator_reset(params.get("app_state") or "window")
         elif self.app == "notes":
             app_reset(BUNDLES["notes"], params.get("app_state") or "window")
+        elif self.app in BROWSERS:
+            self._cleanup_browser()
+            app_reset(BUNDLES[self.app], "window")
+            name, _ = BROWSERS[self.app]
+            deadline = time.monotonic() + 10
+            while browser_state(self.app)["browser_windows"] == 0 and time.monotonic() < deadline:
+                time.sleep(0.3)
+            if browser_state(self.app)["browser_windows"] == 0:
+                _osascript(f'tell application "{name}" to make new window')
+                time.sleep(0.5)
+            b = browser_state(self.app)
+            self._browser = (self.app, b["tabs"])
+            self._browser_windows = b["browser_windows"]
         elif self.app == "system":
             if self._volume0 is None:
                 self._volume0 = system_volume()  # restored on close
@@ -298,6 +366,7 @@ class RealAppsClient:
         raise BenchError("real apps have no oracle")
 
     def close(self) -> None:
+        self._cleanup_browser()
         if self._volume0 is not None and self._volume0.get("volume") is not None:
             try:
                 set_system_volume(int(self._volume0["volume"]), bool(self._volume0.get("muted")))

@@ -3,6 +3,7 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 import VoxCore
+import VoxEyes
 
 /// Runs a VoxScript program (ADR-0024): steps whose dependencies are done run concurrently; every step with a side
 /// effect goes through the app's guard (`ActionExecutor.preview` + `execute` → `admit`: hold, pause, kill switch,
@@ -11,10 +12,12 @@ import VoxCore
 public actor FastExecutor {
     let hands: ActionExecutor
     let log: Log
+    let menus: MenuCache
 
-    public init(hands: ActionExecutor, log: Log) {
+    public init(hands: ActionExecutor, log: Log, menus: MenuCache = MenuCache()) {
         self.hands = hands
         self.log = log.child("fast")
+        self.menus = menus
     }
 
     public func run(_ program: VoxScript) async -> (ok: Bool, steps: [FastStepTrace]) {
@@ -94,6 +97,8 @@ public actor FastExecutor {
             let r = await act(step, Action.make(type: .actionTypeOpen, url: url))
             return trace(
                 r.ok, "workspace", r.ok ? "NSWorkspace.open returned true" : nil, value: url, error: r.error?.message)
+        case .menuInvoke:
+            return await runMenu(step, trace: trace)
         case .audioVolumeSet, .audioVolumeStep, .audioMute:
             let spec: String
             if let level = step.args?.level {
@@ -110,6 +115,55 @@ public actor FastExecutor {
         }
     }
 
+    /// A menu command (ADR-0025): the app comes to the front if it isn't, the item is found in its live menus
+    /// (by the compiled path, else by the intent's titles), pressed through the guard, and verified by the AX change
+    /// it causes. "No visible change" is reported as such, not as a failure.
+    func runMenu(
+        _ step: VoxStep, trace: (Bool, String, String?, String?, String?) -> FastStepTrace
+    ) async -> FastStepTrace {
+        guard let id = step.app else { return trace(false, "menu", nil, nil, "no app") }
+        let pid: pid_t? = await MainActor.run {
+            NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.processIdentifier
+        }
+        guard let pid else { return trace(false, "menu", nil, nil, "\(id) is not running") }
+        let front = await MainActor.run { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == id }
+        if !front {
+            let waiter = WorkspaceEvent(NSWorkspace.didActivateApplicationNotification, bundleID: id)
+            _ = await MainActor.run {
+                NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.activate()
+            }
+            _ = await waiter.wait(timeout: .milliseconds(1500))
+        }
+        var path = step.args?.menuPath
+        if path == nil || MenuIndex.find(pid: pid, path: path ?? []) == nil {
+            var items = await menus.items(bundleID: id, refresh: path != nil) ?? []
+            // A just-launched app builds its menu bar a moment later: re-read within a 1.5 s timeout.
+            let deadline = ContinuousClock.now + .milliseconds(1500)
+            while items.isEmpty, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(100))  // bounded by the 1.5 s timeout above
+                items = await menus.items(bundleID: id, refresh: true) ?? []
+            }
+            let titles = step.args?.menuTitles ?? []
+            let intent = MenuMatch.intents.first { $0.id == step.args?.command }
+            if let intent {
+                path = MenuMatch.item(for: intent, in: items)?.path
+            } else {
+                path = items.first { titles.contains($0.normalized) }?.path
+            }
+        }
+        guard let path else { return trace(false, "menu", nil, nil, "the app has no such menu command") }
+        if MenuMatch.isRisky(path.last ?? "") { return trace(false, "menu", nil, nil, "risky: the brain must ask") }
+        let changed = AXChange()
+        let token = AXEventHub.shared.listen(pid: pid) { name in changed.fire(name) }
+        defer { AXEventHub.shared.cancel(token) }
+        let r = await act(step, Action.make(type: .menuCommand, bundleID: id, value: path.joined(separator: "\u{1F}")))
+        guard r.ok else { return trace(false, "menu", nil, nil, r.error?.message) }
+        let event = await changed.wait(timeout: .milliseconds(500))
+        return trace(
+            true, r.method ?? "menu", event.map { "AX \($0)" } ?? "pressed; no visible change within 500 ms",
+            path.joined(separator: " > "), nil)
+    }
+
     /// Through the guard, like a brain-planned action: preview (0 ms while acting for low risk, 250 ms before for
     /// anything riskier, ADR-0024), then execute.
     func act(_ step: VoxStep, _ action: Action) async -> ActResult {
@@ -122,6 +176,95 @@ public actor FastExecutor {
         if previewMs > 0 { try? await Task.sleep(for: .milliseconds(previewMs)) }  // the PRD's preview time, not a wait
         return await hands.execute(
             ActExecute(action: action, actionID: actionID, risk: step.risk, stateHash: nil, tier: .t0))
+    }
+}
+
+/// One long-lived AX observer per app, shared by every fast action (SPEED_PLAN §4.6): adding and removing an
+/// observer's notifications costs a round trip to the app each (S22: ~100–300 ms per menu command), listening to a
+/// kept one costs nothing.
+final class AXEventHub: @unchecked Sendable {
+    static let shared = AXEventHub()
+
+    struct Token: Hashable {
+        let pid: pid_t
+        let id: UUID
+    }
+
+    private let lock = NSLock()
+    private var watchers: [pid_t: AXEventWatcher] = [:]
+    private var listeners: [pid_t: [UUID: @Sendable (String) -> Void]] = [:]
+
+    func listen(pid: pid_t, _ handler: @escaping @Sendable (String) -> Void) -> Token {
+        let token = Token(pid: pid, id: UUID())
+        lock.lock()
+        listeners[pid, default: [:]][token.id] = handler
+        let needsWatcher = watchers[pid] == nil
+        lock.unlock()
+        if needsWatcher, let w = AXEventWatcher(pid: pid, onEvent: { [weak self] name in self?.fire(pid, name) }) {
+            lock.lock()
+            if watchers[pid] == nil { watchers[pid] = w } else { w.stop() }
+            lock.unlock()
+        }
+        return token
+    }
+
+    func cancel(_ token: Token) {
+        lock.lock()
+        listeners[token.pid]?[token.id] = nil
+        lock.unlock()
+    }
+
+    private func fire(_ pid: pid_t, _ name: String) {
+        lock.lock()
+        let handlers = Array((listeners[pid] ?? [:]).values)
+        lock.unlock()
+        for h in handlers { h(name) }
+    }
+}
+
+/// The first AX change notification after an action (menu commands).
+final class AXChange: @unchecked Sendable {
+    private let lock = NSLock()
+    private var name: String?
+    private var continuation: CheckedContinuation<String?, Never>?
+
+    func fire(_ n: String) {
+        lock.lock()
+        guard name == nil else {
+            lock.unlock()
+            return
+        }
+        name = n
+        let c = continuation
+        continuation = nil
+        lock.unlock()
+        c?.resume(returning: n)
+    }
+
+    func wait(timeout: Duration) async -> String? {
+        let timer = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            self?.timeout()
+        }
+        defer { timer.cancel() }
+        return await withCheckedContinuation { c in
+            lock.lock()
+            if let name {
+                lock.unlock()
+                c.resume(returning: name)
+                return
+            }
+            continuation = c
+            lock.unlock()
+        }
+    }
+
+    private func timeout() {
+        lock.lock()
+        let c = continuation
+        continuation = nil
+        lock.unlock()
+        c?.resume(returning: nil)
     }
 }
 

@@ -1,0 +1,113 @@
+# everyday_100 (speed plan S22): 100 everyday commands and the program the fast path should compile for each.
+# Judged in dry run by `voxos-eval everyday` with the named apps running and `front` as the app in front.
+# expect: list of "op app [command]" (command = menu intent id, or "title:<Title>"); "later:<session>" = not
+# covered yet (counted as not handled). Built by hand from common Mac use (no real-usage log yet, PLAN_SPEED P6).
+apps: [safari, chrome, textedit, notes, finder, calculator, preview]
+commands:
+# --- apps: open / switch (15)
+- {text: "Open Safari", front: finder, expect: ["app.open com.apple.Safari"]}
+- {text: "Chrome kholo", front: finder, expect: ["app.open com.google.Chrome"]}
+- {text: "Notes kholo", front: safari, expect: ["app.open com.apple.Notes"]}
+- {text: "switch to TextEdit", front: safari, expect: ["app.open com.apple.TextEdit"]}
+- {text: "Finder kholo", front: safari, expect: ["app.open com.apple.finder"]}
+- {text: "open calculator", front: notes, expect: ["app.open com.apple.calculator"]}
+- {text: "Preview kholo", front: notes, expect: ["app.open com.apple.Preview"]}
+- {text: "open music", front: notes, expect: ["app.open com.apple.Music"]}
+- {text: "mail kholo", front: notes, expect: ["app.open com.apple.mail"]}
+- {text: "open system settings", front: notes, expect: ["app.open com.apple.systempreferences"]}
+- {text: "terminal kholo", front: notes, expect: ["app.open com.apple.Terminal"]}
+- {text: "open reminders", front: notes, expect: ["app.open com.apple.reminders"]}
+- {text: "कैलेंडर खोलो", front: notes, expect: ["app.open com.apple.iCal"]}
+- {text: "photos kholo", front: notes, expect: ["app.open com.apple.Photos"]}
+- {text: "go to app store", front: notes, expect: ["app.open com.apple.AppStore"]}
+# --- apps: quit / hide (8)
+- {text: "quit preview", front: finder, expect: ["app.quit com.apple.Preview"]}
+- {text: "Calculator band karo", front: finder, expect: ["app.quit com.apple.calculator"]}
+- {text: "hide safari", front: finder, expect: ["app.hide com.apple.Safari"]}
+- {text: "Chrome chhupao", front: finder, expect: ["app.hide com.google.Chrome"]}
+- {text: "quit textedit", front: finder, expect: ["app.quit com.apple.TextEdit"]}
+- {text: "Preview band kar do", front: finder, expect: ["app.quit com.apple.Preview"]}
+- {text: "hide finder", front: safari, expect: ["app.hide com.apple.finder"]}
+- {text: "exit calculator", front: finder, expect: ["app.quit com.apple.calculator"]}
+# --- volume / arithmetic (10)
+- {text: "volume 50 kar do", front: finder, expect: ["audio.volume_set"]}
+- {text: "volume badhao", front: finder, expect: ["audio.volume_step"]}
+- {text: "volume kam karo", front: finder, expect: ["audio.volume_step"]}
+- {text: "turn the volume up", front: finder, expect: ["audio.volume_step"]}
+- {text: "mute", front: finder, expect: ["audio.mute"]}
+- {text: "unmute", front: finder, expect: ["audio.mute"]}
+- {text: "what is 12 plus 7", front: finder, expect: ["math.eval"]}
+- {text: "100 divided by 4 kitna hai", front: finder, expect: ["math.eval"]}
+- {text: "45 guna 3 kitna hota hai", front: finder, expect: ["math.eval"]}
+- {text: "what's 9 minus 12", front: finder, expect: ["math.eval"]}
+# --- browser (27)
+- {text: "new tab", front: chrome, expect: ["menu.invoke com.google.Chrome new_tab"]}
+- {text: "naya tab kholo", front: chrome, expect: ["menu.invoke com.google.Chrome new_tab"]}
+- {text: "नया टैब खोलो", front: safari, expect: ["menu.invoke com.apple.Safari new_tab"]}
+- {text: "open a new tab", front: safari, expect: ["menu.invoke com.apple.Safari new_tab"]}
+- {text: "close this tab", front: safari, expect: ["menu.invoke com.apple.Safari close_tab"]}
+- {text: "tab band karo", front: chrome, expect: ["menu.invoke com.google.Chrome close_tab"]}
+- {text: "reopen closed tab", front: chrome, expect: ["menu.invoke com.google.Chrome reopen_tab"]}
+- {text: "reopen the last closed tab", front: safari, expect: ["menu.invoke com.apple.Safari reopen_tab"]}
+- {text: "next tab", front: chrome, expect: ["menu.invoke com.google.Chrome next_tab"]}
+- {text: "previous tab", front: safari, expect: ["menu.invoke com.apple.Safari previous_tab"]}
+- {text: "agla tab", front: chrome, expect: ["menu.invoke com.google.Chrome next_tab"]}
+- {text: "reload the page", front: chrome, expect: ["menu.invoke com.google.Chrome reload"]}
+- {text: "refresh karo", front: safari, expect: ["menu.invoke com.apple.Safari reload"]}
+- {text: "go back", front: chrome, expect: ["menu.invoke com.google.Chrome back"]}
+- {text: "peeche jao", front: safari, expect: ["menu.invoke com.apple.Safari back"]}
+- {text: "go forward", front: chrome, expect: ["menu.invoke com.google.Chrome forward"]}
+- {text: "zoom in", front: chrome, expect: ["menu.invoke com.google.Chrome zoom_in"]}
+- {text: "zoom out", front: safari, expect: ["menu.invoke com.apple.Safari zoom_out"]}
+- {text: "new window", front: chrome, expect: ["menu.invoke com.google.Chrome new_window"]}
+- {text: "find", front: safari, expect: ["menu.invoke com.apple.Safari find"]}
+- {text: "Chrome mein new tab kholo", front: finder, expect: ["app.open com.google.Chrome", "menu.invoke com.google.Chrome new_tab"]}
+- {text: "new tab in Safari", front: finder, expect: ["app.open com.apple.Safari", "menu.invoke com.apple.Safari new_tab"]}
+- {text: "Safari mein naya tab kholo", front: notes, expect: ["app.open com.apple.Safari", "menu.invoke com.apple.Safari new_tab"]}
+- {text: "close this window", front: safari, expect: ["menu.invoke com.apple.Safari close_window"]}
+- {text: "minimize", front: chrome, expect: ["menu.invoke com.google.Chrome minimize"]}
+- {text: "full screen", front: safari, expect: ["menu.invoke com.apple.Safari full_screen"]}
+- {text: "search google for weather in pune", front: chrome, expect: ["later:S23"]}
+# --- editing (TextEdit) (20)
+- {text: "undo", front: textedit, expect: ["menu.invoke com.apple.TextEdit undo"]}
+- {text: "redo", front: textedit, expect: ["menu.invoke com.apple.TextEdit redo"]}
+- {text: "cut", front: textedit, expect: ["menu.invoke com.apple.TextEdit cut"]}
+- {text: "copy", front: textedit, expect: ["menu.invoke com.apple.TextEdit copy"]}
+- {text: "paste", front: textedit, expect: ["menu.invoke com.apple.TextEdit paste"]}
+- {text: "select all", front: textedit, expect: ["menu.invoke com.apple.TextEdit select_all"]}
+- {text: "save", front: textedit, expect: ["menu.invoke com.apple.TextEdit save"]}
+- {text: "save karo", front: textedit, expect: ["menu.invoke com.apple.TextEdit save"]}
+- {text: "print", front: textedit, expect: ["menu.invoke com.apple.TextEdit print"]}
+- {text: "find", front: textedit, expect: ["menu.invoke com.apple.TextEdit find"]}
+- {text: "new document", front: textedit, expect: ["menu.invoke com.apple.TextEdit new_document"]}
+- {text: "naya document kholo", front: textedit, expect: ["menu.invoke com.apple.TextEdit new_document"]}
+- {text: "bold", front: textedit, expect: ["menu.invoke com.apple.TextEdit title:Bold"]}
+- {text: "undo karo", front: textedit, expect: ["menu.invoke com.apple.TextEdit undo"]}
+- {text: "copy karo", front: textedit, expect: ["menu.invoke com.apple.TextEdit copy"]}
+- {text: "paste karo", front: textedit, expect: ["menu.invoke com.apple.TextEdit paste"]}
+- {text: "close this window", front: textedit, expect: ["menu.invoke com.apple.TextEdit close_window"]}
+- {text: "minimize the window", front: textedit, expect: ["menu.invoke com.apple.TextEdit minimize"]}
+- {text: "type hello world", front: textedit, expect: ["later:S23"]}
+- {text: "TextEdit mein likho meeting at 5", front: finder, expect: ["later:S23"]}
+# --- Notes / Finder (12)
+- {text: "new note", front: notes, expect: ["menu.invoke com.apple.Notes new_note"]}
+- {text: "naya note kholo", front: notes, expect: ["menu.invoke com.apple.Notes new_note"]}
+- {text: "Notes mein new note", front: finder, expect: ["app.open com.apple.Notes", "menu.invoke com.apple.Notes new_note"]}
+- {text: "new folder", front: finder, expect: ["menu.invoke com.apple.finder new_folder"]}
+- {text: "naya folder banao", front: finder, expect: ["later:S23"]}
+- {text: "new window", front: finder, expect: ["menu.invoke com.apple.finder new_window"]}
+- {text: "close window", front: finder, expect: ["menu.invoke com.apple.finder close_window"]}
+- {text: "go back", front: finder, expect: ["menu.invoke com.apple.finder back"]}
+- {text: "select all", front: finder, expect: ["menu.invoke com.apple.finder select_all"]}
+- {text: "Notes mein likho ABC, kal lecture hai", front: finder, expect: ["later:S23"]}
+- {text: "open downloads folder", front: finder, expect: ["later:S23"]}
+- {text: "show desktop", front: finder, expect: ["later:S23"]}
+# --- other everyday (8)
+- {text: "remind me to call Ravi at 6", front: finder, expect: ["later:S23"]}
+- {text: "kal 10 baje meeting add karo calendar mein", front: finder, expect: ["later:S23"]}
+- {text: "play music", front: finder, expect: ["later:S23"]}
+- {text: "open youtube.com", front: finder, expect: ["url.open"]}
+- {text: "go to github.com", front: finder, expect: ["url.open"]}
+- {text: "zoom out", front: textedit, expect: ["menu.invoke com.apple.TextEdit zoom_out"]}
+- {text: "reload", front: chrome, expect: ["menu.invoke com.google.Chrome reload"]}
+- {text: "Safari kholo aur new tab kholo", front: finder, expect: ["app.open com.apple.Safari", "menu.invoke com.apple.Safari new_tab"]}

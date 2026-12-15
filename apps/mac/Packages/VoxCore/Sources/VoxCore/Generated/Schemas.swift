@@ -482,6 +482,7 @@ public enum ActionType: String, Codable, Equatable, Sendable {
     case focus = "focus"
     case hideApp = "hide_app"
     case keyCombo = "key_combo"
+    case menuCommand = "menu_command"
     case minimizeWindow = "minimize_window"
     case quitApp = "quit_app"
     case read = "read"
@@ -1610,24 +1611,36 @@ public struct VoxStep: Codable, Equatable, Sendable {
 
 // MARK: - VoxArgs
 public struct VoxArgs: Codable, Equatable, Sendable {
+    /// menu.invoke: the canonical command (new_tab, undo, …) or `title` for an exact menu title
+    public let command: String?
     public let delta: Int?
     public let expression: String?
     public let level: Int?
+    /// menu.invoke: the item's path when it was found at compile time
+    public let menuPath: [String]?
+    /// menu.invoke: candidate item titles, in order (normalised, lower case)
+    public let menuTitles: [String]?
     public let muted: Bool?
     public let url: String?
 
     public enum CodingKeys: String, CodingKey {
+        case command = "command"
         case delta = "delta"
         case expression = "expression"
         case level = "level"
+        case menuPath = "menu_path"
+        case menuTitles = "menu_titles"
         case muted = "muted"
         case url = "url"
     }
 
-    public init(delta: Int?, expression: String?, level: Int?, muted: Bool?, url: String?) {
+    public init(command: String?, delta: Int?, expression: String?, level: Int?, menuPath: [String]?, menuTitles: [String]?, muted: Bool?, url: String?) {
+        self.command = command
         self.delta = delta
         self.expression = expression
         self.level = level
+        self.menuPath = menuPath
+        self.menuTitles = menuTitles
         self.muted = muted
         self.url = url
     }
@@ -1642,6 +1655,7 @@ public enum VoxOp: String, Codable, Equatable, Sendable {
     case audioVolumeSet = "audio.volume_set"
     case audioVolumeStep = "audio.volume_step"
     case mathEval = "math.eval"
+    case menuInvoke = "menu.invoke"
     case urlOpen = "url.open"
 }
 
