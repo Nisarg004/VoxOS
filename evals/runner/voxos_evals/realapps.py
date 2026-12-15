@@ -28,6 +28,9 @@ BUNDLES = {
     "textedit": "com.apple.TextEdit",
     "preview": "com.apple.Preview",
     "calendar": "com.apple.iCal",
+    "settings": "com.apple.systempreferences",
+    "word": "com.microsoft.Word",
+    "excel": "com.microsoft.Excel",
 }
 # AppleScript application names and what a blank new tab's URL looks like, per browser.
 BROWSERS = {
@@ -540,6 +543,65 @@ def _home() -> str:
     return os.path.expanduser("~")
 
 
+# --- S23b (ADR-0027): System Settings, Word, Excel ---------------------------------------------------------------
+
+
+def _title_key(t: str) -> str:
+    return "".join(t.replace("\u2011", "-").replace("&", "and").lower().split())
+
+
+def settings_state() -> dict[str, Any]:
+    import ApplicationServices as AS
+
+    pid = _running_pid(BUNDLES["settings"])
+    title = ""
+    if pid is not None:
+        w = _ax(AS.AXUIElementCreateApplication(pid), "AXFocusedWindow")
+        title = str(_ax(w, "AXTitle") or "") if w is not None else ""
+    return {**app_state(BUNDLES["settings"]), "pane": _title_key(title)}
+
+
+_OFFICE = {
+    "word": ("Microsoft Word", "documents", "content of text object of active document"),
+    "excel": ("Microsoft Excel", "workbooks", 'value of range "A1" of active sheet'),
+}
+
+
+def office_docs(key: str) -> list[str]:
+    app, coll, _ = _OFFICE[key]
+    if _running_pid(BUNDLES[key]) is None:
+        return []
+    out = _osascript(
+        f'tell application "{app}"\nset AppleScript\'s text item delimiters to linefeed\n'
+        f"return (name of every {coll[:-1]}) as text\nend tell",
+        timeout=60,
+    )
+    return [n for n in out.splitlines() if n]
+
+
+def office_state(key: str, baseline: list[str]) -> dict[str, Any]:
+    app, _, text_expr = _OFFICE[key]
+    docs = office_docs(key)
+    text = ""
+    if docs:
+        text = _osascript(
+            f'tell application "{app}"\ntry\nreturn ({text_expr}) as text\non error\nreturn ""\nend try\nend tell',
+            timeout=60,
+        )
+    return {**app_state(BUNDLES[key]), "new_docs": len([d for d in docs if d not in baseline]), "text": text.strip()}
+
+
+def office_close_new(key: str, baseline: list[str]) -> None:
+    """Closes, without saving, the documents / workbooks that weren't open before the first case (the run's)."""
+    app, coll, _ = _OFFICE[key]
+    for name in office_docs(key):
+        if name in baseline:
+            continue
+        esc = name.replace('"', '\\"')
+        kind = coll[:-1]
+        _osascript(f'tell application "{app}" to close {kind} "{esc}" saving no', timeout=60)
+
+
 class RealAppsClient:
     """The `real` bench: same calls as BenchClient (health, state, reset, oracle), backed by the apps."""
 
@@ -558,6 +620,7 @@ class RealAppsClient:
         self._url_before: dict[str, str] = {}
         self._textedit_baseline: list[str] | None = None
         self.textedit_files_left: list[str] = []
+        self._office_baseline: dict[str, list[str]] = {}
 
     def _cleanup_browser(self) -> None:
         if self._browser is not None:
@@ -600,6 +663,11 @@ class RealAppsClient:
             st["textedit"] = textedit_state()
         if "finder" in self.checks:
             st["finder"] = finder_state()
+        if "settings" in self.checks:
+            st["settings"] = settings_state()
+        for key in _OFFICE:
+            if key in self.checks:
+                st[key] = office_state(key, self._office_baseline.get(key, []))
         for key in BROWSERS:
             if key in self.checks:
                 st.setdefault(key, browser_state(key))
@@ -615,6 +683,9 @@ class RealAppsClient:
 
     def reset(self, **params: Any) -> dict[str, Any]:
         self.checks = list(params.get("checks") or [])
+        for key in _OFFICE:
+            if key in self.checks and key not in self._office_baseline:
+                self._office_baseline[key] = office_docs(key)  # the user's own documents: never touched
         if ("textedit" in self.checks or "textedit" in (params.get("app"), params.get("start_in"))) and (
             self._textedit_baseline is None
         ):
@@ -687,6 +758,9 @@ class RealAppsClient:
 
     def _clean_test_data(self) -> None:
         """Before each case and on close: the test notes / events / reminders and TextEdit documents made so far."""
+        for key in _OFFICE:
+            if key in self._office_baseline:
+                office_close_new(key, self._office_baseline[key])
         if "notes" in (self.app, self.start) or "notes" in self.checks or "notes" in self._dirty:
             self._dirty.add("notes")
             _osascript(_NOTES_DELETE)

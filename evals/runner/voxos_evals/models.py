@@ -43,7 +43,9 @@ class Preconditions(_Strict):
     app_state: Literal["window", "quit", "no_window"] | None = None
     start_in: Literal["finder", "calculator", "reminders", "notes", "safari", "chrome", "textedit"] | None = None
     # S23: other apps whose state the assertions read (and whose test data the checker cleans up).
-    checks: list[Literal["notes", "calendar", "textedit", "finder", "safari", "chrome"]] | None = None
+    checks: (
+        list[Literal["notes", "calendar", "textedit", "finder", "safari", "chrome", "settings", "word", "excel"]] | None
+    ) = None
     start_state: Literal["window", "quit", "no_window"] | None = None
 
     def reset_params(self) -> dict[str, Any]:

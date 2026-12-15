@@ -99,12 +99,15 @@ async def test_router_rules_and_shadow(voxos_home: Path) -> None:
     assert (await r.route(normalize("ruko", now=NOW))).intent == Intent.control
     assert (await r.route(normalize("open example.com", now=NOW))).intent == Intent.open_url
     assert (await r.route(normalize("Do this for every row in the sheet", now=NOW))).intent == Intent.batch
+    assert (await r.route(normalize("Add these clients from this Excel file", now=NOW))).intent == Intent.batch
+    for app_cmd in ("new Excel sheet", "excel mein nayi sheet banao", "open a new spreadsheet in Excel"):
+        assert (await r.route(normalize(app_cmd, now=NOW))).intent != Intent.batch, app_cmd
     assert (await r.route(normalize("Let me show you how", now=NOW))).intent == Intent.teach
     deferred = await r.route(normalize("Set category to Company", now=NOW))
     assert deferred.deferred  # Laya said "unknown" but is never acted on (ADR-0008)
     await r.drain()  # logged in the background (ADR-0022)
     rows = list(log.rows())
-    assert len(rows) == 5 and all(row["shadow"] == 1 for row in rows)
+    assert len(rows) == 9 and all(row["shadow"] == 1 for row in rows)
     log.close()
 
 

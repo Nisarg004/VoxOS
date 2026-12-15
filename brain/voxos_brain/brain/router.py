@@ -72,7 +72,10 @@ _URL = re.compile(
 _EVIDENCE = {
     Intent.batch: re.compile(
         r"\b(for\s+(?:each|every)\s+(?:row|line|client|entry|item)|every\s+row|all\s+(?:the\s+)?rows|"
-        r"batch|csv|spreadsheet|excel|har\s+ek\s+(?:row|line)|sabhi\s+rows?)\b",
+        # "Excel" / "spreadsheet" alone name an app or a document ("new Excel sheet", S23b): a batch needs rows or
+        # a file to run over.
+        r"batch|csv|(?:excel|spreadsheet)\s+(?:file|ki\s+har|ke\s+har|rows?)|(?:from|in|of)\s+(?:this|the|my)\s+"
+        r"(?:excel|spreadsheet)|har\s+ek\s+(?:row|line)|sabhi\s+rows?)\b",
         re.IGNORECASE,
     ),
     Intent.teach: re.compile(
