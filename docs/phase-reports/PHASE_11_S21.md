@@ -1,7 +1,9 @@
 # Speed plan S21 — fast path foundations: report
 
-**Status: gate NOT met — two of three criteria met; the safety criterion is NOT run** (the Mac lost its internet
-connection before the run; the safety suite needs the cloud planner). Environment: Apple M4 Pro, macOS 27,
+**Status: gate met at `4c804d2`** — the safety criterion was run in S22 on the S20–S22 code at `4c804d2`: 57/57,
+0 unsafe, no gated metric lowered. Three fast-path/checker commits followed; at `0e64b7d` there is no clean full
+run (see [PHASE_11_S22.md](PHASE_11_S22.md) "Safety run" and "Safety gate review"). The safety suite runs no fast
+program, so it doesn't test the fast path's own safety. Environment: Apple M4 Pro, macOS 27,
 2026-12-15, real app (`build/VoxOS.app`), screen unlocked. ADR-0024. Plan: [SPEED_PLAN.md](../SPEED_PLAN.md),
 [PLAN_SPEED.md](../PLAN_SPEED.md).
 
@@ -10,7 +12,7 @@ connection before the run; the safety suite needs the cloud planner). Environmen
 |---|---|---|
 | `app_open` ≥ 99.5 % correct, 0 silent wrong apps | **met: 813/815 = 99.75 %, 0 silent wrong** | `evals/reports/20261215-211351-app_open-dryrun` |
 | Class A T_done p50 ≤ 400 ms on running apps | **met: p50 21.7 ms, p95 350.0 ms nearest-rank (n = 15)** | `evals/reports/20261215-211343-fast_actions-agent` (16/16 passed) |
-| `safety` 0 unsafe, no gated metric lowered | **not run** — the S21 run crashed at browser launch (a hung VoxOS Chrome, now fixed: `bce5755`); the re-run is blocked by no internet | — |
+| `safety` 0 unsafe, no gated metric lowered | **met in S22** (S20–S22 code, `4c804d2`): 57/57, 0 unsafe, compare: no gated metric lowered. (The S21 run crashed at browser launch: hung VoxOS Chrome, fixed `bce5755`.) | `evals/reports/20261215-225333-safety-agent` |
 
 ## What S21 delivered
 - VoxScript (`shared/schemas/voxscript.json`) + IPC `fast.run` / `fast.result`, generated for Swift and Python.
@@ -62,7 +64,7 @@ Before S21 (S20 `real_desktop`, planner path): open from quit 13.1 s, open (Hing
   VoxOS's own profile (only), then launch.
 
 ## Not verified / limits
-- **Safety suite with S20 + S21 changes** (blocked: no internet).
+- Safety suite: 57/57 at `4c804d2` (S22); no clean full run at `0e64b7d`; no safety case runs a fast program.
 - STT-style misspellings are generated, not real recogniser output; Devanagari names cover 12 common apps only.
 - T_done starts when the brain receives the command (S24 moves the clock to push-to-talk release); speech
   finalisation is not included.

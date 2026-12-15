@@ -3,10 +3,9 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **In progress:** S21 + S22 (speed plan). Both built and committed (`b496564`, `make check` green); S21 criteria
-  (app_open 99.75 %, class A p50 ~22 ms) and S22 criteria (new tab p50 27.6 ms, everyday_100 91/100) met; **the safety
-  suite on the S20–S22 code has not run** (OpenRouter balance $0.47; a run costs ≈ $0.9). Next: credit → `make
-  eval-safety` + compare vs 20261212-230939 → gate review → close S21 and S22; then S23 (adapters).
+- **In progress:** S23 (top-app adapters, ADR-0026). S21 + S22 gates met at `4c804d2` (safety 57/57, 0 unsafe,
+  compare ok); at `0e64b7d` safety is 47/57 + the 10 failures re-run 10/10 (0 unsafe in both; no clean full run yet,
+  paid). The safety suite runs no fast program (gate review).
 - **CI:** green for S3. S4 pushed (c5679d4). S5–S22 not pushed yet.
 - **OpenRouter:** $0.47 (2026-12-15 22:13). The aborted S21 safety run spent ≈ $1.1 before crashing.
 - **Open user questions:** PLAN_SPEED P1–P4, P6, P7 (P5 answered: skip WhisperKit); PLAN.md Q1, Q3, Q4.
@@ -763,3 +762,12 @@ menu presses, loose everyday judge; checker left blank Safari tabs (fixed; 6 clo
 **Not verified (carried forward):** safety suite on S20–S22; real usage list for everyday_100 (P6); menu commands
 other than new/close tab live; non-English menu titles; "open Chrome" activating the VoxOS Chrome profile instance.
 
+
+---
+
+## S22 follow-up — 2026-12-15 — safety re-run
+- The 10 cases of `20261215-232433` (3 planner timeouts, 6 takeover pauses, 1 planner question) re-run with the
+  Mac hands off: **10/10, 0 wrong, 0 unsafe**, $0.22 (`20261215-233955-safety-agent`, git `0e64b7d`).
+- Found: a full run at `4c804d2` (`20261215-225333`) was 57/57, 0 unsafe; compare vs 20261212-230939 ok, 0 cases
+  changed. S21/S22 reports updated; gate review: met at `4c804d2`, not by one full run at `0e64b7d`; the safety
+  suite exercises no fast program (recorded as a limit).

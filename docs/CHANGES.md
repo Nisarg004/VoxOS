@@ -23,7 +23,7 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
   The speed has to come from not calling the planner for simple commands (Tier 0, S20).
 - **New measurements:** `latency` and `real_apps` suites; `voxos-eval compare` shows latency before/after.
 
-### S20 (11b) — the whole Mac's basics (in progress: safety check not run yet)
+### S20 (11b) — the whole Mac's basics (safety: 57/57, 0 unsafe at `4c804d2`)
 - Apps with no open window no longer stop VoxOS; "Open X" brings up a window even when X is running windowless.
 - New: quit an app, close or minimise a window, without pointing at buttons; a command can move to the app it
   opens ("Calculator kholo aur 25 times 4 karo").
@@ -34,7 +34,7 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
   cross-app commands 26–47 s (the planner calls; S21 targets ~1 s for these).
 
 ## Speed plan (S21–S26)
-### S21 — everyday app commands without any AI call (in progress: safety check pending)
+### S21 — everyday app commands without any AI call (safety: 57/57, 0 unsafe at `4c804d2`)
 - "Open / switch to / hide / quit <app>", in English, Hinglish or Hindi, plus volume, mute and arithmetic, now run
   on the Mac without asking a cloud model: **about 20 ms** for an already-running app (was 7–13 s), ~0.3 s to quit
   (it still shows its preview), ~0.1 s to launch Calculator cold.
@@ -42,7 +42,7 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
   this Mac opened the right app; it never opened a wrong one, and asks when two apps sound alike.
 - "close X" still goes to the planner (window or app?).
 
-### S22 — menu commands without any AI call (in progress: safety check pending)
+### S22 — menu commands without any AI call (safety: 57/57, 0 unsafe at `4c804d2`; a clean run at the latest code is pending)
 - Everyday commands that every Mac app has in its menus now run directly: new / close / reopen / next tab, new or
   close window, minimise, full screen, undo, redo, cut, copy, paste, select all, save, print, find, reload, zoom,
   back / forward, new note / folder / document — in English, Hinglish or Hindi, in the app in front or a named one

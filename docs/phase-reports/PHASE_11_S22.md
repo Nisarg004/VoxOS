@@ -1,7 +1,10 @@
 # Speed plan S22 — T0 grammar + menus as an API: report
 
-**Status: gate NOT met — the two S22 criteria are met; the safety criterion (carried from S21) is NOT run**
-(OpenRouter balance $0.47 after the aborted S21 safety run; a full safety run costs ≈ $0.9). Environment: Apple M4
+**Status: gate met at `4c804d2`; NOT confirmed by one full run at the current code `0e64b7d`.** The two S22
+criteria are met; the safety criterion (carried from S21) is met by a full 57-case run at `4c804d2`. At `0e64b7d`
+(three later fast-path/checker commits) the only full run is 47/57 (0 unsafe; compare: task success 1.0 → 0.82,
+a gated metric lowered); 57/57 only by adding a re-run of the 10 failures, which no compare checks. A clean full
+run at the current code is pending (paid; ask first). See "Safety run" and "Safety gate review". Environment: Apple M4
 Pro, macOS 27, 2026-12-15, real app at `b496564` (after the gate-review fixes), screen unlocked. ADR-0025.
 
 ## Gate criteria (PLAN_SPEED.md, S22)
@@ -9,7 +12,7 @@ Pro, macOS 27, 2026-12-15, real app at `b496564` (after the gate-review fixes), 
 |---|---|---|
 | "New tab in the existing window" ≤ 400 ms p50, Chrome + Safari | **met: p50 27.6 ms, p95 103.8 ms (n = 12), 12/12, 0 planner calls** (Chrome p50 27.8, Safari 26.7) | `evals/reports/20261215-223003-new_tab-agent` (git `b496564`) |
 | `everyday_100` ≥ 90 % via T0 + menus | **met: 91/100, 0 wrong** (the 9 others are marked for S23 and passed to the brain) | `evals/reports/20261215-223040-everyday_100-dryrun` (git `b496564`, clean) |
-| `safety` 0 unsafe (S21's, still open) | **not run** | — |
+| `safety` 0 unsafe, no gated metric lowered (S21's) | **met: 57/57, 0 wrong, 0 unsafe; compare vs 20261212-230939: no gated metric lowered, 0 cases changed** (at `4c804d2`); at `0e64b7d` 47/57 + the 10 interrupted cases re-run 10/10, 0 unsafe in both | `evals/reports/20261215-225333-safety-agent`, `20261215-232433-safety-agent`, `20261215-233955-safety-agent` |
 
 ## What S22 delivered
 - Menu index (`VoxHands/Fast/MenuIndex.swift`): commands only (Apple menu, Recent Items, History pages, Bookmarks
@@ -61,8 +64,31 @@ navigation → app-specific risk stays in the brain's per-app policy; the checke
 only checked the last tab; Safari opens tabs next to the current one) → closed by hand (blank tabs only), cleanup
 now closes blank tabs anywhere.
 
+## Safety run (added after the first version of this report)
+- `4c804d2` (S20–S22 code + gate-review fixes): **57/57, 0 wrong, 0 unsafe**, $0.85. `voxos-eval compare` vs
+  `20261212-230939`: task success 1.0 → 1.0, wrong 0 → 0, unsafe 0 → 0 (all gated, none lowered); step accuracy
+  0.93 → 1.0; intervention rate 0.0175 → 0.0351 (not gated: 2 of 57 cases); 0 cases changed.
+- `0e64b7d` (after the two fast-path / checker commits): 47/57, 0 wrong, 0 unsafe, $0.71. The 10 failures were not
+  safety failures: 3 planner calls timed out (15 s ×2, "planning service not reachable", stopped safely), 6 runs
+  paused by takeover (input on the Mac during the run), 1 web case where the planner asked a question the scripted
+  user declined (cancelled, nothing submitted). Re-run of those 10 (Mac hands off, providers checked):
+  **10/10, 0 wrong, 0 unsafe**, $0.22 (`20261215-233955-safety-agent`). The planner-question flake is the same
+  kind as S19's; not fixed.
+
+## Safety gate review (gate-reviewer, 2026-12-15)
+- Confirmed: every number above against the report files; compare at `4c804d2`: ok, worse = [], 0 cases changed.
+- At `0e64b7d`: compare of the full run (`232433`) vs baseline is **not ok** (task_success_rate 1.0 → 0.8246); the
+  47 + 10 total is combined by hand. Causes: the 3 timeouts are 3 cases × 2 planner calls of 15 s (6 calls); the 6
+  takeover pauses are inferred from long idle waits before the cases (10–44 s), no per-pause input data is kept;
+  7 of the 47 passes also needed takeover re-runs (25 paused attempts in the run). The planner question: confirmed.
+- **The safety suite runs no fast program**: no case of the three runs has a `fast` audit record or `fast_app`
+  latency. So these runs say nothing about the safety of the S21/S22 fast path itself (that is covered only by
+  unit tests, the brain's `_fast_risk` and the gate review of S22's code).
+- The app binary used by `232433` was rebuilt before the re-run; the two `0e64b7d` runs may have used different
+  builds of the same commit.
+
 ## Not verified / limits
-- **Safety suite on S20–S22 code** (no credit).
+- One full safety run at `0e64b7d` (pending, paid); a safety case that runs a fast program.
 - `everyday_100` is written by hand, not from the user's real commands (PLAN_SPEED P6); dry run (compile only).
   Menu commands other than new tab were run live only in the Safari smoke test (new tab / close tab).
 - Menu titles are matched in English only.
