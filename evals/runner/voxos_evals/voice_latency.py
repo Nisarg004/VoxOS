@@ -127,6 +127,13 @@ async def _warm(plan: list[tuple[str, str, Path]], home: Path) -> list[dict[str,
     lst = home / "inject.txt"
     lst.write_text("\n".join([str(plan[0][2])] + [str(p) for _, _, p in plan]) + "\n", encoding="utf-8")
     rows: list[dict[str, Any]] = []
+    if os.environ.get("VOXOS_SLOW_CALLBACKS"):  # report anything that blocks the brain's event loop > 50 ms
+        import logging
+
+        loop = asyncio.get_running_loop()
+        loop.set_debug(True)
+        loop.slow_callback_duration = 0.05
+        logging.basicConfig(level=logging.WARNING)
     async with attached_app(env={"VOXOS_VOICE_INJECT_LIST": str(lst), "VOXOS_PTT_HOTKEY": "off"}) as server:
         svc = VoiceService(server, Config(), home=home)
         try:
@@ -136,12 +143,13 @@ async def _warm(plan: list[tuple[str, str, Path]], home: Path) -> list[dict[str,
             for i, item in enumerate([("warmup", "", plan[0][2]), *plan]):
                 subprocess.run(["/usr/bin/open", "-b", "com.apple.finder"], check=False)
                 await asyncio.sleep(1.0)
-                n = len(svc.results)
+                # The service keeps its last 10 results: a new one is a different last object, not a longer list.
+                last = svc.results[-1] if svc.results else None
                 os.kill(pid, signal.SIGUSR2)
                 t0 = time.monotonic()
-                while time.monotonic() - t0 < 45 and len(svc.results) == n:
+                while time.monotonic() - t0 < 45 and (svc.results[-1] if svc.results else None) is last:
                     await asyncio.sleep(0.05)
-                res = svc.results[-1] if len(svc.results) > n else None
+                res = svc.results[-1] if svc.results and svc.results[-1] is not last else None
                 u = svc.loop.history[-1] if svc.loop.history else None
                 if i == 0:
                     continue

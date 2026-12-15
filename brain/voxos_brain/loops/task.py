@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 from websockets.asyncio.server import ServerConnection
 
+from voxos_brain.brain.background import Background
 from voxos_brain.brain.gates import DecisionGate, GateResult, Verdict, candidate_label
 from voxos_brain.brain.normalizer import Normalized, normalize
 from voxos_brain.brain.perception import PerceptionFailed
@@ -210,6 +211,7 @@ class TaskRunner:
         self.decisions = decisions
         self.bundle_id = bundle_id
         self.risk = risk_gate or RiskGate()
+        self._speech = Background()  # spoken replies of fast commands (S24), drained with the shadows
         self.tz = tz
         self.interrupted = asyncio.Event()
         self._last_entry: dict[str, str] | None = None
@@ -352,9 +354,11 @@ class TaskRunner:
         )
 
     async def drain(self) -> None:
-        """Wait for background shadow answers (ADR-0022) before the decision log is read or closed."""
+        """Wait for background shadow answers (ADR-0022) and spoken replies before the decision log is read or
+        closed."""
         await self.router.drain()
         await self.gate.drain()
+        await self._speech.drain()
 
     # ------------------------------------------------------------------ entry points
     async def run(
@@ -802,13 +806,27 @@ class TaskRunner:
                     if hindi
                     else "Done, but I couldn't see a change on the screen."
                 )
-            return await self._finish_early(res, TaskStatus.done, "done", msg)
-        return await self._finish_early(
+            return self._finish_said_later(res, TaskStatus.done, "done", msg)
+        return self._finish_said_later(
             res,
             TaskStatus.failed,
             "failed",
             f"I couldn't finish that: {r.reason or 'a step was not verified'}.",
         )
+
+    def _finish_said_later(
+        self, res: TaskResult, status: TaskStatus, outcome: str, message: str
+    ) -> TaskResult:
+        """A fast command is over when it is verified: its spoken reply (cloud TTS, ~300 ms) is made in
+        the background, not before the result (SPEED_PLAN §4.5 "speak in parallel"; S24)."""
+        res.status, res.outcome, res.message = status, outcome, message
+
+        async def say() -> None:
+            with contextlib.suppress(NoClientError):
+                await self.conversation.tell(message, task_id=res.task_id)
+
+        self._speech.spawn(say(), "spoken reply")
+        return res
 
     # ------------------------------------------------------------------ the loop
     def _reset_run(self) -> None:

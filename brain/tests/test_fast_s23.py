@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 from voxos_brain.brain.risk import RiskGate
@@ -76,3 +77,31 @@ def test_a_message_draft_is_low_risk_but_its_words_never_send() -> None:
         )
         assert p is not None and p.steps[0].risk == Risk.low
     assert "send" not in ADAPTER_WORDS[VoxOp.message_draft].replace("sending", "")
+
+
+async def test_a_fast_result_does_not_wait_for_its_spoken_reply(voxos_home: Path) -> None:
+    """S24: the reply is spoken in the background; the command is over when it is verified."""
+    import asyncio
+    import time
+
+    from .fakes import ScriptedLLM, serve_app
+    from .test_fast_s21 import handled
+    from .test_task_loop import form_app, runner
+
+    app = form_app()
+    app.fast = lambda p: {"command_id": p["command_id"], **handled()}
+    said: list[str] = []
+    async with serve_app(voxos_home, app) as srv:
+        r, _ = runner(srv, ScriptedLLM([]))
+
+        async def slow_tell(message: str, **_: object) -> None:
+            await asyncio.sleep(0.5)  # cloud speech
+            said.append(message)
+
+        r.conversation.tell = slow_tell  # type: ignore[method-assign,assignment]
+        t = time.perf_counter()
+        res = await r.run("WhatsApp kholo")
+        took = time.perf_counter() - t
+        assert res.message == "WhatsApp khul gaya" and took < 0.3 and said == []
+        await r.drain()
+    assert said == ["WhatsApp khul gaya"]
