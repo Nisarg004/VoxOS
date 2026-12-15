@@ -714,23 +714,21 @@ class TaskRunner:
         the goal alone can cut a control whose label shares no word with the command (S6: a Devanagari
         command lost the "Filter clients" field)."""
         try:
-            # Both reads are asked at once (ADR-0022); both settle; the state hashes still decide the merge.
-            actionable, r = await asyncio.gather(
-                self.senses.perceive(
-                    goal=st.goal,
-                    bundle_id=self.bundle_id,
-                    settle=True,
-                    max_candidates=PLANNER_VIEW,
-                    task_id=st.task_id,
-                ),
-                self.senses.perceive(
-                    goal=st.goal,
-                    bundle_id=self.bundle_id,
-                    settle=True,
-                    include_text_bearing=True,
-                    max_candidates=PLANNER_VIEW,
-                    task_id=st.task_id,
-                ),
+            # Sequential on purpose: asked at once, both settled and the app answered them one after the other
+            # (S19 measured view p50 196 → 347 ms), so the second read stays unsettled as before.
+            actionable = await self.senses.perceive(
+                goal=st.goal,
+                bundle_id=self.bundle_id,
+                settle=True,
+                max_candidates=PLANNER_VIEW,
+                task_id=st.task_id,
+            )
+            r = await self.senses.perceive(
+                goal=st.goal,
+                bundle_id=self.bundle_id,
+                include_text_bearing=True,
+                max_candidates=PLANNER_VIEW,
+                task_id=st.task_id,
             )
             if r.state_hash == actionable.state_hash:
                 ids = {c.id for c in actionable.candidates}

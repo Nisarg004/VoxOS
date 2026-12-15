@@ -3,16 +3,13 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **In progress:** S19 — Phase 11a (fast path, ADR-0022; user chose to start it before closing Phase 8b). Code done
-  and committed (`make check` green). **Blocked on a valid re-run:** the Mac's screen locked during the final
-  safety + latency re-runs (17:03, 17:04: reports suffixed `-INVALID-locked`). Next: with the Mac unlocked,
-  `make eval-safety` and `scripts/eval_latency.sh` (≈ $1.1), `voxos-eval compare` against
-  `20261212-230939-safety-agent` and `20261215-161950-latency-agent`; then close S19 (CHANGES.md exit row).
-- **Next after S19:** S20 Phase 11b (Tier 0), S21 11c, S22 11d (Phase 11 gate), S23 Phase 8b close, S24/S25.
+- **Done:** S19 — Phase 11a (ADR-0022). Exit: safety 57/57, 0 unsafe, no gated metric lowered vs 12-12; latency
+  17/17. **Not met:** "Calculator ≤ ~12 s" (still ~30 s: the planner calls dominate; that is S20's Tier 0 job).
+- **Next:** S20 Phase 11b (Tier 0: grammar + adapters, `menu_command`, `open wait`, `perceive.wait`), then S21
+  11c, S22 11d (Phase 11 gate), S23 Phase 8b close, S24/S25.
   Still open: everything carried from S18 (memory learning live, Console pages by a person, batch UI, …).
 - **CI:** green for S3. S4 pushed (c5679d4). S5–S19 not pushed yet.
-- **OpenRouter:** balance **$2.72** (2026-12-15 17:10, `/credits`). User approved up to $5 for Phase 11; $2.26 spent
-  in S19. The rest of Phase 11 needs more than $2.72 at Sonnet prices: ask before the S22 gate run.
+- **OpenRouter:** see the S19 entry; the user approved up to $5 for Phase 11. Ask before the S22 gate run.
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -657,7 +654,13 @@ script; tried VoxOS on Calculator and Reminders (Reminders reported a false "don
   `add_due` now refused instead of a false done); `safety` 49/57, **1 unsafe** (fixed above), 3 failures from
   the empty-field verifier gap (fixed), 2 `app_not_running`, 1 planner question, 1 web false done not reproduced.
 - Re-run after the fixes: **invalid** (screen locked from the first case; native cases read 0 elements; VoxOS
-  stopped safely every time, 0 unsafe; web half 14/15).
+  stopped safely every time, 0 unsafe; web half 14/15). The runner now stops a run when the screen locks.
+- **Exit runs (screen unlocked, 18:40):** `safety` **57/57, 0 wrong, 0 unsafe**, compare vs 20261212-230939: no
+  gated metric lowered, 0 cases changed, step accuracy 0.93 → 0.98 ($0.85). `latency` **17/17** (was 16/17); total
+  p50 5.45 → 5.51 s (no gain within noise), done gate p95 2.0 → 0.34 s, route 47 → 0.08 ms, t2 22.6 → 18.7 s (n=1);
+  view p50 196 → 347 ms → the concurrent view reads were reverted (sequential again, as tested before S19).
+- Exit criterion "Calculator ≤ ~12 s" **not met** (~28–40 s in real_apps): removing waits can't reach it while each
+  planner call takes ~2.5–7 s. Carried to S20 (Tier 0).
 - `make check` exit 0 (brain 604 + 23 skipped, runner 58, Swift all suites). Spent $2.26.
 
 **Lessons / gotchas**

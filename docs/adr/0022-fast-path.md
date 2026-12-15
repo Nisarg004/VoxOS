@@ -13,8 +13,9 @@ untaught commands to finish in about 2 s. PRD §12 gained a Phase 11 addendum wi
    full loop from the current screen. Every action still passes the app's guard, preview and postconditions.
 2. **Shadow calls leave the critical path.** Laya's intent answer in the router and the gate's shadow selector are
    logged as before but no longer awaited before acting (they were awaited only to log).
-3. **Less waiting in line.** The planner's two view reads (actionable, then text-bearing) are asked at once, both
-   settled; the state hashes still decide the merge, so the view is the same. Where a step is not low risk, the
+3. **Less waiting in line.** (Tried and reverted: asking the planner's two view reads at once made the view
+   slower, p50 196 → 347 ms, because both then settle and the app answers them one after the other.) Where a step
+   is not low risk, the
    second opinion is asked at the same time as Laya (§5.4 always needs it there; same verdict rules; the early call
    is cancelled when the gate asks the user instead). The done gate's checks run concurrently. The cloud clients
    are warmed at session build and on push-to-talk down (connections kept idle for 60 s).
