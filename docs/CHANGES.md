@@ -51,3 +51,15 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
   or window shows its preview before acting.
 - 91 of 100 everyday commands are handled this way; the other 9 (typing text, reminders, …) come with S23.
 
+### S23 — notes, reminders, typing, folders and search without any AI call
+- "Open Notes, write ABC, I have a lecture tomorrow, save it" (or "Notes kholo, ABC likho, kal lecture hai, save
+  karo") makes the note directly and checks it: **~0.15 s** with Notes open, ~0.25 s when Notes had just been quit
+  (a true cold start after a reboot will be slower; before, such commands went to the planner).
+- Also direct now: typing into TextEdit or the app in front ("type hello world", "TextEdit mein likho …"),
+  reminders with times in English or Hinglish ("kal subah 9 baje dawai lena yaad dilana"), opening Downloads /
+  Documents / Desktop, Google and YouTube searches in the browser. Built but not yet tried on this Mac: play / pause
+  music, email drafts to an address (never sent), and calendar events (VoxOS has "Add Only" access to Calendars,
+  so it refuses rather than add an event it can't check; give it Full Access to try).
+- Anything that is really a form fill or a command ("type X as the name and submit", "write an email to Asha") still
+  goes through the planner and asks before submitting.
+

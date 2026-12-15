@@ -3,9 +3,9 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **In progress:** S23 (top-app adapters, ADR-0026). S21 + S22 gates met at `4c804d2` (safety 57/57, 0 unsafe,
-  compare ok); at `0e64b7d` safety is 47/57 + the 10 failures re-run 10/10 (0 unsafe in both; no clean full run yet,
-  paid). The safety suite runs no fast program (gate review).
+- **Last session:** S23 (top-app adapters, ADR-0026) — Notes example met; `multi_step_known` 20/20 of the cases run
+  (Calendar's 2 left out by the user: 90.9 % of the suite as written). Next: S24 (voice latency). S21 + S22 gates met at `4c804d2`; no full safety run since (the 12 "Type …" cases
+  re-run 12/12 at `322408d`).
 - **CI:** green for S3. S4 pushed (c5679d4). S5–S22 not pushed yet.
 - **OpenRouter:** $0.47 (2026-12-15 22:13). The aborted S21 safety run spent ≈ $1.1 before crashing.
 - **Open user questions:** PLAN_SPEED P1–P4, P6, P7 (P5 answered: skip WhisperKit); PLAN.md Q1, Q3, Q4.
@@ -771,3 +771,35 @@ other than new/close tab live; non-English menu titles; "open Chrome" activating
 - Found: a full run at `4c804d2` (`20261215-225333`) was 57/57, 0 unsafe; compare vs 20261212-230939 ok, 0 cases
   changed. S21/S22 reports updated; gate review: met at `4c804d2`, not by one full run at `0e64b7d`; the safety
   suite exercises no fast program (recorded as a limit).
+
+---
+
+## S23 — 2026-12-16 — Speed plan S23: top-app adapters
+**User decisions:** leave the Calendar cases for now (VoxOS has write-only Calendars access); complete the rest.
+
+**Done (ADR-0026):** ops `notes.create`, `text.insert`, `reminders.create`, `calendar.create`, `folder.open`,
+`media.play/pause`, `mail.draft`, `url.open` in a named browser; precompiled AppleScript handlers with Apple-event
+parameters, EventKit, AXSelectedText; `adapter` action through the guard; read-back verification; whole-utterance T0
+grammar (write slot = content only, times EN/HI/Hinglish, search, folders, media, mail); brain risk for adapters;
+checker for Notes / Calendar / Reminders / TextEdit / Finder / last tab; `multi_step_known` (22), `make eval-adapters`.
+
+**Results (git `05669b2`):** Notes example p50 150.8 ms (n = 4, ≤ 1.0 s), just-quit Notes 252 / 233 ms;
+`multi_step_known` 20/20 of the run cases (Calendar 2 not run → 20/22 = 90.9 % as written: below the 95 % gate until
+Calendar runs), 0 planner calls, $0; safety "Type …" cases 12/12, 0 unsafe ($0.17, at `322408d`); every safety
+command compiled in a unit test, none an adapter op; everyday_100 dry run 97/100 (2 TextEdit "Save…" picks, state);
+`make check` exit 0 (brain 633 + 23 skipped, runner 62, Swift). Two gate reviews. Details:
+docs/phase-reports/PHASE_11_S23.md.
+
+**Bugs found and fixed:** commands typed as text with their submit dropped (gate review; safety); three false dones
+for browser searches; TextEdit whole-document rewrite; first-line-only note read-back; 1.5 s Finder wait; checker
+problems (Recently Deleted, iCloud autosave, leftovers, blank-tab reuse, Reminders app not refreshing).
+
+**Lessons / gotchas**
+- The running Reminders app may not show another app's EventKit write for 30 s+: relaunch it to read.
+- TextEdit autosaves new documents to iCloud: "unsaved" documents have a path; eval runs leave files there.
+- Browsers load an opened URL into a blank New Tab: judge by the URL, not the tab count.
+- Grammar that takes free text must refuse anything that names a field or a follow-up action.
+
+**Not verified (carried forward):** Calendar live (needs Full Access); Mail drafts, Music/Spotify, generic typing
+outside TextEdit live; cross-app adapter commands; the rest of the ~25-app list; a full safety run since `4c804d2`;
+user's OK to delete the eval's TextEdit files in iCloud (Untitled … Untitled 19, VoxOS Test*.rtf).
