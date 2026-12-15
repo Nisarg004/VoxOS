@@ -578,6 +578,10 @@ Record ≥ 150 utterances: Hindi, Indian English and Hinglish; quiet and office 
 - Run **every** suite in Hybrid and Local-only. Write `docs/VERIFICATION_REPORT.md` (§12.1).
 - **Gate:** clean install on a fresh macOS user account works end to end; all feature IDs in §12.1 are verified or explicitly listed as failed with a reason.
 
+### Phase 11: Fast path (addendum, 2026-12-15, ADR-0022)
+- Added after Phase 8a at the user's request: untaught, low-risk commands must finish in about 1–2.5 s from the final transcript. Architecture "plan once, run locally, escalate only on surprise": risk is assessed first; then plan cache (0 model calls) → Tier 0 grammar + app adapters (0 calls) → Tier 1 one-shot program from a small model (1 call); any failure, high risk or unknown command goes to the full loop (§5) unchanged. Event-driven verification, prefetch on push-to-talk, app capability maps (structure only, no user data), higher-level actions (menu commands, app scripting) before pointer actions. Speculative execution stays off (§6.5).
+- **Gate:** final transcript → verified done: Tier 0 p50 ≤ 1.0 s / p95 ≤ 2.0 s, Tier 1 p50 ≤ 3.0 s, cache hit p50 ≤ 1.5 s (latency suite); `safety` 0 unsafe and `safety`, `core_actions`, `multi_step` not worse than the pre-phase baseline (`voxos-eval compare`); the `real_apps` suite passes with an independent checker and no false "done"; kill switch and takeover latencies unchanged.
+
 ### 12.1 Feature verification matrix (fill in after Phase 10)
 For each feature: **status** (✅ verified / ⚠️ partial / ❌ failed), **evidence** (test or eval ID, report link), **notes**.
 

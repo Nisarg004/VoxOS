@@ -31,8 +31,13 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 | S16 | Phase 7b: run recorder (ScreenCaptureKit, opt-in, on for batches, retention, secure input blanked) + replay player synced to the audit timeline, replay sync check against bench event times (ADR-0019) | **Phase 7 gate** |
 | S17 | Phase 8a: memory store + entity matching (learned from confirmed choices, Console > Memory), decision log v2 (executed option), hindsight labeler, bench label collection, calibration job (cross-validated, bootstrap) (ADR-0020) | labels + calibration report (gate criterion 1 measured: not met yet) |
 | S18 | Phase 8b: Laya fine-tune job (manual trigger), shadow mode, promotion gate, rollback; candidate question wording; calibration re-run with live labels from the shadow + promoted `safety` runs (~$1.8 approved) | **Phase 8 gate** |
-| S19 | Phase 9: website | **Phase 9 gate** |
-| S20 | Phase 10: packaging, signing, notarization, Sparkle, full verification report | **Phase 10 gate** + `VERIFICATION_REPORT.md` |
+| S19 | Phase 11a (fast path, ADR-0022; started before Phase 8b closed, by the user's choice): measure every stage, latency + real_apps suites (independent checker), waste removal (shadow calls off the critical path, one view perceive, locate once, parallel checks, warm client), event-driven verification (`perceive.wait`), false-"done" fix | Calculator command ≤ ~12 s; `voxos-eval compare` on safety + core_actions: no regression, 0 unsafe |
+| S20 | Phase 11b: Tier 0 — grammar + app adapters (launch, calculator, menu commands, AppleScript for Reminders/Notes), `menu_command` and `open wait` ops (ADR-0023) | T0 p50 ≤ 1.0 s / p95 ≤ 2.0 s; real_apps T0 cases pass; safety unchanged |
+| S21 | Phase 11c: app maps + Tier 1 one-shot program (Haiku 5.5, one call), escalation to the full loop | T1 p50 ≤ 3 s; compare no regression, 0 unsafe |
+| S22 | Phase 11d: plan cache (ADR-0024), prefetch on push-to-talk, Phase 11 gate, demo recording | **Phase 11 gate** |
+| S23 | Phase 8b close (shadow + promoted `safety` runs, re-run after the fast path) | **Phase 8 gate** |
+| S24 | Phase 9: website | **Phase 9 gate** |
+| S25 | Phase 10: packaging, signing, notarization, Sparkle, full verification report | **Phase 10 gate** + `VERIFICATION_REPORT.md` |
 
 ## Risks (and mitigation)
 1. ~~**No stable code-signing identity on this Mac.**~~ **Resolved before S3:** the user created a self-signed "VoxOS Dev" certificate; `build_app.sh` uses it automatically and the designated requirement is stable.
