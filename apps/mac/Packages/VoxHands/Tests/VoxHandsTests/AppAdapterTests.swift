@@ -116,7 +116,7 @@ struct AppAdapterTests {
             program(compile("Ravi ko WhatsApp pe likho kal milte hain aur bhej do", contacts: ["ravi": [Self.ravi]])))
         #expect(p.steps.map(\.op) == [.messageDraft])
         #expect(p.steps[0].args?.text == "kal milte hain")
-        #expect(p.speak?.contains("bhej do") == true)  // tells the user how to send; it doesn't send
+        #expect(p.speak?.contains("Send dabaiye") == true)  // the user presses Send; VoxOS doesn't
     }
 
     @Test(arguments: [

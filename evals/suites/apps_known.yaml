@@ -138,7 +138,7 @@ cases:
     equals: 1
   - path: word.frontmost
     equals: true
-  intent: single_action
+  intent: multi_step
   max_steps: 3
   tags:
   - apps_known
@@ -155,7 +155,7 @@ cases:
     equals: 1
   - path: word.text
     equals: VoxOS test Dear Sir
-  intent: single_action
+  intent: multi_step
   max_steps: 3
   tags:
   - apps_known
@@ -172,7 +172,7 @@ cases:
     equals: 1
   - path: word.text
     equals: VoxOS test minutes of the meeting
-  intent: single_action
+  intent: multi_step
   max_steps: 3
   tags:
   - apps_known
@@ -192,7 +192,7 @@ cases:
     equals: 1
   - path: excel.frontmost
     equals: true
-  intent: single_action
+  intent: multi_step
   max_steps: 3
   tags:
   - apps_known
@@ -209,7 +209,7 @@ cases:
     equals: 1
   - path: excel.text
     equals: VoxOS test budget
-  intent: single_action
+  intent: multi_step
   max_steps: 3
   tags:
   - apps_known

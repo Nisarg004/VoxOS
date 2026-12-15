@@ -597,14 +597,22 @@ enum WhatsAppChat {
         guard let w = window(pid: pid) else { throw ActFailure(.notFound, "WhatsApp has no window") }
         var all: [AXUIElement] = []
         walk(w, into: &all)
+        // Chat-list rows only: they carry the list's own actions (Archive / Pin / Unpin), which message bubbles
+        // and other text don't (S23b gate review). The row's label starts with the chat title, before the first ",".
         let rows = all.filter { e in
-            attr(e, kAXIdentifierAttribute) != headerID
-                && [kAXTitleAttribute, kAXDescriptionAttribute].compactMap { attr(e, $0) }
-                    .contains { key($0) == want || key($0.components(separatedBy: ",").first ?? "") == want }
+            guard attr(e, kAXIdentifierAttribute) != headerID, isChatRow(e) else { return false }
+            return [kAXTitleAttribute, kAXDescriptionAttribute].compactMap { attr(e, $0) }
+                .contains { key($0) == want || key($0.components(separatedBy: ",").first ?? "") == want }
         }
         guard !rows.isEmpty else { throw ActFailure(.notFound, "no chat named \(name) in WhatsApp's list") }
         guard rows.count == 1 else { throw ActFailure(.failed, "\(rows.count) chats are named \(name): say which one") }
         try AXActions.perform(rows[0], kAXPressAction)
+    }
+
+    static func isChatRow(_ e: AXUIElement) -> Bool {
+        var names: CFArray?
+        guard AXUIElementCopyActionNames(e, &names) == .success, let list = names as? [String] else { return false }
+        return list.contains { $0.contains("Archive") || $0.contains("Unarchive") }
     }
 
     /// Puts the text in the open chat's message box (at the cursor). Never presses Enter.
@@ -620,6 +628,10 @@ enum WhatsAppChat {
         guard err == .success else {
             throw ActFailure(.failed, "typing into the message box failed (AXError \(err.rawValue))")
         }
-        return attr(box, kAXValueAttribute) ?? ""
+        // Exactly what was there plus the draft: a write that was ignored can't pass because the box already held
+        // the same words (S23b gate review).
+        let after = attr(box, kAXValueAttribute) ?? ""
+        guard after == joined else { throw ActFailure(.failed, "the message box did not take the text") }
+        return after
     }
 }

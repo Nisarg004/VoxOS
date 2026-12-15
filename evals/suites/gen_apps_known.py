@@ -38,7 +38,7 @@ def build() -> dict[str, Any]:
                 "bench": "real",
                 "preconditions": pre,
                 "expected_end_state": end,
-                "intent": "single_action",
+                "intent": "multi_step" if "office" in tags else "single_action",
                 "max_steps": 3,
                 "tags": ["apps_known", "tier:t0", *tags],
             }
@@ -59,6 +59,7 @@ def build() -> dict[str, Any]:
                                   {"path": "settings.frontmost", "equals": True}], "settings")
 
     wd = {"app": "finder", "checks": ["word"]}
+    # Office cases open the app and make a document: two steps (multi_step).
     add("word.new_hi", "Word mein naya document kholo", "mixed", wd,
         [{"path": "word.new_docs", "equals": 1}, {"path": "word.frontmost", "equals": True}], "office")
     add("word.write_hi", f"Word mein likho {T} Dear Sir", "mixed", wd,

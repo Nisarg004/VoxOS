@@ -72,10 +72,7 @@ _URL = re.compile(
 _EVIDENCE = {
     Intent.batch: re.compile(
         r"\b(for\s+(?:each|every)\s+(?:row|line|client|entry|item)|every\s+row|all\s+(?:the\s+)?rows|"
-        # "Excel" / "spreadsheet" alone name an app or a document ("new Excel sheet", S23b): a batch
-        # needs rows or a file to run over.
-        r"batch|csv|(?:excel|spreadsheet)\s+(?:file|ki\s+har|ke\s+har|rows?)|(?:from|in|of)\s+(?:this|the|my)\s+"
-        r"(?:excel|spreadsheet)|har\s+ek\s+(?:row|line)|sabhi\s+rows?)\b",
+        r"batch|csv|xlsx|spreadsheet|excel|har\s+ek\s+(?:row|line)|sabhi\s+rows?)\b|\.xlsx\b|\.csv\b",
         re.IGNORECASE,
     ),
     Intent.teach: re.compile(
@@ -84,6 +81,18 @@ _EVIDENCE = {
         re.IGNORECASE,
     ),
 }
+
+
+# Commands that only open Excel or make a new sheet (S23b fast path): not a batch. Anything that also talks
+# about rows, clients, importing or filling stays a batch (refused until batch by voice exists).
+_APP_ONLY = re.compile(
+    r"^\s*(?:(?:open|launch|start)\s+(?:microsoft\s+|ms\s+)?excel|(?:microsoft\s+)?excel\s+(?:kholo|khol\s+do)"
+    r"|(?:open|create|make|start)?\s*(?:a\s+)?(?:new|naya|nayi|blank)\s+(?:excel\s+)?(?:sheet|spreadsheet|workbook)"
+    r"(?:\s+in\s+excel)?|excel\s+(?:mein|me|में)\s+(?:naya|nayi|new)\s+(?:sheet|workbook|spreadsheet|file)"
+    r"(?:\s+(?:kholo|banao|bana\s+do))?(?:\s+(?:aur|and)\s+(?:likho|write)\s+.+)?"
+    r"|(?:open\s+a\s+)?new\s+spreadsheet\s+in\s+excel)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -113,6 +122,8 @@ class Router:
             return Intent.open_url
         for intent, rx in _EVIDENCE.items():
             if rx.search(cmd.original):
+                if intent == Intent.batch and _APP_ONLY.match(cmd.original):
+                    continue
                 return intent
         return None
 

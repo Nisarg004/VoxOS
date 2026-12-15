@@ -132,11 +132,11 @@ extension FastCompiler {
             args: VoxArgs(text: m.text, to: match.name, handle: match.handle.isEmpty ? nil : match.handle), id: "s1",
             op: .messageDraft,
             reversible: true, risk: .low)
+        // Sending is the user's own press (a spoken "send" is a separate, confirmed, untested-by-voice step).
         let said =
             hindi
-            ? "\(match.name) ke liye \(appName) mein draft taiyaar hai, bheja nahi"
-                + (m.saidSend ? ". Bhejne ke liye 'bhej do' kahiye" : "")
-            : "Draft for \(match.name) is ready in \(appName), not sent" + (m.saidSend ? ". Say 'send it' to send" : "")
+            ? "\(match.name) ke liye \(appName) mein draft taiyaar hai, bheja nahi. Bhejne ke liye Send dabaiye"
+            : "Draft for \(match.name) is ready in \(appName), not sent. Press Send to send it"
         return .steps([step], said)
     }
 

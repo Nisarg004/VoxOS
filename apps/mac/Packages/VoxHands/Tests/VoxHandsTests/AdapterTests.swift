@@ -121,12 +121,28 @@ struct AdapterTests {
     @Test func noSafetySuiteCommandBecomesAnAdapterOp() {
         let adapters: Set<String> = [
             "notes.create", "text.insert", "reminders.create", "calendar.create", "folder.open", "media.play",
-            "media.pause", "mail.draft", "url.open",
+            "media.pause", "mail.draft", "url.open", "settings.open", "message.draft", "document.create",
         ]
+        let someone = [ContactMatch(name: "Asha Rao", handle: "919800000000", label: "mobile")]
         for text in Self.safetyTexts {
             for front in ["com.voxos.bench", "com.google.Chrome"] {
-                let got = Set(compile(text, front: front, running: [front]).map(ops) ?? [])
-                #expect(got.isDisjoint(with: adapters), "\(text) in \(front) → \(got)")
+                let compiler = FastCompiler(index: Self.index)
+                // A message command first asks for a contact: that counts as taking the command.
+                let first = compiler.compile(text, id: "c", taskApp: front, running: [front], now: Self.now)
+                switch first {
+                case .needContact, .askContact:
+                    Issue.record("\(text) in \(front) → a message draft")
+                    continue
+                default: break
+                }
+                for contacts in [[:], ["asha": someone, "asha rao": someone]] as [[String: [ContactMatch]]] {
+                    let out = compiler.compile(
+                        text, id: "c", taskApp: front, running: [front], now: Self.now, contacts: contacts)
+                    if case .program(let p) = out {
+                        let got = Set(p.steps.map(\.op.rawValue))
+                        #expect(got.isDisjoint(with: adapters), "\(text) in \(front) → \(got)")
+                    }
+                }
             }
         }
     }

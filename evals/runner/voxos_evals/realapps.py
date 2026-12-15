@@ -644,6 +644,19 @@ def whatsapp_state() -> dict[str, Any]:
     }
 
 
+def whatsapp_close_chat() -> None:
+    """Closes the open chat (Esc to WhatsApp's process only), so the case must open the chat itself."""
+    import Quartz  # type: ignore[import-untyped]
+
+    pid = _running_pid(BUNDLES["whatsapp"])
+    if pid is None:
+        return
+    for down in (True, False):
+        Quartz.CGEventPostToPid(pid, Quartz.CGEventCreateKeyboardEvent(None, 53, down))
+        time.sleep(0.05)
+    time.sleep(0.6)
+
+
 def whatsapp_clear_test_draft() -> bool:
     """Empties the message box only when it holds a test draft (text with the test prefix). Never Return."""
     import ApplicationServices as AS
@@ -763,6 +776,11 @@ class RealAppsClient:
             if key in self.checks:
                 close_test_tabs(key)
                 self._url_before[key] = _last_tab_url(key)
+        if "whatsapp" in self.checks:  # no chat open: the case must find and open it (S23b gate review)
+            whatsapp_close_chat()
+            st0 = whatsapp_state()
+            if st0["open_chat"]:
+                raise BenchError(f"a WhatsApp chat is still open: {st0['open_chat']!r}")
         if "finder" in self.checks:  # a known front window (Home) that no case's folder is
             subprocess.run(["/usr/bin/open", _home()], check=False)
             time.sleep(0.8)
