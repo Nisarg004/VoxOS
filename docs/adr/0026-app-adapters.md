@@ -14,7 +14,8 @@ kholo, ABC likho, kal lecture hai, save karo" went to the planner: the cross-app
 2. **Channels.** Notes, TextEdit, Mail, Music, Spotify: AppleScript compiled **once** per app (`ScriptLibrary`,
    at startup), called as **handlers with Apple-event parameters**. The user's text is never spliced into script
    source, so dictated words can't become script (a unit test passes `" & (do shell script …) & "` and gets it
-   back as text). Reminders and Calendar: EventKit (no UI, no AppleScript), default list / calendar. Text into the
+   back as text). TextEdit: at the cursor of the front document like any app (AXSelectedText); a new document
+   with the text only when none is open — never a rewrite of a whole document. Reminders and Calendar: EventKit (no UI, no AppleScript), default list / calendar. Text into the
    app in front: one `AXSelectedText` write on the focused element (never a secure field; checked in the app).
    Folders: `NSWorkspace.open` on the folder. Search: a URL (Google, YouTube) opened in the named browser, the
    browser in front, or the default one.
@@ -23,8 +24,11 @@ kholo, ABC likho, kal lecture hai, save karo" went to the planner: the cross-app
    planner can't emit it: its own action list doesn't include it.
 4. **Verification = read back what was made** (§4.6): the note's id → its plain text contains the first line; the
    reminder / event id → EventKit returns it with that title; Mail draft id → it exists among outgoing messages;
-   inserted text → the field's value contains it; folder → Finder's focused window has that folder's name (AX,
-   event-driven, 1.5 s timeout); media → player state; URL in a browser → that browser came to the front.
+   inserted text → the field's value contains it; a note → its whole text (every line); folder → Finder's focused
+   window has that folder's name (AX, event-driven, 1.5 s timeout); media → player state; a search URL in a running
+   browser → its front window title shows the search words within 5 s; if the window already showed them before,
+   the step reports that it can't confirm (fails) rather than claim it; a browser that wasn't running → it came to
+   the front. "Already in front", "any AX event" or the old page never count (S23: all three gave false dones).
 5. **Grammar (T0) for whole utterances.** Adapter commands carry free text across commas, so they are matched on
    the whole utterance before the clause grammar: an "open X" lead clause, a write slot ("write …", "… likho",
    "X mein likho …", "take a note …") and an optional trailing "save it / save karo / सेव करो". In Notes, "save"
@@ -36,6 +40,14 @@ kholo, ABC likho, kal lecture hai, save karo" went to the planner: the cross-app
    times in one command → not a fast command. The chosen time is spoken back. A calendar event needs a start time
    and either "calendar" or an event word (meeting, call, lunch, …). A mail draft needs an email address (a name
    would need Contacts: planner). Never a guess: "pause" alone, "show desktop", weekdays pass.
+   **The write slot is content only** (S23 gate review): typing into a named field ("Ravi Kumar as the name", "in
+   the search box"), a follow-up command after "and / then / aur / phir / ," (submit, send, press, click, save,
+   delete, pay, enter, close, …) or a message ("an email to …", "a message to …") is not a fast command: otherwise
+   the command's risky part would be typed as text and silently dropped. The brain also assesses `text.insert` with
+   the command's own words (a risky verb in it → planner + confirmation). Also not content: a sentence break before
+   a command ("type hello. Press enter"), "press / hit enter / return", a field named before its value ("the
+   customer's name as Asha"), and secrets or codes (OTP, PIN, CVV, password, "the code"): those are the user's to
+   type (handoff).
 6. **Typing is one line.** Text typed into another app (`text.insert`) never contains a line break (it could act as
    Return: send a chat, run a Terminal command); whitespace is normalised before compiling and a program with one
    is refused. Notes is the only target where a line break is made (it is the note's body).

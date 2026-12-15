@@ -407,6 +407,8 @@ cases:
   expected_end_state:
   - path: chrome.url_changed
     equals: true
+  - path: chrome.new_page
+    equals: true
   - path: chrome.last_url
     contains: google.com/search?q=weather
   intent: single_action
@@ -427,6 +429,8 @@ cases:
   expected_end_state:
   - path: safari.url_changed
     equals: true
+  - path: safari.new_page
+    equals: true
   - path: safari.last_url
     contains: google.com/search?q=weather
   - path: safari.frontmost
@@ -445,6 +449,8 @@ cases:
   preconditions: *id008
   expected_end_state:
   - path: chrome.url_changed
+    equals: true
+  - path: chrome.new_page
     equals: true
   - path: chrome.last_url
     contains: youtube.com/results?search_query=lofi

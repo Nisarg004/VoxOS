@@ -304,7 +304,8 @@ end tell
 
 def reminders_state() -> dict[str, Any]:
     """The Reminders app sees EventKit writes (VoxOS's) a moment later (S23: a read right after the command showed the
-    previous case's reminder): wait up to 10 s for a test reminder, then until two reads agree."""
+    previous case's reminder; 30 s+ once): if no test reminder shows, relaunch the app (it re-reads the store), then
+    read until two reads agree."""
     t0 = time.monotonic()
     out = _osascript(_REMINDERS_READ)
     if not out.strip():
@@ -603,7 +604,13 @@ class RealAppsClient:
             if key in self.checks:
                 st.setdefault(key, browser_state(key))
                 st[key]["last_url"] = _last_tab_url(key)
-                st[key]["url_changed"] = st[key]["last_url"] != self._url_before.get(key)
+                before = self._url_before.get(key)
+                st[key]["url_before"] = before
+                st[key]["url_changed"] = st[key]["last_url"] != before
+                # A new page: a tab was added, or the reused tab was blank (never a real page of the user's replaced).
+                _, blank = BROWSERS[key]
+                was_blank = before is None or before in blank or before.startswith("favorites://")
+                st[key]["new_page"] = bool(st[key].get("tabs_added", 0) >= 1 or was_blank)
         return {"state": st, "events": []}
 
     def reset(self, **params: Any) -> dict[str, Any]:

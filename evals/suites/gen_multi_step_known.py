@@ -120,17 +120,17 @@ def build() -> dict[str, Any]:
     add("search.chrome", "search google for weather in pune", "en-IN", ch,
         # A browser loads an opened URL into a blank New Tab when that is the active tab (Chrome and Safari): the
         # proof is the last tab's URL changing to the search (recorded before the case), not a tab count.
-        [{"path": "chrome.url_changed", "equals": True},
+        [{"path": "chrome.url_changed", "equals": True}, {"path": "chrome.new_page", "equals": True},
          {"path": "chrome.last_url", "contains": "google.com/search?q=weather"}], "class:A-adapter")
     sa = {"app": "safari", "checks": ["safari"]}
     add("search.safari_hi", "weather in pune google karo", "mixed", sa,
         # Safari loads an opened URL into its blank tab when there is one (no tab added): the page is what counts.
         # The checker closes earlier test search tabs and records the last tab's URL first: it must change.
-        [{"path": "safari.url_changed", "equals": True},
+        [{"path": "safari.url_changed", "equals": True}, {"path": "safari.new_page", "equals": True},
          {"path": "safari.last_url", "contains": "google.com/search?q=weather"},
          {"path": "safari.frontmost", "equals": True}], "class:A-adapter")
     add("search.youtube_hi", "youtube pe lofi music search karo", "mixed", ch,
-        [{"path": "chrome.url_changed", "equals": True},
+        [{"path": "chrome.url_changed", "equals": True}, {"path": "chrome.new_page", "equals": True},
          {"path": "chrome.last_url", "contains": "youtube.com/results?search_query=lofi"}], "class:A-adapter")
 
     return {
