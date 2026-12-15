@@ -9,7 +9,8 @@ Read this first in every session (CLAUDE.md → Session workflow). Newest entry 
   11c, S22 11d (Phase 11 gate), S23 Phase 8b close, S24/S25.
   Still open: everything carried from S18 (memory learning live, Console pages by a person, batch UI, …).
 - **CI:** green for S3. S4 pushed (c5679d4). S5–S19 not pushed yet.
-- **OpenRouter:** see the S19 entry; the user approved up to $5 for Phase 11. Ask before the S22 gate run.
+- **OpenRouter:** balance **$1.68** (2026-12-15 18:50, `/credits`). Phase 11 budget $5; spent $3.30 in S19 (incl. ~$0.4
+  on runs invalidated by the screen lock). S20–S22 need more than what is left: ask before live runs.
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -661,7 +662,7 @@ script; tried VoxOS on Calculator and Reminders (Reminders reported a false "don
   view p50 196 → 347 ms → the concurrent view reads were reverted (sequential again, as tested before S19).
 - Exit criterion "Calculator ≤ ~12 s" **not met** (~28–40 s in real_apps): removing waits can't reach it while each
   planner call takes ~2.5–7 s. Carried to S20 (Tier 0).
-- `make check` exit 0 (brain 604 + 23 skipped, runner 58, Swift all suites). Spent $2.26.
+- `make check` exit 0 (brain 604 + 23 skipped, runner 59, Swift all suites). Spent $3.30 in total (balance $1.68).
 
 **Lessons / gotchas**
 - A suite started in a new process imports the brain at start: don't edit `brain/` while a multi-suite eval
