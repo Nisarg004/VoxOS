@@ -303,8 +303,17 @@ end tell
 
 
 def reminders_state() -> dict[str, Any]:
+    """The Reminders app sees EventKit writes (VoxOS's) a moment later (S23: a read right after the command showed the
+    previous case's reminder): read until two reads 0.7 s apart agree (at most ~6 s)."""
+    prev = None
+    out = _osascript(_REMINDERS_READ)
+    for _ in range(8):
+        time.sleep(0.7)
+        prev, out = out, _osascript(_REMINDERS_READ)
+        if out == prev:
+            break
     items: dict[str, Any] = {}
-    for line in _osascript(_REMINDERS_READ).splitlines():
+    for line in out.splitlines():
         name, due, done = [*line.split("\t"), "", ""][:3]
         items[name] = {"due_date": due or None, "completed": done == "true"}
     return {"items": items, "count": len(items)}
@@ -491,6 +500,8 @@ def close_test_tabs(key: str) -> int:
     tests = " or ".join(f'u contains "{m}"' for m in TEST_URLS)
     script = (
         f'tell application "{name}"\nif (count windows) = 0 then return "none"\nset n to count tabs of front window\n'
+        # Never the last tab: that would close the window (S23).
+        f'if n < 2 then return "none"\n'
         f"repeat with i from n to 1 by -1\nset u to URL of tab i of front window\n"
         f'if u is not missing value and ({tests}) then\nclose tab i of front window\nreturn "closed"\nend if\n'
         'end repeat\nreturn "none"\nend tell'
@@ -648,7 +659,12 @@ class RealAppsClient:
                 self._volume0 = system_volume()  # restored on close
             set_system_volume(int(params.get("app_state_level") or 30))
         elif self.app == "reminders":
-            _osascript(_REMINDERS_DELETE)
+            # The previous case's reminder may show up late: delete until none is left (at most ~6 s).
+            for _ in range(8):
+                _osascript(_REMINDERS_DELETE)
+                time.sleep(0.7)
+                if not _osascript(_REMINDERS_READ).strip():
+                    break
             subprocess.run(["/usr/bin/open", "-b", BUNDLES["reminders"]], check=False)
             time.sleep(1.0)
         else:
