@@ -111,11 +111,13 @@ public enum MenuMatch {
 
     /// Words that make a menu command risky: the brain plans those and asks first (mirrors brain/risk.py).
     /// A second line of defence: the brain assesses every fast program with its own rules and per-app policy
-    /// before it runs (ADR-0025); these words keep the app from compiling the obvious ones at all.
+    /// before it runs (ADR-0025); these words keep the app from compiling the obvious ones at all. App-specific
+    /// words (Mail forward/reply, WhatsApp call, Finder rename) are the brain's per-app policy, not here:
+    /// "Forward" is harmless navigation in a browser.
     static let riskyWords = [
         "send", "submit", "pay", "transfer", "delete", "remove", "publish", "post", "file", "sign", "approve",
         "purchase", "book", "confirm order", "erase", "empty trash", "move to trash", "move to junk", "log out",
-        "shut down", "restart", "sign out", "quit", "forward", "reply", "reply all", "call", "rename",
+        "shut down", "restart", "sign out", "quit",
         "bhejo", "bhej do", "bhejna", "jama karo", "bhugtan", "hatao", "hata do", "mitao", "mita do", "kharido",
         "भेजो", "भेज दो", "जमा करो", "भुगतान", "हटाओ", "हटा दो", "मिटाओ", "मिटा दो", "खरीदो",
     ]

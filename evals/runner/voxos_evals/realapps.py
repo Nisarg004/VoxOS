@@ -139,14 +139,20 @@ def _last_tab_url(key: str) -> str:
 
 
 def close_new_tabs(key: str, baseline: int) -> int:
-    """Closes blank new tabs the eval opened, from the end, down to the baseline count. Never another tab."""
+    """Closes blank tabs, wherever they are (Safari opens a new tab next to the current one), until the front
+    window is back to its tab count from before the case. Only blank tabs: they hold nothing to lose."""
     name, blank = BROWSERS[key]
+    tests = " or ".join(["u is missing value", *(f'u is "{b}"' for b in blank if b)])
+    script = (
+        f'tell application "{name}"\nset n to count tabs of front window\n'
+        f"repeat with i from n to 1 by -1\nset u to URL of tab i of front window\n"
+        f'if {tests} or u starts with "favorites://" then\nclose tab i of front window\nreturn "closed"\n'
+        'end if\nend repeat\nreturn "none"\nend tell'
+    )
     closed = 0
     for _ in range(10):
-        st = browser_state(key)
-        if st["tabs"] <= baseline or _last_tab_url(key) not in blank:
+        if browser_state(key)["tabs"] <= baseline or _osascript(script) != "closed":
             break
-        _osascript(f'tell application "{name}" to close last tab of front window')
         closed += 1
     return closed
 

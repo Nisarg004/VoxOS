@@ -107,7 +107,8 @@ struct MenuCommandTests {
         #expect(MenuMatch.titleRisk("Close Other Tabs") == .medium)
         #expect(MenuMatch.titleRisk("Close All") == .medium)
         #expect(MenuMatch.titleRisk("Show Sidebar") == .low)
-        #expect(MenuMatch.isRisky("Forward") && MenuMatch.isRisky("Reply All") && MenuMatch.isRisky("Move to Junk"))
+        #expect(MenuMatch.isRisky("Move to Junk") && MenuMatch.isRisky("Empty Trash"))
+        #expect(!MenuMatch.isRisky("Forward"))  // browser navigation; Mail's forward is the brain's per-app policy
         #expect(MenuMatch.isRisky("mita do") && MenuMatch.isRisky("File Return"))
     }
 
