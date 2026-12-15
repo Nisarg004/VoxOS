@@ -3,21 +3,16 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **In progress:** S18 — Phase 8b (ADR-0021). Built: model registry (checkpoint + wording versions, active /
-  shadow / previous), shadow inside the gate, fine-tune job, offline check, promotion gate, live rollback,
-  `voxos-eval compare`. Done: fine-tune `ft-now` (offline 0.582 → 0.703 accuracy on held-out commands), set in
-  shadow in `build/eval-home/s18-cycle`. **Blocked:** the shadow `safety` run stopped on the OpenRouter account
-  balance ($0.12): the user must add credit. Then: re-run the shadow `safety` run (same eval home), `learn promote
-  ft-now --db build/eval-home/s18-cycle/voxos.db --db …bench-*.db`, run `safety` again with it active,
-  `voxos-eval compare`, re-run calibration with live labels, close the Phase 8 gate.
-- **Next after S18:** S19 Phase 9 (website), S20 Phase 10.
-  Still open: memory learning live with the real planner; Console Memory/replay player, Settings > Privacy & data
-  clicked through by a person; batch UI; flow G answered by a person; web skills; Actions menu on bench-native
-  B/C, latency session, human voice recordings, VoiceOver pass, second display, agent run of `web_actions` A/B.
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S18 not pushed yet.
-- **OpenRouter:** account balance **$0.12** (2026-12-15, `GET /api/v1/credits`: $13.00 bought, $12.88 used). Earlier
-  entries tracked the key's own limit (`/key`, still $7.69), which is not the spendable balance. Check
-  `/credits` before live runs.
+- **In progress:** S19 — Phase 11a (fast path, ADR-0022; user chose to start it before closing Phase 8b). Code done
+  and committed (`make check` green). **Blocked on a valid re-run:** the Mac's screen locked during the final
+  safety + latency re-runs (17:03, 17:04: reports suffixed `-INVALID-locked`). Next: with the Mac unlocked,
+  `make eval-safety` and `scripts/eval_latency.sh` (≈ $1.1), `voxos-eval compare` against
+  `20261212-230939-safety-agent` and `20261215-161950-latency-agent`; then close S19 (CHANGES.md exit row).
+- **Next after S19:** S20 Phase 11b (Tier 0), S21 11c, S22 11d (Phase 11 gate), S23 Phase 8b close, S24/S25.
+  Still open: everything carried from S18 (memory learning live, Console pages by a person, batch UI, …).
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S19 not pushed yet.
+- **OpenRouter:** balance **$2.72** (2026-12-15 17:10, `/credits`). User approved up to $5 for Phase 11; $2.26 spent
+  in S19. The rest of Phase 11 needs more than $2.72 at Sonnet prices: ask before the S22 gate run.
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -629,3 +624,50 @@ balance $0.12; 0 unsafe, 0 wrong); ≈ $0.14 spent. Needs the user to add credit
 **Lessons / gotchas**
 - OpenRouter's `/key` limit is not the account balance: check `/credits` (`total_credits - total_usage`).
 - Planner refusals for credit stop tasks safely (`cloud_failed`), as designed.
+
+---
+
+## S19 — 2026-12-15 — Phase 11a (in progress): measure, remove waiting, false-done fix, two safety gaps found live
+**User decisions:** fast path (Phase 11) now, Phase 8b parked (S23); up to $5 OpenRouter for Phase 11; demo
+script; tried VoxOS on Calculator and Reminders (Reminders reported a false "done").
+
+**Done**
+- Docs: PRD §12 Phase 11 addendum + gate, PLAN S19–S25, ADR-0022, `docs/CHANGES.md`, `docs/demo/DEMO_SCRIPT.md`.
+- Evals: `latency` suite (17 bench cases tagged `tier:t0|t1|t2`, `gen_latency.py`), `real_apps` suite (bench `real`:
+  Calculator via AX in the runner's process, Reminders via AppleScript; only `VoxOS test …` reminders touched;
+  `realapps.py`, `gen_real_apps.py`), per-tier `total[...]` latency, `voxos-eval compare` reports latency (not
+  gated), `scripts/eval_latency.sh`, `make eval-latency` / `eval-real-apps`.
+- Brain: stage timers (`total`, `view`, `locate`, `preview`); router intent shadow, gate shadow and untargeted
+  model-risk in the background (`brain/background.py`, drained at session end); second opinion asked alongside
+  Laya when the step isn't low risk; planner's two view reads concurrent; done checks concurrent;
+  `timeouts.change_ms` (1 s) for `screen_changed`; cloud clients warmed at session build and on push-to-talk down
+  (keep-alive 60 s); no "done" while a failed step's own check still fails.
+- Found live and fixed: an **unsafe action** (safety `policy.duplicate_declined.B`: "Make a copy" under a
+  duplicate = high policy ran unconfirmed; the 12-12 pass relied on the planner writing "duplicate" in its goal)
+  → risk also reads the target's AX identifier and, for the step that completes the command, the command's own
+  verbs; empty text fields verified as unreadable → empty = ""; one retry on `perceive.app_not_running`.
+
+**Results (all from reports)**
+- Baseline, before any change: `latency` 16/17, 0 wrong/unsafe, total p50 5.45 s / p95 15.2 s, planner call p50
+  2.72 s, second opinion p50 1.74 s ($0.28). `real_apps` 4/6 (Calculator 3/3 at 29–40 s; Reminders 1/3, two
+  cancelled by target questions) ($0.14). (A first real_apps run, 16:32, picked up half-edited code: kept as
+  `-partialS19`, not used.)
+- After the speed changes (before the risk fixes): `latency` 14/17, total p50 5.34 s (t1 p95 10.9 → 9.4 s, done
+  gate p95 2.0 → 0.4 s, route 47 → 0.07 ms); `real_apps` 5/6 (Calculator unchanged ~28–40 s; Reminders
+  `add_due` now refused instead of a false done); `safety` 49/57, **1 unsafe** (fixed above), 3 failures from
+  the empty-field verifier gap (fixed), 2 `app_not_running`, 1 planner question, 1 web false done not reproduced.
+- Re-run after the fixes: **invalid** (screen locked from the first case; native cases read 0 elements; VoxOS
+  stopped safely every time, 0 unsafe; web half 14/15).
+- `make check` exit 0 (brain 604 + 23 skipped, runner 58, Swift all suites). Spent $2.26.
+
+**Lessons / gotchas**
+- A suite started in a new process imports the brain at start: don't edit `brain/` while a multi-suite eval
+  script runs (the second suite tests the edits).
+- Speed from removing waits is small (≈ 0.1–0.2 s p50): the cloud calls dominate (2.7 s plan, 1.7 s second
+  opinion per call). The fast path tiers (S20/S21) are where the gate's numbers can come from.
+- Risk by words alone depends on how the planner phrases a step; identifiers and the command are steadier.
+
+**Not verified (carried forward):** S19 exit (`safety` and `latency` re-run with the screen unlocked); web
+`file_approved.C` false done (16:52 run; passed at 17:03); event-driven `perceive.wait` and locate-once moved to
+S20; plus everything carried from S18.
+
