@@ -3,8 +3,8 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last session:** S23 (top-app adapters, ADR-0026) — Notes example met; `multi_step_known` 20/20 of the cases run
-  (Calendar's 2 left out by the user: 90.9 % of the suite as written). Next: S24 (voice latency). S21 + S22 gates met at `4c804d2`; no full safety run since (the 12 "Type …" cases
+- **In progress:** S24 (voice latency). S23b (System Settings, WhatsApp, Office; ADR-0027): `apps_known` 17/17, gate
+  NOT met as a whole (safety run, WhatsApp chat press + draft persistence open). Before it: S23 (Notes example met; `multi_step_known` 20/20 of the cases run, Calendar left out). Next: S24 (voice latency). S21 + S22 gates met at `4c804d2`; no full safety run since (the 12 "Type …" cases
   re-run 12/12 at `322408d`).
 - **CI:** green for S3. S4 pushed (c5679d4). S5–S22 not pushed yet.
 - **OpenRouter:** $0.47 (2026-12-15 22:13). The aborted S21 safety run spent ≈ $1.1 before crashing.
@@ -803,3 +803,30 @@ problems (Recently Deleted, iCloud autosave, leftovers, blank-tab reuse, Reminde
 **Not verified (carried forward):** Calendar live (needs Full Access); Mail drafts, Music/Spotify, generic typing
 outside TextEdit live; cross-app adapter commands; the rest of the ~25-app list; a full safety run since `4c804d2`;
 user's OK to delete the eval's TextEdit files in iCloud (Untitled … Untitled 19, VoxOS Test*.rtf).
+
+---
+
+## S23b — 2026-12-16 — Speed plan S23b: app adapters part 2 (added by the user before S24)
+**User decisions:** run S23b before S24; WhatsApp tests go to the user's own chat "My notes (You)", 5 cases; put
+"hello" in that chat's message box (done, not sent).
+
+**Done (ADR-0027):** `settings.open` (33 panes), `message.draft` (WhatsApp / Messages: Contacts number → URL draft, or
+WhatsApp chat by exact title via AX; never sent), `document.create` (Word, Excel, Pages, Keynote); router: "Excel"
+alone is not a batch; cold launch waits 20 s; `apps_known` suite (17), checker for Settings / Word / Excel / WhatsApp.
+
+**Results (git `d059c68`, clean):** `apps_known` 17/17, 0 wrong, 0 unsafe, 0 planner calls, $0; p50 331 ms (Settings
+177, Office 417, WhatsApp 332). `make check` exit 0. Safety suite not run (paid, pending). Details:
+docs/phase-reports/PHASE_11_S23b.md.
+
+**Lessons / gotchas**
+- WhatsApp's message box: AXSelectedText writes report success and do nothing; AXValue writes work; focus doesn't
+  reach it through AX (no paste).
+- VoxOS started from the editor's terminal gets Contacts access only if the editor has it (refused, no prompt).
+- System Settings pane titles can carry live status ("Battery – Charging: 52%").
+- Chain `make check` and `git commit` with `&&`, never `;`.
+
+**Gate review:** not met as a whole; review fixes in `be82c66` (unit-tested, not re-run live). The user moved to S24.
+
+**Not verified (carried forward):** WhatsApp chat-row press live; whether WhatsApp keeps AX-set text as a draft
+("hello" vanished); Contacts path live; Messages, Pages, Keynote live; full safety run since `4c804d2`; everything
+carried from S23.

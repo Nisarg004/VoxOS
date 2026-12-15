@@ -63,3 +63,10 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
 - Anything that is really a form fill or a command ("type X as the name and submit", "write an email to Asha") still
   goes through the planner and asks before submitting.
 
+### S23b — System Settings, WhatsApp drafts, Word and Excel without any AI call
+- "Wi-Fi settings kholo", "open Bluetooth settings" (and 31 other panes; 7 tested) open the right page in **~0.2 s**.
+- "my notes ko WhatsApp pe likho …" puts the message in that chat's box in **~0.3 s** and never sends it (you press
+  Send). Tested on your own "My notes" chat; still checking that WhatsApp keeps the text as a real draft.
+- "Word mein naya document kholo", "Word mein likho …", "new Excel sheet" open a new document (with your text) in
+  **~0.4 s** when the app is running.
+- Built but not yet tried here: drafting to a person from your Contacts, Messages, Pages and Keynote.
