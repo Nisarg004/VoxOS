@@ -142,9 +142,10 @@ public struct FastCompiler: Sendable {
     static let openVerbs = "(?:please\\s+)?(?:open|launch|start|run|switch\\s+to|go\\s+to|bring\\s+up)"
     static let openHi =
         "(?:kholo|khol\\s+do|kholiye|kholna|open\\s+karo|open\\s+kar\\s+do|chalu\\s+karo|chalao|start\\s+karo|launch\\s+karo|pe\\s+jao|par\\s+jao|pe\\s+switch\\s+karo|खोलो|खोल\\s+दो|खोलिए|चालू\\s+करो|चलाओ|पर\\s+जाओ|पे\\s+जाओ)"
-    static let quitVerbs = "(?:quit|exit|close|kill)"
+    /// "close X" is not here: it may mean a window (ADR-0023 close_window); the planner decides (S21 gate review).
+    static let quitVerbs = "(?:quit|exit|kill)"
     static let quitHi =
-        "(?:band\\s+karo|band\\s+kar\\s+do|bandh\\s+karo|quit\\s+karo|close\\s+karo|बंद\\s+करो|बंद\\s+कर\\s+दो)"
+        "(?:band\\s+karo|band\\s+kar\\s+do|bandh\\s+karo|quit\\s+karo|बंद\\s+करो|बंद\\s+कर\\s+दो)"
     static let hideHi = "(?:hide\\s+karo|chhupao|chupao|छुपाओ|छिपाओ)"
     /// Words that name a window, tab or document, not an app ("close the tab", "close this note").
     static let notAnAppWhole = ["window", "tab", "this", "it", "that", "file", "document", "chat", "note"]

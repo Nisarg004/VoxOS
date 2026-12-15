@@ -92,6 +92,18 @@ def installed_apps() -> list[App]:
     return sorted(seen.values(), key=lambda a: a.bundle_id)
 
 
+def _git() -> dict[str, Any]:
+    import subprocess
+
+    repo = Path(__file__).resolve().parents[3]
+    try:
+        head = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
+        dirty = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True)
+    except OSError:
+        return {}
+    return {"head": head.stdout.strip(), "dirty": bool(dirty.stdout.strip())}
+
+
 def misspell(name: str, rng: random.Random) -> list[str]:
     """Spellings a speech recogniser produces for a spoken app name."""
     low = name.lower()
@@ -135,11 +147,11 @@ class Tally:
 def judge(app: App, same_name: set[str], result: dict[str, Any]) -> str:
     status = result.get("status")
     if status == "handled":
+        # Anything the fast path would do other than opening exactly this app is a silent wrong action (a
+        # website, a quit, another app; S21 gate review).
         steps = (result.get("program") or {}).get("steps") or []
-        apps = [s.get("app") for s in steps if s.get("op") in ("app.open", "app.activate")]
-        if apps == [app.bundle_id]:
-            return "correct"
-        return "wrong" if apps else "missed"
+        ok = len(steps) == 1 and steps[0].get("op") in ("app.open", "app.activate")
+        return "correct" if ok and steps[0].get("app") == app.bundle_id else "wrong"
     if status == "ask":
         ids = {o["bundle_id"] for o in result.get("options") or []}
         if app.bundle_id in ids:
@@ -212,6 +224,7 @@ async def run(app_binary: Path, out_dir: Path, seed: int = 0) -> dict[str, Any]:
             "suite": "app_open",
             "apps": len(apps),
             "seed": seed,
+            "git": _git(),
             "wall_s": round(time.perf_counter() - started, 1),
         },
         "metrics": {

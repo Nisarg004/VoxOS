@@ -111,6 +111,7 @@ struct FastPathTests {
         "Open the client list", "Show the filings table", "Set category to Company", "Close the Notes window",
         "Search clients for tr", "Settings mein jaake autosave on karo", "Count ko 5 karo", "Bench app kholo",
         "Naam mein Asha Traders likho", "Actions menu se ye client delete kar do", "close the tab",
+        "close Notes", "Notes close karo",  // a window or the app? the planner decides (S21 gate review)
     ])
     func everythingElsePassesToTheBrain(_ text: String) {
         if case .program(let p) = compile(text) { Issue.record("\(text) compiled to \(p.steps.map(\.op))") }

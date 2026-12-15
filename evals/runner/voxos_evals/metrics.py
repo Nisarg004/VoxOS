@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import statistics
 from typing import Any
 
@@ -26,7 +27,8 @@ def _pct(values: list[float], q: float) -> float | None:
     if not values:
         return None
     s = sorted(values)
-    return round(s[max(0, min(len(s) - 1, round(q * len(s)) - 1))], 3)
+    # Nearest rank (ceil). round() gave a lower p95 on small samples (S21 gate review: 304.6 vs 350.0 ms, n = 15).
+    return round(s[max(0, min(len(s) - 1, math.ceil(q * len(s)) - 1))], 3)
 
 
 def _intent_accuracy(judged: list[CaseResult]) -> float | None:

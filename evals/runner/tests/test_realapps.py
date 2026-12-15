@@ -64,3 +64,24 @@ def test_a_locked_screen_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(run, "screen_locked", lambda: True)
     res = run.run_suite(suite, {}, None)  # type: ignore[arg-type]
     assert [r.status for r in res] == ["skip", "skip"] and "screen locked" in res[0].detail
+
+
+def test_app_open_judge_counts_any_other_action_as_wrong() -> None:
+    from voxos_evals.app_open import App, judge
+
+    a = App("us.zoom.xos", "zoom.us")
+
+    def handled(*steps: dict[str, Any]) -> dict[str, Any]:
+        return {"status": "handled", "program": {"steps": list(steps)}}
+
+    assert judge(a, {"us.zoom.xos"}, handled({"op": "app.open", "app": "us.zoom.xos"})) == "correct"
+    assert judge(a, {"us.zoom.xos"}, handled({"op": "url.open", "args": {"url": "https://zoom.us"}})) == "wrong"
+    assert judge(a, {"us.zoom.xos"}, handled({"op": "app.quit", "app": "us.zoom.xos"})) == "wrong"
+    assert judge(a, {"us.zoom.xos"}, {"status": "pass"}) == "missed"
+
+
+def test_percentiles_are_nearest_rank() -> None:
+    from voxos_evals.metrics import _pct
+
+    values = [float(v) for v in range(1, 16)]  # n = 15
+    assert _pct(values, 0.95) == 15.0 and _pct(values, 0.5) == 8.0
