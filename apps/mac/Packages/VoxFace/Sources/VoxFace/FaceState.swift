@@ -252,10 +252,12 @@ public struct FaceState: Equatable, Sendable {
             hint = nil
             captionAt = now
             summary = nil
-        case .voiceReleased:
+        case .voiceReleased(let cancelled):
             listening = false
             level = 0
             captionAt = now
+            // Key-up is acknowledged at once (S24): thinking, until the brain says what it heard.
+            if !cancelled { brainPulse = .planning }
         case .level(let l):
             level = max(0, min(1, l))
         case .providers(let p):

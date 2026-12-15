@@ -67,12 +67,19 @@ class Utterance:
     start_t_ms: float | None = None  # app clock at speech start (hands-free) / key-down
     end_t_ms: float | None = None  # app clock at speech end / key-up
     verdict: str | None = None  # held utterances: "release" | "pause"
+    ack_ms: float | None = None  # the app's own key-up acknowledgement (earcon + Pulse), S24
+    connect_ms: float | None = None  # opening the realtime STT session (S24: is a warm socket worth it?)
 
     def timings(self) -> dict[str, float | None]:
         def ms(t: float | None) -> float | None:
             return None if t is None or self.ended_at is None else round((t - self.ended_at) * 1000, 1)
 
-        return {"final_after_release_ms": ms(self.final_at), "control_after_release_ms": ms(self.control_at)}
+        return {
+            "ack_ms": self.ack_ms,
+            "connect_ms": self.connect_ms,
+            "final_after_release_ms": ms(self.final_at),
+            "control_after_release_ms": ms(self.control_at),
+        }
 
 
 CommandHandler = Callable[[Utterance], Awaitable[None]]
@@ -136,6 +143,7 @@ class VoiceLoop:
             if cur is not None and cur.ended_at is None:
                 cur.ended_at = time.monotonic()
                 cur.end_t_ms = ev.t_ms
+                cur.ack_ms = _ack_ms(ev.detail)
                 cur.frames.put_nowait(None)
         elif ev.event == VoiceEventKind.ptt_cancel:
             await self._cancel_all()
@@ -214,11 +222,13 @@ class VoiceLoop:
         if not u.hands_free:
             await self._ui(PulseState.listening)
         try:
+            t_open = time.monotonic()
             async with self.speech.stream(
                 language=self.cfg.voice.language,
                 mode=self.cfg.voice.stt_mode,
                 stream_type=self.cfg.voice.stt_stream_type,
             ) as stream:
+                u.connect_ms = round((time.monotonic() - t_open) * 1000, 1)
                 reader = asyncio.create_task(self._read(u, stream))
                 try:
                     await self._pump(u, stream)
@@ -326,6 +336,15 @@ class VoiceLoop:
         if self.cfg.voice.earcons:
             with contextlib.suppress(Exception):
                 await self.server.broadcast("earcon", Earcon(kind=kind))
+
+
+def _ack_ms(detail: str | None) -> float | None:
+    """`ack_ms=0.42` in the app's ptt_end detail: how long its key-up acknowledgement took (S24)."""
+    for part in (detail or "").split():
+        if part.startswith("ack_ms="):
+            with contextlib.suppress(ValueError):
+                return float(part.removeprefix("ack_ms="))
+    return None
 
 
 def _extra(kinds: frozenset[ControlKind]) -> int:

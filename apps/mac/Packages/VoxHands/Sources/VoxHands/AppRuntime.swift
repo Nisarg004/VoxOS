@@ -79,6 +79,7 @@ public final class AppRuntime {
         let ear = voice.start(client: client, messages: client.messages(), hotkey: hotkey == "off" ? nil : hotkey)
         if let path = env["VOXOS_VOICE_INJECT"] { injectVoiceFile(path) }
         if let path = env["VOXOS_HANDSFREE_INJECT"] { injectHandsFreeOnSignal(path) }
+        if let path = env["VOXOS_VOICE_INJECT_LIST"] { injectListOnSignal(path) }
         return Task {
             async let eyes: Void = perception.run(client: client, messages: eyesStream)
             async let act: Void = hands.run(client: client, messages: handsStream)
@@ -98,6 +99,27 @@ public final class AppRuntime {
             guard let wav = FileManager.default.contents(atPath: path), wav.count > 44 else { return }
             await voice.injectUtterance(wav.subdata(in: 44..<wav.count))
         }
+    }
+
+    private var listSource: DispatchSourceSignal?
+
+    /// Dev/test (S24 warm voice latency): a text file of 16 kHz WAV paths, one per line; each SIGUSR2 speaks the next
+    /// one as a push-to-talk utterance (`VOXOS_VOICE_INJECT_LIST`), in the same running app and brain.
+    private func injectListOnSignal(_ listPath: String) {
+        signal(SIGUSR2, SIG_IGN)
+        let src = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
+        let voice = voice
+        var next = 0
+        src.setEventHandler {
+            let files = ((try? String(contentsOfFile: listPath, encoding: .utf8)) ?? "")
+                .split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+            guard next < files.count, let wav = FileManager.default.contents(atPath: files[next]), wav.count > 44
+            else { return }
+            next += 1
+            Task { @MainActor in await voice.injectUtterance(wav.subdata(in: 44..<wav.count)) }
+        }
+        src.resume()
+        listSource = src
     }
 
     private var signalSource: DispatchSourceSignal?

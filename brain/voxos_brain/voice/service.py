@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -331,10 +332,16 @@ class VoiceService:
         if self._is_teach(text) and not self.running:
             await self.teach.start(self.pinned_bundle_id)
             return
-        await self._start(text, spoken=True, issued_at=u.started)
+        await self._start(text, spoken=True, issued_at=u.started, utterance=u)
 
     async def _start(
-        self, text: str, *, spoken: bool, bundle_id: str | None = None, issued_at: float | None = None
+        self,
+        text: str,
+        *,
+        spoken: bool,
+        bundle_id: str | None = None,
+        issued_at: float | None = None,
+        utterance: Utterance | None = None,
     ) -> bool:
         if self.running:
             await self.speaker.say("I'm still working on the last task. Say stop first.", force=True)
@@ -347,7 +354,9 @@ class VoiceService:
         else:
             session.runner._set_app_none()  # each command acts on the app in front at that moment
         self._stop_requested = False
-        self.task = asyncio.create_task(self._run(session, text, spoken=spoken, issued_at=issued_at))
+        self.task = asyncio.create_task(
+            self._run(session, text, spoken=spoken, issued_at=issued_at, utterance=utterance)
+        )
         return True
 
     # ------------------------------------------------------------------ typed commands + buttons (ADR-0012)
@@ -426,7 +435,13 @@ class VoiceService:
             await self.server.broadcast("task.update", upd, task_id=st.task_id)
 
     async def _run(
-        self, session: TaskSession, text: str, *, spoken: bool = True, issued_at: float | None = None
+        self,
+        session: TaskSession,
+        text: str,
+        *,
+        spoken: bool = True,
+        issued_at: float | None = None,
+        utterance: Utterance | None = None,
     ) -> TaskResult:
         await asyncio.sleep(0)  # self.task is set: listening sees a running task
         await self._listen_for_run()
@@ -435,6 +450,15 @@ class VoiceService:
             res = await session.runner.run(text, spoken=spoken, issued_at=issued_at)
         finally:
             await self.loop.listen("off")
+        if utterance is not None and utterance.ended_at is not None:
+            # Voice clocks (SPEED_PLAN §2, S24), all from push-to-talk release as the brain saw it.
+            t = utterance.timings()
+            if t["ack_ms"] is not None:
+                res.lat("ack_after_release", t["ack_ms"])
+            if t["final_after_release_ms"] is not None:
+                res.lat("stt_final_after_release", t["final_after_release_ms"])
+            res.lat("done_after_release", (time.monotonic() - utterance.ended_at) * 1000)
+            log.info("voice timing", extra={"task_id": res.task_id, **t})
         return await self._finished(res)
 
     async def _finished(self, res: TaskResult) -> TaskResult:

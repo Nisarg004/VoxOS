@@ -21,6 +21,7 @@ public final class SpeechOutput: NSObject {
         for kind in ["listening", "heard", "needs_you", "done", "stopped", "error"] {
             earcons[kind] = ToneSynth.wav(ToneSynth.tones(for: kind))
         }
+        prepareEarcons()
     }
 
     public var isSpeaking: Bool { (player?.isPlaying ?? false) || synth.isSpeaking }
@@ -47,10 +48,37 @@ public final class SpeechOutput: NSObject {
     }
 
     public func earcon(_ kind: String) {
-        guard let data = earcons[kind] ?? earcons["error"], let p = try? AVAudioPlayer(data: data) else { return }
+        let key = earcons[kind] == nil ? "error" : kind
+        // A player made ready beforehand (S24: making one on key-up took ~70 ms of the acknowledgement).
+        let p: AVAudioPlayer
+        if let ready = readyEarcons.removeValue(forKey: key) {
+            p = ready
+        } else {
+            guard let data = earcons[key], let made = try? AVAudioPlayer(data: data) else { return }
+            p = made
+        }
         earconPlayers.removeAll { !$0.isPlaying }
         earconPlayers.append(p)
         p.play()
+        prepareEarcon(key)  // the next one, off this path
+    }
+
+    private var readyEarcons: [String: AVAudioPlayer] = [:]
+
+    /// Loads an earcon's player and its audio route ahead of time, so playing it is immediate.
+    private func prepareEarcon(_ kind: String) {
+        Task { @MainActor [weak self] in
+            guard let self, self.readyEarcons[kind] == nil, let data = self.earcons[kind],
+                let p = try? AVAudioPlayer(data: data)
+            else { return }
+            p.prepareToPlay()
+            self.readyEarcons[kind] = p
+        }
+    }
+
+    /// The push-to-talk earcons ready at startup.
+    public func prepareEarcons() {
+        for kind in ["listening", "heard", "error", "done"] { prepareEarcon(kind) }
     }
 
     /// Barge-in: stop speech now.

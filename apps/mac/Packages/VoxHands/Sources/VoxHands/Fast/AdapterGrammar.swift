@@ -21,7 +21,8 @@ extension FastCompiler {
     ) -> Outcome? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: "[!?।]+$", with: "", options: .regularExpression)
+            // Speech-to-text ends sentences with "." / "।" (S24: "Open Bluetooth settings." went to the planner).
+            .replacingOccurrences(of: "\\s*[.!?।]+$", with: "", options: .regularExpression)
         let hindi = Self.isHinglish(t)
         let lang = hindi ? "hinglish" : "en"
         func program(_ steps: [VoxStep], _ speak: String) -> Outcome {

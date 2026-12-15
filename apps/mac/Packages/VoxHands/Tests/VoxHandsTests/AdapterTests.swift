@@ -212,6 +212,7 @@ struct AdapterTests {
         #expect(compile("open downloads folder")?.steps[0].args?.path == home + "/Downloads")
         #expect(compile("downloads kholo")?.steps[0].args?.path == home + "/Downloads")
         #expect(compile("open my documents")?.steps[0].args?.path == home + "/Documents")
+        #expect(compile("Open Downloads folder.")?.steps[0].args?.path == home + "/Downloads")  // as Sarvam writes it
         #expect(compile("open applications")?.steps[0].args?.path == "/Applications")
         // "show desktop" hides windows; not the Desktop folder.
         #expect(compile("show desktop").map(ops) != ["folder.open"])

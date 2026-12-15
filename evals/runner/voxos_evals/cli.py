@@ -127,6 +127,11 @@ def main(argv: list[str] | None = None) -> None:
     ev = sub.add_parser("everyday", help="S22: fast-path coverage of everyday_100 (dry run)")
     ev.add_argument("--app", type=Path, default=None, help="VoxOS binary (default build/VoxOS.app)")
     ev.add_argument("--out", type=Path, default=REPO / "evals" / "reports")
+    vl = sub.add_parser("voice-latency", help="S24: spoken fast-path commands, ack / STT final / done from key-up")
+    vl.add_argument("--repeat", type=int, default=2)
+    vl.add_argument("--only", action="append", help="phrase id (repeatable)")
+    vl.add_argument("--cold", action="store_true", help="a new app + brain per utterance (first-command latency)")
+    vl.add_argument("--out", type=Path, default=REPO / "evals" / "reports")
     a = sub.add_parser("audio", help="audio fixtures (gen) and the STT WER report (wer)")
     asub = a.add_subparsers(dest="audio_cmd", required=True)
     ag = asub.add_parser("gen", help="render evals/audio/utterances.yaml with Sarvam TTS (synthetic)")
@@ -153,6 +158,10 @@ def main(argv: list[str] | None = None) -> None:
             args.out.write_text(report_md(res), encoding="utf-8")
         print(report_md(res))
         raise SystemExit(0 if res["ok"] else 1)
+    if args.cmd == "voice-latency":
+        from . import voice_latency
+
+        sys.exit(voice_latency.main(args.repeat, args.out, args.only, args.cold))
     if args.cmd == "everyday":
         from voxos_brain.ipc.attach import DEFAULT_APP_BINARY
 

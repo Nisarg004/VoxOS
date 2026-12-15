@@ -10,7 +10,11 @@ extension FastCompiler {
 
     /// Spoken names → (extension id, window title). Titles as macOS 27 shows them (verification compares loosely).
     static let settingsPanes: [(names: [String], id: String, title: String)] = [
-        (["wifi", "wi-fi", "wi fi", "वाईफाई"], "com.apple.wifi-settings-extension", "Wi-Fi"),
+        // "wi5" / "why fi": Sarvam's spellings of a spoken "Wi-Fi" (S24).
+        (
+            ["wifi", "wi-fi", "wi fi", "wi5", "wi 5", "why fi", "wai fai", "वाईफाई", "वाई-फाई", "वाईफ़ाई"],
+            "com.apple.wifi-settings-extension", "Wi-Fi"
+        ),
         (["bluetooth", "ब्लूटूथ"], "com.apple.BluetoothSettings", "Bluetooth"),
         (["sound", "audio", "volume", "आवाज़"], "com.apple.Sound-Settings.extension", "Sound"),
         (["display", "displays", "screen", "brightness"], "com.apple.Displays-Settings.extension", "Displays"),

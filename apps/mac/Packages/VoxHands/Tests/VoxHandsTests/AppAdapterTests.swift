@@ -35,6 +35,10 @@ struct AppAdapterTests {
         ("battery settings", "com.apple.Battery-Settings.extension"),
         ("open settings for keyboard", "com.apple.Keyboard-Settings.extension"),
         ("privacy and security settings kholo", "com.apple.settings.PrivacySecurity.extension"),
+        // As Sarvam writes them (S24 voice run): sentence marks and its spelling of "Wi-Fi".
+        ("Open Bluetooth settings.", "com.apple.BluetoothSettings"),
+        ("Sound settings खोलो।", "com.apple.Sound-Settings.extension"),
+        ("WI5 settings खोलो।", "com.apple.wifi-settings-extension"),
     ])
     func settingsPanes(_ text: String, _ pane: String) throws {
         let p = try #require(program(compile(text)), "\(text)")

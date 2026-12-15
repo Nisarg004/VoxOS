@@ -219,9 +219,30 @@ public final class VoiceResponder {
         let held = pressedAt.map { clock.now - $0 } ?? .zero
         pressedAt = nil
         let kind: VoiceEventKind = held < minHold ? .pttCancel : .pttEnd
-        send(Self.event(kind, utterance: id, t: tMs()))
-        onLocal?(.released(cancelled: kind == .pttCancel))
+        if kind == .pttEnd {
+            // T_ack (SPEED_PLAN §4.7): the "heard" earcon and the Pulse's thinking state on key-up, here in the
+            // app, before the brain or speech-to-text answer. The brain gets how long it took with `ptt_end`.
+            let ackMs = acknowledgeRelease()
+            send(Self.event(kind, utterance: id, detail: String(format: "ack_ms=%.2f", ackMs), t: tMs()))
+        } else {
+            send(Self.event(kind, utterance: id, t: tMs()))
+            onLocal?(.released(cancelled: true))
+        }
     }
+
+    /// Plays "heard" and tells the face the key is up (it shows thinking). Returns the time taken (ms) from the
+    /// release reaching this code to both being done.
+    @discardableResult
+    func acknowledgeRelease() -> Double {
+        let t0 = clock.now
+        output.earcon("heard")
+        lastLocalHeard = clock.now
+        onLocal?(.released(cancelled: false))
+        return (clock.now - t0).milliseconds
+    }
+
+    /// When "heard" was last played locally (the brain's own "heard" after the transcript is then not repeated).
+    private var lastLocalHeard: ContinuousClock.Instant?
 
     /// "Start listening" from the menu (no key held): listens like push-to-talk and ends by itself after
     /// `silence` of quiet once speech was heard, or after `maxDuration`. A second call ends it early.
@@ -303,7 +324,8 @@ public final class VoiceResponder {
             if realtime { try? await Task.sleep(for: .milliseconds(100)) }
         }
         if let rest = chunker.flush() { outbox?.yield(.frame(rest, id)) }
-        send(Self.event(.pttEnd, utterance: id, detail: "injected", t: tMs()))
+        let ackMs = acknowledgeRelease()  // as a real key-up (measured the same way)
+        send(Self.event(.pttEnd, utterance: id, detail: String(format: "injected ack_ms=%.2f", ackMs), t: tMs()))
     }
 
     /// Feeds PCM16 into hands-free listening in real time (20 ms pieces), as if it came from the mic. Real mic
@@ -359,9 +381,11 @@ public final class VoiceResponder {
             }
         case .earcon:
             guard let e = try? env.decodePayload(as: Earcon.self) else { return }
-            if e.kind != .listening {
+            // "listening" is played locally on key-down, "heard" on key-up (S24): not again when the brain says so.
+            let heardLocally = e.kind == .heard && lastLocalHeard.map { clock.now - $0 < .seconds(15) } == true
+            if e.kind != .listening && !heardLocally {
                 hands.mute(for: .milliseconds(600))
-                output.earcon(e.kind.rawValue)  // listening is played locally on key-down
+                output.earcon(e.kind.rawValue)
             }
         case .uiState:
             guard let u = try? env.decodePayload(as: UIState.self) else { return }
