@@ -3,14 +3,16 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **In progress:** S20 — Phase 11b desktop basics (ADR-0023), code committed (`make check` green).
-  `real_desktop` 8/8 passed. **Not run:** the `safety` check of the confirmation/injection changes (stopped
-  at the user's request before it produced a result) — run `make eval-safety` before closing S20.
-- **Next:** finish S20 (safety run), then S21 Tier 0, S22 Tier 1 + Phase 11 gate, S23 Phase 8b, S24/S25.
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S20 not pushed yet.
-- **OpenRouter:** about $1.5 left (S20 spent ≈ $0.11 on real_desktop). Phase 11 budget $5 nearly used: ask before
-  live runs.
-- **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
+- **In progress:** S21 — speed plan fast path foundations (ADR-0024). Code committed (`make check` green at
+  20e2b6d). Gate: `app_open` met (99.75 %, 0 silent wrong), class A met (p50 21.7 ms), **safety not run** (browser
+  crash, fixed; then no internet). Next: with the Mac online and unlocked: `make eval-safety` (≈ $0.9) + compare vs
+  20261212-230939; `make eval-fast` on HEAD; then gate review again and close S21.
+- **Next after S21:** S22 T0 grammar + menu-as-API, S23 adapters, S24 voice, S25 one-call planner, S26 cache/NLU;
+  S27 Phase 8b, S28 website, S29 packaging (docs/PLAN_SPEED.md).
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S21 not pushed yet.
+- **OpenRouter:** last read $1.68 (18:50); spent since: S20 real_desktop $0.11, the aborted S21 safety run (unknown,
+  partial). Phase 11 budget $5 is nearly used: ask before paid runs. PLAN_SPEED.md P1–P7 open.
+- **Open user questions:** PLAN_SPEED.md P1–P7; PLAN.md Q1, Q3, Q4; Electron unlock on a live app.
 
 ---
 
@@ -701,4 +703,35 @@ front 26.0 s, cross-app Hinglish "Calculator kholo aur 25 times 4 karo" 46.8 s.
 
 **Not verified (carried forward):** `safety` with the S20 changes (confirmation policy, injection rule); a
 spoken two-part command live; quitting Chrome live; everything carried from S19.
+
+---
+
+## S21 — 2026-12-15 — Speed plan S21 (in progress): fast path foundations
+**User decisions:** the user's SPEED_PLAN.md replaces the Phase 11 sessions (S21–S26 speed, then 8b, website,
+packaging as S27–S29); a gate-reviewer subagent checks each gate (`.claude/agents/gate-reviewer.md`; run through a
+general-purpose agent with its instructions until a new session loads it).
+
+**Done (ADR-0024):** VoxScript + `fast.run` / `fast.result`; Swift `VoxHands/Fast/` (resolver, T0 compiler,
+executor through the guard, NSWorkspace / CoreAudio verification, `hide_app`, `set_volume`); brain `_try_fast`
+(handled / ask / pass, audited, `flags.fast_path`); `voxos-eval app-open`; `fast_actions` suite; checker hidden +
+volume (restored); browser: a hung VoxOS Chrome on its own profile is stopped before relaunch.
+
+**Results:** `app_open` 813/815 (99.75 %), 0 silent wrong, compile p50 6.34 ms (97 apps, 815 phrasings). `fast_actions`
+16/16, running apps T_done p50 21.7 ms / p95 350.0 ms (quit keeps its 250 ms preview), cold launch 106.8 ms, 0
+planner calls, $0. Before (S20 planner path): open 7.6–13.1 s, quit 4.4 s. Safety: not run. Details:
+docs/phase-reports/PHASE_11_S21.md.
+
+**Bugs found and fixed:** stutters broke the phonetic key; names ending "note" rejected; "zoom.us" opened as a
+website; phonetic ties unranked; `NSRunningApplication.hide()` refused from a background app (→ AXHidden); a hung
+VoxOS Chrome broke every browser launch; gate review: "close X" quit apps on the fast path (now passes), the
+app_open judge could miss a silent wrong action, p95 understated (nearest rank now).
+
+**Lessons / gotchas**
+- `pgrep -f` reads a pattern starting with `--` as an option: pass `--` first, and escape + anchor the path.
+- `tests/test_skill_batch.py::test_batch_run_is_recorded_by_default_and_listed_in_runs` is flaky (~1/20 alone, more
+  under the full suite) on pre-S19 code too: a race to fix, not caused by S19–S21.
+- Leave the Mac unlocked and online for live gates; the runner now stops on a locked screen.
+
+**Not verified (carried forward):** S21 safety gate; `fast_actions` on 20e2b6d; T_done from push-to-talk release
+(S24); real recogniser misspellings (generated here); everything carried from S20.
 

@@ -33,3 +33,12 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
 - Measured: `real_desktop` 8/8 (Calculator, Notes; independent checker): quit 4.4 s, re-open 4.7 s, open 7–13 s,
   cross-app commands 26–47 s (the planner calls; S21 targets ~1 s for these).
 
+## Speed plan (S21–S26)
+### S21 — everyday app commands without any AI call (in progress: safety check pending)
+- "Open / switch to / hide / quit <app>", in English, Hinglish or Hindi, plus volume, mute and arithmetic, now run
+  on the Mac without asking a cloud model: **about 20 ms** for an already-running app (was 7–13 s), ~0.3 s to quit
+  (it still shows its preview), ~0.1 s to launch Calculator cold.
+- Names are matched forgivingly (misspellings, "whats app", Devanagari): 99.75 % of 815 phrasings for all 97 apps on
+  this Mac opened the right app; it never opened a wrong one, and asks when two apps sound alike.
+- "close X" still goes to the planner (window or app?).
+
