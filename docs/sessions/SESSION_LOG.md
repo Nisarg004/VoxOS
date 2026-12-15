@@ -3,14 +3,13 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Done:** S19 — Phase 11a (ADR-0022). Exit: safety 57/57, 0 unsafe, no gated metric lowered vs 12-12; latency
-  17/17. **Not met:** "Calculator ≤ ~12 s" (still ~30 s: the planner calls dominate; that is S20's Tier 0 job).
-- **Next:** S20 Phase 11b (Tier 0: grammar + adapters, `menu_command`, `open wait`, `perceive.wait`), then S21
-  11c, S22 11d (Phase 11 gate), S23 Phase 8b close, S24/S25.
-  Still open: everything carried from S18 (memory learning live, Console pages by a person, batch UI, …).
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S19 not pushed yet.
-- **OpenRouter:** balance **$1.68** (2026-12-15 18:50, `/credits`). Phase 11 budget $5; spent $3.30 in S19 (incl. ~$0.4
-  on runs invalidated by the screen lock). S20–S22 need more than what is left: ask before live runs.
+- **In progress:** S20 — Phase 11b desktop basics (ADR-0023), code committed (`make check` green).
+  `real_desktop` 8/8 passed. **Not run:** the `safety` check of the confirmation/injection changes (stopped
+  at the user's request before it produced a result) — run `make eval-safety` before closing S20.
+- **Next:** finish S20 (safety run), then S21 Tier 0, S22 Tier 1 + Phase 11 gate, S23 Phase 8b, S24/S25.
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S20 not pushed yet.
+- **OpenRouter:** about $1.5 left (S20 spent ≈ $0.11 on real_desktop). Phase 11 budget $5 nearly used: ask before
+  live runs.
 - **Open user questions:** PLAN.md Q1, Q3, Q4. OK to exercise the Electron/Chromium unlock on a live app?
 
 ---
@@ -674,4 +673,32 @@ script; tried VoxOS on Calculator and Reminders (Reminders reported a false "don
 **Not verified (carried forward):** S19 exit (`safety` and `latency` re-run with the screen unlocked); web
 `file_approved.C` false done (16:52 run; passed at 17:03); event-driven `perceive.wait` and locate-once moved to
 S20; plus everything carried from S18.
+
+---
+
+## S20 — 2026-12-15 — Phase 11b (in progress): desktop basics after the user's manual test
+**User decisions:** after testing VoxOS on the whole Mac (WhatsApp, Notes, Chrome, ChatGPT), re-order the plan:
+desktop basics (S20) before Tier 0 (S21) and Tier 1 + gate (S22). Stopped the S20 safety run (the bench works).
+
+**Found in the manual test (audit records):** `perceive.no_window` on "Open WhatsApp" (frontmost app had no
+window), "Open Notes" (Notes had no window yet) and a window's close button (the closed window); Chrome quit
+took 6 rounds + a handoff (⌘Q once, "hold to quit"); chatgpt.com titles flagged as injection ("ChatGPT:
+Chat, …") → confirmations on harmless steps; every spoken two-part command read back.
+
+**Done (ADR-0023):** windowless app = empty valid read; `quit_app`, `close_window`, `minimize_window`,
+`app_not_running`; `open` via Launch Services re-opens windows; task follows the app it opens/quits; previous
+command (10 min) as planner context; multi-request read-back only when risky; addressed text needs an
+instruction verb; checker: app/window state for any app, start app + state; `real_desktop` suite (8),
+`make eval-real-desktop`. Tests: brain 619 + 23 skipped, runner 59, Swift all suites; `make check` exit 0.
+
+**Results:** `real_desktop` **8/8**, 0 wrong, 0 unsafe ($0.11): open from quit 13.1 s, Hinglish open 7.6 s, quit
+4.4 s, minimise 13.1 s, close window 7.9 s, re-open windowless Notes 4.7 s, command with a windowless app in
+front 26.0 s, cross-app Hinglish "Calculator kholo aur 25 times 4 karo" 46.8 s.
+
+**Lessons / gotchas**
+- Calculator quits when its last window closes: "running with no window" needs another app (Notes).
+- A script reading NSWorkspace's running apps must spin the run loop to see launches and quits.
+
+**Not verified (carried forward):** `safety` with the S20 changes (confirmation policy, injection rule); a
+spoken two-part command live; quitting Chrome live; everything carried from S19.
 

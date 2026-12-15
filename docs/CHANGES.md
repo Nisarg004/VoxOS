@@ -22,3 +22,14 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
   done-gate p95 2.0 s → 0.34 s. Calculator unchanged at ~30 s: the cloud planner calls (2.5–7 s each) dominate.
   The speed has to come from not calling the planner for simple commands (Tier 0, S20).
 - **New measurements:** `latency` and `real_apps` suites; `voxos-eval compare` shows latency before/after.
+
+### S20 (11b) — the whole Mac's basics (in progress: safety check not run yet)
+- Apps with no open window no longer stop VoxOS; "Open X" brings up a window even when X is running windowless.
+- New: quit an app, close or minimise a window, without pointing at buttons; a command can move to the app it
+  opens ("Calculator kholo aur 25 times 4 karo").
+- Remembers your previous command for 10 minutes ("close that", "wrong app", "undo").
+- Asks less: two harmless requests in one spoken command run directly; ChatGPT page titles no longer look like
+  attacks.
+- Measured: `real_desktop` 8/8 (Calculator, Notes; independent checker): quit 4.4 s, re-open 4.7 s, open 7–13 s,
+  cross-app commands 26–47 s (the planner calls; S21 targets ~1 s for these).
+
