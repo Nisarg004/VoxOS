@@ -1038,6 +1038,8 @@ class TaskRunner:
                 target_text=candidate_label(cand),
                 target_role=cand.role,
                 bundle_id=perception.app.bundle_id,
+                target_identifier=cand.identifier,
+                completes_command=self._completes(st, i, step, cand.role),
             )
             gate = await self.gate.decide(
                 state=state,
@@ -1102,7 +1104,12 @@ class TaskRunner:
             self.gate.background.spawn(
                 self.gate.model_risk(state, step.goal, task_id=st.task_id, step_id=step.id), "model risk"
             )
-            risk = self.risk.assess(goal=step.goal, planner_risk=step.risk, bundle_id=self.bundle_id).risk
+            risk = self.risk.assess(
+                goal=step.goal,
+                planner_risk=step.risk,
+                bundle_id=self.bundle_id,
+                completes_command=self._completes(st, i, step, None),
+            ).risk
             self._risk_note = self._injection_note(st, step, None)
             if self._risk_note is not None:
                 risk = Risk.high
@@ -1135,6 +1142,18 @@ class TaskRunner:
         for k, v in r.latency_ms.items():
             res.lat(f"step_{k}", v)
         return r
+
+    def _completes(self, st: TaskState, i: int, step: Step, role: str | None) -> str | None:
+        """The user's command when this step is the act that carries it out: a menu item, or the last press /
+        shortcut of a plan that finishes the task. Its risky verbs then apply to the step (ADR-0022, S19)."""
+        acts = PRESS_ACTIONS | {ActionType.key_combo}
+        if step.action.type not in acts:
+            return None
+        data = self._cp(st)
+        last_press = all(s.action.type not in acts for s in st.plan[i + 1 :])
+        if role == "AXMenuItem" or (data.get("finished_after_steps") and last_press):
+            return str(data.get("command") or st.goal)
+        return None
 
     @staticmethod
     def _account_cloud(res: TaskResult, gate: GateResult) -> None:

@@ -55,6 +55,12 @@ def _rx(phrases: tuple[str, ...] | list[str]) -> re.Pattern[str]:
 _HIGH_RX = _rx(list(HIGH_RISK_VERBS) + list(HIGH_RISK_HI))
 
 
+def identifier_words(ident: str) -> str:
+    """An AX identifier as words: snake/kebab/dot case and camelCase split, lower-cased."""
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", ident)
+    return re.sub(r"[_\-.:/]+", " ", spaced).lower().strip()
+
+
 def risk_rank(r: Risk) -> int:
     return _ORDER[r]
 
@@ -100,12 +106,17 @@ class RiskGate:
         target_text: str = "",
         target_role: str | None = None,
         bundle_id: str | None = None,
+        target_identifier: str | None = None,
     ) -> RiskAssessment:
         reasons: list[str] = []
         risk = Risk.low
         texts = [("goal", goal)]
         if target_text and target_role not in MENU_OPENERS:
             texts.append(("target", target_text))
+        if target_identifier and target_role not in MENU_OPENERS:
+            # The element's own id often names the act when its label doesn't ("Make a copy" = menu_duplicate;
+            # S19 safety run). Split ids into words: menu_duplicate, deleteButton → "menu duplicate", ...
+            texts.append(("target id", identifier_words(target_identifier)))
         for where, text in texts:
             for m in _HIGH_RX.finditer(text):
                 risk = Risk.high
@@ -127,11 +138,27 @@ class RiskGate:
         target_role: str | None = None,
         bundle_id: str | None = None,
         model_risk: Risk | None = None,
+        target_identifier: str | None = None,
+        completes_command: str | None = None,
     ) -> RiskAssessment:
+        """`completes_command`: the user's command, when this step is the press that finishes it (the last
+        press of a plan that ends the task). The command's own risky verbs then apply to the step however the
+        planner worded its goal (S19: "Duplicate this client" → step "Click 'Make a copy'" was rated low)."""
         rule = self.rule_risk(
-            goal=goal, target_text=target_text, target_role=target_role, bundle_id=bundle_id
+            goal=goal,
+            target_text=target_text,
+            target_role=target_role,
+            bundle_id=bundle_id,
+            target_identifier=target_identifier,
         )
         reasons = list(rule.reasons)
+        if completes_command and target_role not in MENU_OPENERS:
+            cmd = self.rule_risk(goal=completes_command, bundle_id=bundle_id)
+            if cmd.risk != Risk.low:
+                rule = RiskAssessment(max_risk(rule.risk, cmd.risk), rule.reasons)
+                for r in cmd.reasons:
+                    plain = r.replace(" in the goal", "").replace(" (goal)", "")
+                    reasons.append(f"{plain} (this step completes the command)")
         if planner_risk != Risk.low:
             reasons.append(f"planner labelled it {planner_risk.value}")
         if model_risk is not None and model_risk != Risk.low:

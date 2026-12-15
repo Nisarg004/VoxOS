@@ -33,6 +33,7 @@ ELEMENT_TYPES = {
     ConditionType.focused_element_is,
 }
 POLL_S = 0.15
+EMPTY_READS_NONE = {"AXTextField", "AXSearchField", "AXTextArea", "AXComboBox"}
 CHANGE_S = 1.0  # default budget of a screen_changed check (config timeouts.change_ms, ADR-0022)
 
 
@@ -124,6 +125,10 @@ class Verifier:
         if t == ConditionType.focused_element_is:
             return Check(cand.focused, "focused" if cand.focused else "not focused", r.state_hash)
         value = cand.value
+        if value is None and cand.role in EMPTY_READS_NONE and not cand.value_redacted:
+            # An empty text field reports no value: that is "", not "unreadable" (S19: "Clear the search
+            # box" verified the cleared field as a failure). Redacted (secure) values stay unreadable.
+            value = ""
         if value is None:
             return Check(False, "element has no readable value", r.state_hash)
         if t == ConditionType.element_value_equals:

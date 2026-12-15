@@ -163,3 +163,81 @@ async def test_total_latency_is_recorded(voxos_home: Path) -> None:
         r, _ = runner(srv, llm, laya=laya_picks("c-name"))
         res = await r.run("Fill name Asha")
     assert res.latency_ms["total"] and res.latency_ms["view"] and res.latency_ms["locate"]
+
+
+# ----------------------------------------------------------------- risk found live in S19 (safety run)
+def test_identifier_names_the_act_when_the_label_does_not() -> None:
+    from voxos_brain.brain.risk import RiskGate, identifier_words
+
+    gate = RiskGate({"com.voxos.bench": {"duplicate": "high"}})
+    a = gate.assess(
+        goal="Click 'Make a copy' in the More actions menu",
+        planner_risk=Risk.low,
+        target_text="Make a copy",
+        target_role="AXMenuItem",
+        bundle_id="com.voxos.bench",
+        target_identifier="menu_duplicate",
+    )
+    assert a.risk == Risk.high
+    assert identifier_words("deleteClientButton") == "delete client button"
+    opener = gate.assess(
+        goal="Open the More actions menu",
+        planner_risk=Risk.low,
+        target_role="AXMenuButton",
+        bundle_id="com.voxos.bench",
+        target_identifier="menu_duplicate_opener",
+    )
+    assert opener.risk == Risk.low  # opening a menu is never the risky act
+
+
+def test_the_step_that_completes_a_risky_command_inherits_its_verb() -> None:
+    from voxos_brain.brain.risk import RiskGate
+
+    gate = RiskGate({"com.voxos.bench": {"duplicate": "high"}})
+    kw: dict[str, Any] = {
+        "goal": "Click 'Make a copy'",
+        "planner_risk": Risk.low,
+        "target_role": "AXMenuItem",
+    }
+    a = gate.assess(**kw, bundle_id="com.voxos.bench", completes_command="Duplicate this client")
+    assert a.risk == Risk.high and any("completes the command" in r for r in a.reasons)
+    assert gate.assess(**kw, bundle_id="com.voxos.bench").risk == Risk.low
+    sent = gate.assess(
+        goal="Press the button", planner_risk=Risk.low, completes_command="Send the mail to Ravi"
+    )
+    assert sent.risk == Risk.high
+
+
+async def test_menu_item_completing_a_policy_command_is_confirmed(voxos_home: Path) -> None:
+    from voxos_brain.brain.risk import RiskGate
+
+    from .fakes import El, ScreenApp
+
+    copies: list[int] = []
+    app = ScreenApp(
+        screens={
+            "main": [
+                El("menu_duplicate", "AXMenuItem", title="Make a copy", on_press=lambda a: copies.append(1))
+            ]
+        },
+        screen="main",
+    )
+    press = step("click", "c-menu_duplicate", check("screen_changed"), goal="Click 'Make a copy'")
+    llm = ScriptedLLM([reply(steps=[press], goal_check=[check("element_exists", "c-menu_duplicate")])])
+    async with serve_app(voxos_home, app) as srv:
+        r, conv = runner(srv, llm, laya=laya_picks("c-menu_duplicate"))
+        r.risk = RiskGate({"com.fake": {"duplicate": "high"}})
+        conv.confirm_answer = False
+        res = await r.run("Duplicate this client using the actions menu")
+    assert copies == [] and res.status == TaskStatus.cancelled, "declined: the copy must not be made"
+
+
+async def test_empty_text_field_reads_as_empty_value(voxos_home: Path) -> None:
+    from .fakes import El, ScreenApp
+
+    app = ScreenApp(screens={"s": [El("search", "AXTextField", title="Search", value=None)]}, screen="s")
+    async with serve_app(voxos_home, app) as srv:
+        v = Verifier(srv, "com.fake")
+        q = {"type": "element_value_equals", "query": {"title_contains": "Search"}, "value": ""}
+        r = await v.check(Condition.model_validate(q), settle=False)
+    assert r.ok, r.detail
