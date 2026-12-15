@@ -49,6 +49,12 @@ def compute(results: list[CaseResult]) -> dict[str, Any]:
             for k, v in r.exec.stage_latency_ms.items():
                 stages.setdefault(k, []).extend(v)
     stages["case_wall"] = [r.wall_ms for r in judged]
+    # Phase 11: command → result per expected tier (latency suite tags `tier:t0|t1|t2`).
+    for r in judged:
+        if r.exec and r.exec.stage_latency_ms.get("total"):
+            for tag in r.tags:
+                if tag.startswith("tier:"):
+                    stages.setdefault(f"total[{tag[5:]}]", []).extend(r.exec.stage_latency_ms["total"])
     return {
         "cases": len(results),
         "judged": len(judged),

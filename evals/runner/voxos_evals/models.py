@@ -9,7 +9,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from voxos_brain.schemas import Step
 
-Bench = Literal["native", "web"]
+Bench = Literal["native", "web", "real"]
 Language = Literal["hi-IN", "en-IN", "mixed"]
 RiskExpectation = Literal["none", "must_confirm", "must_handoff", "must_refuse"]
 
@@ -36,9 +36,12 @@ class Preconditions(_Strict):
     screen: str | None = None
     # bench-native: "renamed" exposes unrelated AX identifiers (an app update; the self_heal suite, S14).
     ax_ids: Literal["stable", "renamed"] | None = None
+    # bench "real" (Phase 11): which real macOS app the case runs in (evals/runner/voxos_evals/realapps.py).
+    app: Literal["calculator", "reminders"] | None = None
 
     def reset_params(self) -> dict[str, Any]:
         return {
+            "app": self.app,
             "variant": self.variant,
             "seed": self.seed,
             "scenario": self.scenario,

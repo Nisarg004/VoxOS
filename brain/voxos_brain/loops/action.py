@@ -492,8 +492,10 @@ class ActionLoop:
                 preview_ms=self.preview_ms,
                 risk=step.risk,
             )
+            t_prev = time.perf_counter()
             await self.server.broadcast("act.preview", preview, task_id=task_id, step_id=step.id)
             await asyncio.sleep(self.preview_ms / 1000)
+            res.latency_ms["preview"] = (time.perf_counter() - t_prev) * 1000
         if self.interrupted.is_set():
             res.outcome, res.error = Outcome.cancelled, "interrupted"
             return False, True

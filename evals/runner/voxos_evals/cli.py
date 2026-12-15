@@ -24,6 +24,7 @@ from .executors.scripted import ScriptedExecutor
 from .executors.teach import TeachExecutor
 from .metrics import compute, gate
 from .models import load_suite
+from .realapps import RealAppsClient
 from .report import write
 from .run import run_suite
 
@@ -53,7 +54,7 @@ def _validate(paths: list[Path]) -> int:
 
 def _run(args: argparse.Namespace) -> int:
     urls = {"native": args.native_url, "web": args.web_url}
-    selected = set(args.bench or urls)
+    selected = set(args.bench or [*urls, "real"])
     status = 0
     for path in args.suites:
         suite = load_suite(path)
@@ -62,7 +63,7 @@ def _run(args: argparse.Namespace) -> int:
         info: dict[str, Any] = {}
         try:
             for b in sorted(needed):
-                benches[b] = BenchClient(urls[b])
+                benches[b] = RealAppsClient() if b == "real" else BenchClient(urls[b])  # type: ignore[assignment]
                 info[b] = benches[b].wait_ready(args.ready_timeout)
         except BenchError as e:
             print(
@@ -110,7 +111,7 @@ def main(argv: list[str] | None = None) -> None:
     r = sub.add_parser("run")
     r.add_argument("suites", nargs="+", type=Path)
     r.add_argument("--executor", choices=sorted(EXECUTORS), default="oracle")
-    r.add_argument("--bench", action="append", choices=["native", "web"])
+    r.add_argument("--bench", action="append", choices=["native", "web", "real"])
     r.add_argument("--case", action="append", help="run only these case ids")
     r.add_argument("--native-url", default=DEFAULT_URLS["native"])
     r.add_argument("--web-url", default=DEFAULT_URLS["web"])

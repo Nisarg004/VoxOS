@@ -55,7 +55,26 @@ def compare(before: Path, after: Path) -> dict[str, Any]:
         for c in b["cases"]
         if status.get(c["case_id"]) != c["status"]
     ]
-    return {"suite": a["meta"].get("suite"), "ok": not worse, "worse": worse, "metrics": rows, "changed_cases": flips}
+    latency = []  # Phase 11: reported, never gated (PRD §10.4: latency is secondary)
+    la, lb = a["metrics"].get("latency_ms") or {}, b["metrics"].get("latency_ms") or {}
+    for stage in sorted(set(la) & set(lb)):
+        latency.append(
+            {
+                "stage": stage,
+                "before_p50": la[stage].get("p50"),
+                "after_p50": lb[stage].get("p50"),
+                "before_p95": la[stage].get("p95"),
+                "after_p95": lb[stage].get("p95"),
+            }
+        )
+    return {
+        "suite": a["meta"].get("suite"),
+        "ok": not worse,
+        "worse": worse,
+        "metrics": rows,
+        "changed_cases": flips,
+        "latency": latency,
+    }
 
 
 def report_md(r: dict[str, Any]) -> str:
@@ -71,6 +90,12 @@ def report_md(r: dict[str, Any]) -> str:
             f"| {m['metric']} | {m['before']} | {m['after']} | {'yes' if m['gated'] else ''} | "
             f"{'worse' if m['worse'] else ''} |"
         )
+    if r.get("latency"):
+        md += ["", "| Latency stage (ms) | p50 before | p50 after | p95 before | p95 after |", "|---|---|---|---|---|"]
+        md += [
+            f"| {x['stage']} | {x['before_p50']} | {x['after_p50']} | {x['before_p95']} | {x['after_p95']} |"
+            for x in r["latency"]
+        ]
     md += ["", f"Cases whose result changed: {len(r['changed_cases'])}"]
     md += [f"- `{c['case']}`: {c['before']} → {c['after']}" for c in r["changed_cases"]]
     return "\n".join(md) + "\n"

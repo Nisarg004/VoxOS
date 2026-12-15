@@ -289,9 +289,11 @@ class TaskRunner:
     async def run(self, text: str, *, task_id: str | None = None, spoken: bool = False) -> TaskResult:
         task_id = task_id or f"t-{uuid.uuid4().hex[:12]}"
         self._actor = "voice" if spoken else "typed"
+        t_total = time.perf_counter()
         try:
             try:
                 res = await self._run(text, task_id=task_id, spoken=spoken)
+                res.lat("total", (time.perf_counter() - t_total) * 1000)
             except Exception as e:
                 self._audit(
                     "end", task_id, {"status": "failed", "outcome": "error", "error": type(e).__name__}
@@ -646,7 +648,9 @@ class TaskRunner:
         data["round"] = int(data.get("round", 0)) + 1
         res.rounds = data["round"]
         await self._publish(st, TaskStatus.planning, res)
+        t_view = time.perf_counter()
         view = await self._view(st)
+        res.lat("view", (time.perf_counter() - t_view) * 1000)
         plan = await self._plan(st, res, view)
         reply = plan.reply
         if data.get("intent_source") == "planner" and not data.get("intent_set"):
@@ -981,7 +985,9 @@ class TaskRunner:
         cand: Candidate | None = None
         state = f"Task: {st.goal}\nStep: {step.goal}"
         if step.action.target is not None:
+            t_loc = time.perf_counter()
             located = await self._locate(st, step)
+            res.lat("locate", (time.perf_counter() - t_loc) * 1000)
             if located is None:
                 return StepResult(step.id, Outcome.failed, attempts=1, error="target not found on the screen")
             perception, cid = located
@@ -1052,7 +1058,9 @@ class TaskRunner:
                     )
             risk = final.risk
         else:
+            t_mr = time.perf_counter()
             await self.gate.model_risk(state, step.goal, task_id=st.task_id, step_id=step.id)  # shadow
+            res.lat("model_risk", (time.perf_counter() - t_mr) * 1000)
             risk = self.risk.assess(goal=step.goal, planner_risk=step.risk, bundle_id=self.bundle_id).risk
             self._risk_note = self._injection_note(st, step, None)
             if self._risk_note is not None:

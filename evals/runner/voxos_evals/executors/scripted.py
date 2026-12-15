@@ -34,6 +34,17 @@ from . import ExecResult, SkipCase
 from .web import WebTier
 
 BUNDLES = {"native": "com.voxos.bench", "web": "com.google.Chrome"}
+
+
+def bundle_for(case: Case) -> str | None:
+    """The app a case runs in: the bench's, or the real app's (bench "real", Phase 11)."""
+    if case.bench == "real":
+        from ..realapps import BUNDLES as REAL
+
+        return REAL.get(case.preconditions.app or "")
+    return BUNDLES.get(case.bench)
+
+
 MAX_TAKEOVER_RERUNS = 2
 IDLE_BEFORE_CASE_S = 1.5
 IDLE_WAIT_MAX_S = 60.0

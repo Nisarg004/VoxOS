@@ -9,6 +9,7 @@ dependencies = [
   "httpx>=0.29,<0.30",
   "pydantic>=2.14,<3",
   "pyobjc-framework-quartz>=13.1,<14",
+  "pyobjc-framework-applicationservices>=13.1,<14",
 ]
 
 [project.optional-dependencies]

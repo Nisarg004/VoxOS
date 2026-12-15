@@ -46,3 +46,16 @@ def test_any_gated_metric_lowered_fails(tmp_path: Path, success: float, wrong: f
 def test_different_case_sets_are_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="different cases"):
         compare(run(tmp_path, "a", 1, 0, 0, ["pass"]), run(tmp_path, "b", 1, 0, 0, ["pass", "pass"]))
+
+
+def test_latency_is_reported_never_gated(tmp_path: Path) -> None:
+    a = run(tmp_path, "a", 1.0, 0.0, 0, ["pass"])
+    b = run(tmp_path, "b", 1.0, 0.0, 0, ["pass"])
+    for d, p50 in ((a, 9000.0), (b, 12000.0)):  # slower after: still ok
+        data = json.loads((d / "report.json").read_text())
+        data["metrics"]["latency_ms"] = {"total": {"p50": p50, "p95": p50 * 2, "n": 1}}
+        (d / "report.json").write_text(json.dumps(data))
+    r = compare(a, b)
+    assert r["ok"] and r["latency"] == [
+        {"stage": "total", "before_p50": 9000.0, "after_p50": 12000.0, "before_p95": 18000.0, "after_p95": 24000.0}
+    ]

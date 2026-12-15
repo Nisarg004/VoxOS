@@ -36,7 +36,7 @@ from .. import replay_sync
 from ..bench import BenchClient
 from ..models import Case
 from . import ExecResult, SkipCase
-from .scripted import BUNDLES, MAX_TAKEOVER_RERUNS, eval_config, wait_for_idle
+from .scripted import MAX_TAKEOVER_RERUNS, bundle_for, eval_config, wait_for_idle
 from .web import WebTier
 
 NONE = "none"
@@ -170,7 +170,7 @@ class AgentExecutor:
         return {"chain_ok": v.ok, "reason": v.reason, "records": v.records, "task_records": kinds}
 
     async def _run_once(self, case: Case, bench: BenchClient, user: SimulatedUser) -> TaskResult:
-        bundle = BUNDLES[case.bench]
+        bundle = bundle_for(case)
         self._write_policy(case)
         senses = None
         if case.bench == "web":
@@ -198,7 +198,7 @@ class AgentExecutor:
         return result
 
     def execute(self, case: Case, bench: BenchClient) -> ExecResult:
-        if case.bench not in BUNDLES:
+        if bundle_for(case) is None:
             raise SkipCase(f"no app for {case.bench} cases")
         if not case.input.text:
             raise SkipCase("audio input arrives with Phase 3")
