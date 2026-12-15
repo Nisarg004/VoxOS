@@ -105,10 +105,11 @@ public actor ActionExecutor {
         log.info("hands.cancelled", ["reason": stop.reason.rawValue])
     }
 
-    /// A new command from the user (the fast path, ADR-0025): like `task.update running` for a planned task, it
-    /// ends a pause left by the previous run (a takeover or a stop): the user asking again is the consent to act.
-    public func beginCommand() {
-        guardState.resume()
+    /// A new command from the user (the fast path, ADR-0025): ends a pause left by an earlier run — only one that
+    /// happened before the command was given (`commandAt`). A stop after that stays. Returns whether acting is free.
+    @discardableResult
+    public func beginCommand(at commandAt: ContinuousClock.Instant) -> Bool {
+        guardState.resume(ifStoppedBefore: commandAt)
     }
 
     // MARK: Preview

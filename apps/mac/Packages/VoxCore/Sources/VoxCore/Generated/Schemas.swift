@@ -1531,6 +1531,9 @@ public struct FastOption: Codable, Equatable, Sendable {
 
 /// A compiled command (ADR-0024): typed steps from the capability registry, run by the app's
 /// executor. Steps form a DAG through `after`.
+///
+/// run exactly this program (already compiled and risk-checked by the brain) instead of
+/// compiling text
 // MARK: - VoxScript
 public struct VoxScript: Codable, Equatable, Sendable {
     public let id: String
@@ -1727,6 +1730,12 @@ public struct FastRun: Codable, Equatable, Sendable {
     /// compile and resolve only, act on nothing (evals of the resolver)
     public let dryRun: Bool?
     public let original: String?
+    /// run exactly this program (already compiled and risk-checked by the brain) instead of
+    /// compiling text
+    public let program: VoxScript?
+    /// how long ago the brain received the command (ms), so the app can tell a stop before the
+    /// command from one after it
+    public let receivedAgoMS: Double?
     /// app name → bundle id the user chose after an `ask`
     public let resolved: [String: String]?
     /// the command as normalised by the brain (numbers as digits)
@@ -1737,15 +1746,19 @@ public struct FastRun: Codable, Equatable, Sendable {
         case commandID = "command_id"
         case dryRun = "dry_run"
         case original = "original"
+        case program = "program"
+        case receivedAgoMS = "received_ago_ms"
         case resolved = "resolved"
         case text = "text"
     }
 
-    public init(bundleID: String?, commandID: String, dryRun: Bool?, original: String?, resolved: [String: String]?, text: String) {
+    public init(bundleID: String?, commandID: String, dryRun: Bool?, original: String?, program: VoxScript?, receivedAgoMS: Double?, resolved: [String: String]?, text: String) {
         self.bundleID = bundleID
         self.commandID = commandID
         self.dryRun = dryRun
         self.original = original
+        self.program = program
+        self.receivedAgoMS = receivedAgoMS
         self.resolved = resolved
         self.text = text
     }

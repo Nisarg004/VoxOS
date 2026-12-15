@@ -135,8 +135,11 @@ public actor FastExecutor {
             _ = await waiter.wait(timeout: .milliseconds(1500))
         }
         var path = step.args?.menuPath
+        // "Close tab" is re-matched on live menus: a cached ⌘W item may have been "Close Window" while the window
+        // had one tab, and stay valid (⇧⌘W) after more tabs opened (S22 gate review).
+        if step.args?.command == "close_tab" { path = nil }
         if path == nil || MenuIndex.find(pid: pid, path: path ?? []) == nil {
-            var items = await menus.items(bundleID: id, refresh: path != nil) ?? []
+            var items = await menus.items(bundleID: id, refresh: true) ?? []
             // A just-launched app builds its menu bar a moment later: re-read within a 1.5 s timeout.
             let deadline = ContinuousClock.now + .milliseconds(1500)
             while items.isEmpty, ContinuousClock.now < deadline {

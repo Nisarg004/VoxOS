@@ -377,7 +377,11 @@ extension FastCompiler {
             // An exact menu title of the app in front ("show sidebar"); only when its menus are known.
             guard let items, let item = MenuMatch.exactTitle(rest, in: items) else { return nil }
             return .steps(
-                [menuVoxStep(stepID, after, target, named?.entry.name, "title", [item.normalized], item.path, .low)],
+                [
+                    menuVoxStep(
+                        stepID, after, target, named?.entry.name, "title", [item.normalized], item.path,
+                        MenuMatch.titleRisk(item.title))
+                ],
                 item.title)
         }
         guard let intent else { return nil }

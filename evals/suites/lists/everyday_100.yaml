@@ -2,6 +2,8 @@
 # Judged in dry run by `voxos-eval everyday` with the named apps running and `front` as the app in front.
 # expect: list of "op app [command]" (command = menu intent id, or "title:<Title>"); "later:<session>" = not
 # covered yet (counted as not handled). Built by hand from common Mac use (no real-usage log yet, PLAN_SPEED P6).
+# S22 gate review: args are compared (volume level/step, mute, expression, URL); "naya folder banao" moved from
+# later to handled after "banao" joined the grammar.
 apps: [safari, chrome, textedit, notes, finder, calculator, preview]
 commands:
 # --- apps: open / switch (15)
@@ -30,16 +32,16 @@ commands:
 - {text: "hide finder", front: safari, expect: ["app.hide com.apple.finder"]}
 - {text: "exit calculator", front: finder, expect: ["app.quit com.apple.calculator"]}
 # --- volume / arithmetic (10)
-- {text: "volume 50 kar do", front: finder, expect: ["audio.volume_set"]}
-- {text: "volume badhao", front: finder, expect: ["audio.volume_step"]}
-- {text: "volume kam karo", front: finder, expect: ["audio.volume_step"]}
-- {text: "turn the volume up", front: finder, expect: ["audio.volume_step"]}
-- {text: "mute", front: finder, expect: ["audio.mute"]}
-- {text: "unmute", front: finder, expect: ["audio.mute"]}
-- {text: "what is 12 plus 7", front: finder, expect: ["math.eval"]}
-- {text: "100 divided by 4 kitna hai", front: finder, expect: ["math.eval"]}
-- {text: "45 guna 3 kitna hota hai", front: finder, expect: ["math.eval"]}
-- {text: "what's 9 minus 12", front: finder, expect: ["math.eval"]}
+- {text: "volume 50 kar do", front: finder, expect: ["audio.volume_set level=50"]}
+- {text: "volume badhao", front: finder, expect: ["audio.volume_step delta=10"]}
+- {text: "volume kam karo", front: finder, expect: ["audio.volume_step delta=-10"]}
+- {text: "turn the volume up", front: finder, expect: ["audio.volume_step delta=10"]}
+- {text: "mute", front: finder, expect: ["audio.mute muted=true"]}
+- {text: "unmute", front: finder, expect: ["audio.mute muted=false"]}
+- {text: "what is 12 plus 7", front: finder, expect: ["math.eval expr=12+7"]}
+- {text: "100 divided by 4 kitna hai", front: finder, expect: ["math.eval expr=100/4"]}
+- {text: "45 guna 3 kitna hota hai", front: finder, expect: ["math.eval expr=45*3"]}
+- {text: "what's 9 minus 12", front: finder, expect: ["math.eval expr=9-12"]}
 # --- browser (27)
 - {text: "new tab", front: chrome, expect: ["menu.invoke com.google.Chrome new_tab"]}
 - {text: "naya tab kholo", front: chrome, expect: ["menu.invoke com.google.Chrome new_tab"]}
@@ -94,7 +96,7 @@ commands:
 - {text: "naya note kholo", front: notes, expect: ["menu.invoke com.apple.Notes new_note"]}
 - {text: "Notes mein new note", front: finder, expect: ["app.open com.apple.Notes", "menu.invoke com.apple.Notes new_note"]}
 - {text: "new folder", front: finder, expect: ["menu.invoke com.apple.finder new_folder"]}
-- {text: "naya folder banao", front: finder, expect: ["later:S23"]}
+- {text: "naya folder banao", front: finder, expect: ["menu.invoke com.apple.finder new_folder"]}
 - {text: "new window", front: finder, expect: ["menu.invoke com.apple.finder new_window"]}
 - {text: "close window", front: finder, expect: ["menu.invoke com.apple.finder close_window"]}
 - {text: "go back", front: finder, expect: ["menu.invoke com.apple.finder back"]}
@@ -106,8 +108,8 @@ commands:
 - {text: "remind me to call Ravi at 6", front: finder, expect: ["later:S23"]}
 - {text: "kal 10 baje meeting add karo calendar mein", front: finder, expect: ["later:S23"]}
 - {text: "play music", front: finder, expect: ["later:S23"]}
-- {text: "open youtube.com", front: finder, expect: ["url.open"]}
-- {text: "go to github.com", front: finder, expect: ["url.open"]}
+- {text: "open youtube.com", front: finder, expect: ["url.open url=https://youtube.com"]}
+- {text: "go to github.com", front: finder, expect: ["url.open url=https://github.com"]}
 - {text: "zoom out", front: textedit, expect: ["menu.invoke com.apple.TextEdit zoom_out"]}
 - {text: "reload", front: chrome, expect: ["menu.invoke com.google.Chrome reload"]}
 - {text: "Safari kholo aur new tab kholo", front: finder, expect: ["app.open com.apple.Safari", "menu.invoke com.apple.Safari new_tab"]}

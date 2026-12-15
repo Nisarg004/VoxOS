@@ -29,18 +29,93 @@ from .realapps import BUNDLES
 SUITE = Path(__file__).resolve().parents[2] / "suites" / "lists" / "everyday_100.yaml"
 
 
+# The item each (app, command) must pick, from the apps' real menus (macOS 27, read in S22). Undo/Redo by prefix
+# ("Undo Typing"); Chrome's ⌘W item is "Close Window" while a window has one tab.
+EXPECTED_TITLES: dict[tuple[str, str], tuple[str, ...]] = {
+    ("com.google.Chrome", "new_tab"): ("New tab",),
+    ("com.google.Chrome", "close_tab"): ("Close Tab", "Close Window"),
+    ("com.google.Chrome", "reopen_tab"): ("Re-open Closed Tab",),
+    ("com.google.Chrome", "next_tab"): ("Select Next Tab",),
+    ("com.google.Chrome", "reload"): ("Reload This Page",),
+    ("com.google.Chrome", "back"): ("Back",),
+    ("com.google.Chrome", "forward"): ("Forward",),
+    ("com.google.Chrome", "zoom_in"): ("Zoom In",),
+    ("com.google.Chrome", "new_window"): ("New Window",),
+    ("com.google.Chrome", "minimize"): ("Minimize", "Minimise"),
+    ("com.apple.Safari", "new_tab"): ("New Tab",),
+    ("com.apple.Safari", "close_tab"): ("Close Tab",),
+    ("com.apple.Safari", "reopen_tab"): ("Reopen Last Closed Tab",),
+    ("com.apple.Safari", "previous_tab"): ("Show Previous Tab",),
+    ("com.apple.Safari", "reload"): ("Reload Page",),
+    ("com.apple.Safari", "back"): ("Back",),
+    ("com.apple.Safari", "zoom_out"): ("Zoom Out",),
+    ("com.apple.Safari", "find"): ("Find…",),
+    ("com.apple.Safari", "close_window"): ("Close Window",),
+    ("com.apple.Safari", "full_screen"): ("Enter Full Screen",),
+    ("com.apple.TextEdit", "undo"): ("Undo",),
+    ("com.apple.TextEdit", "redo"): ("Redo",),
+    ("com.apple.TextEdit", "cut"): ("Cut",),
+    ("com.apple.TextEdit", "copy"): ("Copy",),
+    ("com.apple.TextEdit", "paste"): ("Paste",),
+    ("com.apple.TextEdit", "select_all"): ("Select All",),
+    ("com.apple.TextEdit", "save"): ("Save",),
+    ("com.apple.TextEdit", "print"): ("Print…",),
+    ("com.apple.TextEdit", "find"): ("Find…",),
+    ("com.apple.TextEdit", "new_document"): ("New",),
+    ("com.apple.TextEdit", "close_window"): ("Close",),
+    ("com.apple.TextEdit", "minimize"): ("Minimize", "Minimise"),
+    ("com.apple.TextEdit", "zoom_out"): ("Zoom Out",),
+    ("com.apple.Notes", "new_note"): ("New Note",),
+    ("com.apple.finder", "new_folder"): ("New Folder",),
+    ("com.apple.finder", "new_window"): ("New Finder Window",),
+    ("com.apple.finder", "close_window"): ("Close Window",),
+    ("com.apple.finder", "back"): ("Back",),
+    ("com.apple.finder", "select_all"): ("Select All",),
+}
+PREFIX = {"undo", "redo"}
+
+
 def signature(program: dict[str, Any]) -> list[str]:
     out = []
     for s in program.get("steps") or []:
-        parts = [s.get("op", "")]
+        op = s.get("op", "")
+        parts = [op]
         if s.get("app"):
             parts.append(s["app"])
         args = s.get("args") or {}
-        if s.get("op") == "menu.invoke":
+        if op == "menu.invoke":
             cmd = args.get("command")
             parts.append(f"title:{(args.get('menu_path') or [''])[-1]}" if cmd == "title" else str(cmd))
+        elif op == "audio.volume_set":
+            parts.append(f"level={args.get('level')}")
+        elif op == "audio.volume_step":
+            parts.append(f"delta={args.get('delta')}")
+        elif op == "audio.mute":
+            parts.append(f"muted={str(args.get('muted')).lower()}")
+        elif op == "math.eval":
+            parts.append(f"expr={args.get('expression')}")
+        elif op == "url.open":
+            parts.append(f"url={args.get('url')}")
         out.append(" ".join(parts))
     return out
+
+
+def title_ok(program: dict[str, Any]) -> tuple[bool, list[str]]:
+    """Every menu step picked the item the app really uses for that command (or the table has no entry)."""
+    problems = []
+    for s in program.get("steps") or []:
+        args = s.get("args") or {}
+        if s.get("op") != "menu.invoke" or args.get("command") == "title":
+            continue
+        want = EXPECTED_TITLES.get((s.get("app", ""), str(args.get("command"))))
+        got = (args.get("menu_path") or [""])[-1]
+        if want is None or not args.get("menu_path"):
+            continue  # unchecked: no table entry, or the item is resolved when the app has launched
+        cmd = str(args.get("command"))
+        ok = any(got == w or (cmd in PREFIX and got.startswith(w)) for w in want)
+        if not ok:
+            problems.append(f"{s.get('app')} {cmd}: picked {got!r}, expected {' / '.join(want)}")
+    return not problems, problems
 
 
 def judge(expect: list[str], result: dict[str, Any]) -> str:
@@ -49,9 +124,10 @@ def judge(expect: list[str], result: dict[str, Any]) -> str:
         return "later" if later else "passed"
     if later:
         return "wrong"  # something the fast path should not have taken yet
-    got = signature(result.get("program") or {})
-    # Ops without an app (volume, math, url) are matched on the op alone.
-    return "handled" if got == expect or [g.split(" ")[0] for g in got] == expect else "wrong"
+    program = result.get("program") or {}
+    if signature(program) != expect:
+        return "wrong"
+    return "handled" if title_ok(program)[0] else "wrong"
 
 
 def _git(repo: Path) -> dict[str, Any]:
@@ -83,6 +159,12 @@ async def run(app_binary: Path, out_dir: Path) -> dict[str, Any]:
                     "front": c["front"],
                     "expect": c["expect"],
                     "got": signature(r.get("program") or {}),
+                    "items": [
+                        " > ".join((st.get("args") or {}).get("menu_path") or [])
+                        for st in (r.get("program") or {}).get("steps") or []
+                        if st.get("op") == "menu.invoke"
+                    ],
+                    "title_problems": title_ok(r.get("program") or {})[1],
                     "status": r.get("status"),
                     "reason": r.get("reason"),
                     "verdict": judge(c["expect"], r),

@@ -101,3 +101,29 @@ extension GuardStateTests {
         XCTAssertEqual(g2.paused?.reason, .voice)  // never resolved → safe direction
     }
 }
+
+/// The fast path's "a new command clears a stale pause" (ADR-0025, S22 gate review): only stops from before the
+/// command; never the kill switch or a stop the user made after giving it.
+final class ResumeBeforeCommandTests: XCTestCase {
+    func testAStopBeforeTheCommandIsCleared() {
+        let g = GuardState()
+        let t0 = ContinuousClock.now
+        g.trip(.takeover, at: t0)
+        XCTAssertTrue(g.resume(ifStoppedBefore: t0 + .milliseconds(500)))
+        XCTAssertNil(g.paused)
+    }
+
+    func testAKillSwitchAfterTheCommandStays() {
+        for reason in [StopReason.esc, .stopButton, .takeover, .screenLocked, .rateLimit, .voice] {
+            let g = GuardState()
+            let command = ContinuousClock.now
+            g.trip(reason, at: command + .milliseconds(200))  // e.g. Esc while the words were being recognised
+            XCTAssertFalse(g.resume(ifStoppedBefore: command), "\(reason)")
+            XCTAssertEqual(g.paused?.reason, reason)
+        }
+    }
+
+    func testNothingPausedIsFree() {
+        XCTAssertTrue(GuardState().resume(ifStoppedBefore: .now))
+    }
+}

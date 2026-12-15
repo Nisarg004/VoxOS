@@ -74,6 +74,19 @@ public final class GuardState: @unchecked Sendable {
     /// Brain said the task (re)started: clear a pause.
     public func resume() { lock.withLock { _paused = nil } }
 
+    /// A new command given at `commandAt` (the fast path, ADR-0025): clears a pause only if it happened *before*
+    /// the command — a stale stop from an earlier run. A kill switch, stop, takeover or lock at or after that
+    /// moment stays: the user stopped after asking. Returns whether the guard is free to act.
+    @discardableResult
+    public func resume(ifStoppedBefore commandAt: ContinuousClock.Instant) -> Bool {
+        lock.withLock {
+            guard let p = _paused else { return true }
+            guard p.at < commandAt else { return false }
+            _paused = nil
+            return true
+        }
+    }
+
     /// Registers a callback run (synchronously, on the tripping thread) on every stop.
     public func onStop(_ observer: @escaping @Sendable (Stop) -> Void) {
         lock.withLock { observers.append(observer) }

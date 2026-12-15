@@ -74,6 +74,12 @@ public actor FastResponder {
 
     public func handle(_ request: FastRun) async -> FastResult {
         let t0 = ContinuousClock.now
+        // When the user gave the command (the brain says how long ago it received it).
+        let commandAt = t0 - .milliseconds(Int(request.receivedAgoMS ?? 0))
+        if let program = request.program {
+            // Already compiled and risk-checked by the brain (ADR-0025): run exactly this.
+            return await execute(program, request: request, commandAt: commandAt, t0: t0, compileMs: 0)
+        }
         let taskApp: String?
         if let pinned = request.bundleID {
             taskApp = pinned
@@ -127,7 +133,27 @@ public actor FastResponder {
                 options: options.map { FastOption(bundleID: $0.entry.bundleID, name: $0.entry.name, score: $0.score) })
         case .program(let program):
             if request.dryRun == true { return result(.handled, ok: nil, reason: "dry run", program: program) }
-            await executor.hands.beginCommand()
+            return await execute(program, request: request, commandAt: commandAt, t0: t0, compileMs: compileMs)
+        }
+    }
+
+    func execute(
+        _ program: VoxScript, request: FastRun, commandAt: ContinuousClock.Instant, t0: ContinuousClock.Instant,
+        compileMs: Double
+    ) async -> FastResult {
+        func result(_ ok: Bool, reason: String?, steps: [FastStepTrace]?, speak: String?) -> FastResult {
+            FastResult(
+                askName: nil, commandID: request.commandID, compileMS: compileMs, ok: ok, options: nil,
+                program: program, reason: reason, speak: speak, status: .handled, steps: steps,
+                totalMS: (ContinuousClock.now - t0).milliseconds)
+        }
+        // A stop from an earlier run is cleared by this new command; one after the command was given is not.
+        guard await executor.hands.beginCommand(at: commandAt) else {
+            let why = executor.hands.guardState.paused?.reason.rawValue ?? "stop"
+            return result(
+                false, reason: "stopped (\(why)) after the command was given: nothing done", steps: [], speak: nil)
+        }
+        do {
             let run = await executor.run(program)
             log.info(
                 "fast.run",
@@ -138,8 +164,7 @@ public actor FastResponder {
             let answers = run.steps.compactMap { $0.op == VoxOp.mathEval.rawValue ? $0.value : nil }
             let speak = run.ok ? (answers.isEmpty ? program.speak : answers.joined(separator: ", ")) : nil
             return result(
-                .handled, ok: run.ok, reason: run.ok ? nil : run.steps.first { !$0.ok }?.error, program: program,
-                steps: run.steps, speak: speak)
+                run.ok, reason: run.ok ? nil : run.steps.first { !$0.ok }?.error, steps: run.steps, speak: speak)
         }
     }
 }

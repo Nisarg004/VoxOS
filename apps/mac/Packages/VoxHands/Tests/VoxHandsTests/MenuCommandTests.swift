@@ -103,6 +103,14 @@ struct MenuCommandTests {
         if case .program = compile("delete") { Issue.record("a risky exact title must pass") }
     }
 
+    @Test func exactTitlesThatCloseArePreviewedFirst() {
+        #expect(MenuMatch.titleRisk("Close Other Tabs") == .medium)
+        #expect(MenuMatch.titleRisk("Close All") == .medium)
+        #expect(MenuMatch.titleRisk("Show Sidebar") == .low)
+        #expect(MenuMatch.isRisky("Forward") && MenuMatch.isRisky("Reply All") && MenuMatch.isRisky("Move to Junk"))
+        #expect(MenuMatch.isRisky("mita do") && MenuMatch.isRisky("File Return"))
+    }
+
     @Test func unknownAppMenusAreRequested() {
         let c = FastCompiler(index: Self.index)
         #expect(

@@ -85,3 +85,26 @@ def test_percentiles_are_nearest_rank() -> None:
 
     values = [float(v) for v in range(1, 16)]  # n = 15
     assert _pct(values, 0.95) == 15.0 and _pct(values, 0.5) == 8.0
+
+
+def test_everyday_judge_checks_args_and_the_menu_item() -> None:
+    from voxos_evals.everyday import judge
+
+    def prog(*steps: dict[str, Any]) -> dict[str, Any]:
+        return {"status": "handled", "program": {"steps": list(steps)}}
+
+    up = {"op": "audio.volume_step", "args": {"delta": 10}}
+    assert judge(["audio.volume_step delta=10"], prog(up)) == "handled"
+    assert judge(["audio.volume_step delta=-10"], prog(up)) == "wrong"
+    mute = {"op": "audio.mute", "args": {"muted": False}}
+    assert judge(["audio.mute muted=true"], prog(mute)) == "wrong"
+    tab = {
+        "op": "menu.invoke",
+        "app": "com.apple.Safari",
+        "args": {"command": "close_tab", "menu_path": ["File", "Close Window"]},
+    }
+    assert judge(["menu.invoke com.apple.Safari close_tab"], prog(tab)) == "wrong", "the wrong item"
+    ok = {**tab, "args": {"command": "close_tab", "menu_path": ["File", "Close Tab"]}}
+    assert judge(["menu.invoke com.apple.Safari close_tab"], prog(ok)) == "handled"
+    assert judge(["later:S23"], {"status": "pass"}) == "later"
+    assert judge(["later:S23"], prog(up)) == "wrong"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
+from .. import voxscript
 
 
 class FastRun(BaseModel):
@@ -34,5 +35,18 @@ class FastRun(BaseModel):
         bool | None,
         Field(
             description="compile and resolve only, act on nothing (evals of the resolver)"
+        ),
+    ] = None
+    received_ago_ms: Annotated[
+        float | None,
+        Field(
+            description="how long ago the brain received the command (ms), so the app can tell a stop before the command from one after it",
+            ge=0.0,
+        ),
+    ] = None
+    program: Annotated[
+        voxscript.VoxScript | None,
+        Field(
+            description="run exactly this program (already compiled and risk-checked by the brain) instead of compiling text"
         ),
     ] = None

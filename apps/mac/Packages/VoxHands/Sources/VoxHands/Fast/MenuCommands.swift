@@ -30,7 +30,8 @@ public enum MenuMatch {
             .trimmingCharacters(in: .whitespaces)
     }
 
-    static let kholo = "(?:\\s+(?:kholo|khol\\s+do|open\\s+karo|karo|kar\\s+do|खोलो|करो|कर\\s+दो))?"
+    static let kholo =
+        "(?:\\s+(?:kholo|khol\\s+do|open\\s+karo|karo|kar\\s+do|banao|bana\\s+do|खोलो|करो|कर\\s+दो|बनाओ))?"
     static let band = "(?:band\\s+karo|band\\s+kar\\s+do|close\\s+karo|बंद\\s+करो|बंद\\s+कर\\s+दो)"
 
     public static let intents: [MenuIntent] = [
@@ -109,11 +110,20 @@ public enum MenuMatch {
     ]
 
     /// Words that make a menu command risky: the brain plans those and asks first (mirrors brain/risk.py).
+    /// A second line of defence: the brain assesses every fast program with its own rules and per-app policy
+    /// before it runs (ADR-0025); these words keep the app from compiling the obvious ones at all.
     static let riskyWords = [
-        "send", "submit", "pay", "transfer", "delete", "remove", "publish", "post", "sign", "approve", "purchase",
-        "book", "erase", "empty trash", "move to trash", "log out", "shut down", "restart", "sign out", "quit",
-        "bhejo", "hatao", "mitao", "भेजो", "हटाओ", "मिटाओ",
+        "send", "submit", "pay", "transfer", "delete", "remove", "publish", "post", "file", "sign", "approve",
+        "purchase", "book", "confirm order", "erase", "empty trash", "move to trash", "move to junk", "log out",
+        "shut down", "restart", "sign out", "quit", "forward", "reply", "reply all", "call", "rename",
+        "bhejo", "bhej do", "bhejna", "jama karo", "bhugtan", "hatao", "hata do", "mitao", "mita do", "kharido",
+        "भेजो", "भेज दो", "जमा करो", "भुगतान", "हटाओ", "हटा दो", "मिटाओ", "मिटा दो", "खरीदो",
     ]
+    /// Exact menu titles that close something: medium risk (250 ms preview before acting).
+    static func titleRisk(_ title: String) -> Risk {
+        let t = " " + normalize(title) + " "
+        return [" close ", " closes ", " minimize all ", " hide others "].contains { t.contains($0) } ? .medium : .low
+    }
 
     public static func isRisky(_ text: String) -> Bool {
         let t = " " + normalize(text) + " "

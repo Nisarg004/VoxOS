@@ -71,6 +71,7 @@ from voxos_brain.schemas.generated.ipc.provider_status import (
 from voxos_brain.schemas.generated.ipc.task_update import StepStatus, TaskStatus, TaskStepView, TaskUpdate
 from voxos_brain.schemas.generated.ipc.user_interrupt import UserInterrupt
 from voxos_brain.schemas.generated.task_state import Budget, Checkpoint, HistoryEntry
+from voxos_brain.schemas.generated.voxscript import VoxOp, VoxScript
 from voxos_brain.trust.audit import AuditLog
 from voxos_brain.trust.recorder import RunRecorder
 from voxos_brain.trust.untrusted import follows_injection, looks_like_injection
@@ -223,6 +224,7 @@ class TaskRunner:
         self._previous: dict[str, Any] | None = None
         self._last_cmd: str | None = None
         self._last_data: dict[str, Any] | None = None
+        self._t_command = time.monotonic()
 
     def interrupt(self, reason: str) -> None:
         """Stop the running step at once (voice "ruko", push-to-talk during a run). The task pauses with a
@@ -338,10 +340,15 @@ class TaskRunner:
         await self.gate.drain()
 
     # ------------------------------------------------------------------ entry points
-    async def run(self, text: str, *, task_id: str | None = None, spoken: bool = False) -> TaskResult:
+    async def run(
+        self, text: str, *, task_id: str | None = None, spoken: bool = False, issued_at: float | None = None
+    ) -> TaskResult:
+        """`issued_at` (time.monotonic): when the user gave the command (push-to-talk down for voice); a stop
+        after it is never cleared by the fast path (ADR-0025). Default: now."""
         task_id = task_id or f"t-{uuid.uuid4().hex[:12]}"
         self._actor = "voice" if spoken else "typed"
         t_total = time.perf_counter()
+        self._t_command = issued_at if issued_at is not None else time.monotonic()
         try:
             try:
                 res = await self._run(text, task_id=task_id, spoken=spoken)
@@ -619,6 +626,7 @@ class TaskRunner:
                 original=cmd.original,
                 bundle_id=self.bundle_id,
                 resolved=resolved or None,
+                dry_run=True,  # compile only: the brain checks the program's risk before anything runs
             )
             t0 = time.perf_counter()
             try:
@@ -640,8 +648,63 @@ class TaskRunner:
                     )
                 resolved = {r.ask_name or "": pick}
                 continue
-            return await self._finish_fast(r, res, task_id)
+            if r.program is None:
+                return None
+            program = self._fast_risk(r.program, cmd)
+            if program is None:
+                return None  # high risk: the planner path, which asks the user first
+            run = FastRun(
+                command_id=task_id,
+                text=cmd.text,
+                program=program,
+                received_ago_ms=max(0.0, (time.monotonic() - self._t_command) * 1000),
+            )
+            try:
+                reply = await self.server.request(
+                    "fast.run", run, timeout=self.FAST_TIMEOUT_S, task_id=task_id
+                )
+            except (TimeoutError, NoClientError):
+                return await self._finish_early(
+                    res, TaskStatus.failed, "failed", "The app stopped answering; I may not have finished."
+                )
+            res.lat("fast", (time.perf_counter() - t0) * 1000)
+            if not isinstance(reply.payload, FastResult):
+                return None
+            return await self._finish_fast(reply.payload, res, task_id)
         return None
+
+    def _fast_risk(self, program: VoxScript, cmd: Normalized) -> VoxScript | None:
+        """The brain's risk rules on a compiled fast program (ADR-0025): verbs (English + Hindi), the per-app
+        policy, the command's own words for the step that carries it out. High → None (planned and confirmed
+        instead); otherwise each step's risk raised to what the rules say (medium = preview first)."""
+        steps = []
+        for s in program.steps:
+            args = s.args
+            if s.op == VoxOp.menu_invoke:
+                title = args.menu_path[-1] if args and args.menu_path else None
+                text = title or (args.command if args and args.command else "menu command")
+            elif s.op == VoxOp.app_quit:
+                text = f"quit {s.app_name or s.app}"
+            elif s.op == VoxOp.app_hide:
+                text = f"hide {s.app_name or s.app}"
+            else:
+                text = s.op.value
+            a = self.risk.assess(
+                goal=text,
+                planner_risk=s.risk,
+                target_text=text,
+                bundle_id=s.app or self.bundle_id,
+                completes_command=cmd.original if s.op == VoxOp.menu_invoke else None,
+            )
+            if a.risk == Risk.high:
+                log.info(
+                    "fast program is high risk: planning", extra={"op": s.op.value, "why": list(a.reasons)}
+                )
+                return None
+            steps.append(
+                s.model_copy(update={"risk": a.risk, "reversible": s.reversible and a.risk == Risk.low})
+            )
+        return program.model_copy(update={"steps": steps})
 
     async def _ask_app(self, r: FastResult, task_id: str) -> str | None:
         hindi = self.cfg.voice.language == "hi-IN"
@@ -667,13 +730,15 @@ class TaskRunner:
             if ops and all(o in ("app.open", "app.activate") for o in ops)
             else ("single_action" if len(ops) == 1 else "multi_step")
         )
+        # A menu press with no visible change ("Save" on a saved file) did run, but nothing proves it: say so.
+        unseen = [s for s in steps if s.ok and (s.verified_by or "").startswith("pressed; no visible change")]
         for s in steps:
             res.steps.append(
                 StepResult(
                     s.id,
                     Outcome.verified if s.ok else Outcome.failed,
                     attempts=1,
-                    error=s.error,
+                    error=s.error or ("no visible change" if s in unseen else None),
                     method=s.channel,
                 )
             )
@@ -688,6 +753,7 @@ class TaskRunner:
                 "program": program.model_dump(mode="json", exclude_none=True) if program else None,
                 "steps": [s.model_dump(mode="json", exclude_none=True) for s in steps],
                 "ok": r.ok,
+                "unverified_steps": [s.id for s in unseen],
                 "compile_ms": r.compile_ms,
                 "total_ms": r.total_ms,
             },
@@ -707,6 +773,12 @@ class TaskRunner:
         if r.ok:
             hindi = self.cfg.voice.language == "hi-IN"
             msg = r.speak or ("Ho gaya." if hindi else "Done.")
+            if unseen:
+                msg = (
+                    "Kar diya, par screen par koi badlav nahi dikha."
+                    if hindi
+                    else "Done, but I couldn't see a change on the screen."
+                )
             return await self._finish_early(res, TaskStatus.done, "done", msg)
         return await self._finish_early(
             res,

@@ -331,9 +331,11 @@ class VoiceService:
         if self._is_teach(text) and not self.running:
             await self.teach.start(self.pinned_bundle_id)
             return
-        await self._start(text, spoken=True)
+        await self._start(text, spoken=True, issued_at=u.started)
 
-    async def _start(self, text: str, *, spoken: bool, bundle_id: str | None = None) -> bool:
+    async def _start(
+        self, text: str, *, spoken: bool, bundle_id: str | None = None, issued_at: float | None = None
+    ) -> bool:
         if self.running:
             await self.speaker.say("I'm still working on the last task. Say stop first.", force=True)
             return False
@@ -345,7 +347,7 @@ class VoiceService:
         else:
             session.runner._set_app_none()  # each command acts on the app in front at that moment
         self._stop_requested = False
-        self.task = asyncio.create_task(self._run(session, text, spoken=spoken))
+        self.task = asyncio.create_task(self._run(session, text, spoken=spoken, issued_at=issued_at))
         return True
 
     # ------------------------------------------------------------------ typed commands + buttons (ADR-0012)
@@ -423,11 +425,14 @@ class VoiceService:
         with contextlib.suppress(Exception):
             await self.server.broadcast("task.update", upd, task_id=st.task_id)
 
-    async def _run(self, session: TaskSession, text: str, *, spoken: bool = True) -> TaskResult:
+    async def _run(
+        self, session: TaskSession, text: str, *, spoken: bool = True, issued_at: float | None = None
+    ) -> TaskResult:
         await asyncio.sleep(0)  # self.task is set: listening sees a running task
         await self._listen_for_run()
         try:
-            res = await session.runner.run(text, spoken=spoken)
+            # The command's moment is push-to-talk down: a stop while speaking still blocks it (ADR-0025).
+            res = await session.runner.run(text, spoken=spoken, issued_at=issued_at)
         finally:
             await self.loop.listen("off")
         return await self._finished(res)

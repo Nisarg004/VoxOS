@@ -10,7 +10,8 @@
     "resolved": {
       "notes": "com.apple.Notes"
     },
-    "dry_run": false
+    "dry_run": false,
+    "received_ago_ms": 212.5
   },
   "task_id": "t1"
 }
