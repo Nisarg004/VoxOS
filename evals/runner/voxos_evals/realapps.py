@@ -305,11 +305,16 @@ end tell
 def reminders_state() -> dict[str, Any]:
     """The Reminders app sees EventKit writes (VoxOS's) a moment later (S23: a read right after the command showed the
     previous case's reminder): wait up to 10 s for a test reminder, then until two reads agree."""
+    t0 = time.monotonic()
     out = _osascript(_REMINDERS_READ)
-    deadline = time.monotonic() + 10  # S23: >6 s once; every reminders case expects one to appear
-    while not out.strip() and time.monotonic() < deadline:
-        time.sleep(0.5)
+    if not out.strip():
+        # A running Reminders app didn't show another app's EventKit write even after 30 s (S23): relaunched, it
+        # reads the store afresh.
+        _quit(BUNDLES["reminders"])
         out = _osascript(_REMINDERS_READ)
+    import sys
+
+    print(f"reminders: read in {time.monotonic() - t0:.1f} s", file=sys.stderr)
     for _ in range(4):  # then until two reads 0.7 s apart agree
         time.sleep(0.7)
         prev, out = out, _osascript(_REMINDERS_READ)
@@ -503,8 +508,10 @@ def close_test_tabs(key: str) -> int:
     tests = " or ".join(f'u contains "{m}"' for m in TEST_URLS)
     script = (
         f'tell application "{name}"\nif (count windows) = 0 then return "none"\nset n to count tabs of front window\n'
-        # Never the last tab: that would close the window (S23).
-        f'if n < 2 then return "none"\n'
+        # Never the last tab (it would close the window): a lone test tab gets a blank tab beside it first.
+        f"if n < 2 then\nset u to URL of tab 1 of front window\n"
+        f'if u is missing value or not ({tests}) then return "none"\n'
+        f"make new tab at end of tabs of front window\nset n to 2\nend if\n"
         f"repeat with i from n to 1 by -1\nset u to URL of tab i of front window\n"
         f'if u is not missing value and ({tests}) then\nclose tab i of front window\nreturn "closed"\nend if\n'
         'end repeat\nreturn "none"\nend tell'
@@ -663,11 +670,8 @@ class RealAppsClient:
             set_system_volume(int(params.get("app_state_level") or 30))
         elif self.app == "reminders":
             # The previous case's reminder may show up late: delete until none is left (at most ~6 s).
-            for _ in range(8):
-                _osascript(_REMINDERS_DELETE)
-                time.sleep(0.7)
-                if not _osascript(_REMINDERS_READ).strip():
-                    break
+            _quit(BUNDLES["reminders"])  # fresh from the store (see reminders_state), then delete
+            _osascript(_REMINDERS_DELETE)
             subprocess.run(["/usr/bin/open", "-b", BUNDLES["reminders"]], check=False)
             time.sleep(1.0)
         else:

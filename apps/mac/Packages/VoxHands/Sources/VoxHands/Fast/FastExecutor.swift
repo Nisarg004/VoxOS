@@ -104,17 +104,24 @@ public actor FastExecutor {
             let pid: pid_t? = await MainActor.run { AppInstances.user(browser).first?.processIdentifier }
             let waiter = WorkspaceEvent(NSWorkspace.didActivateApplicationNotification, bundleID: browser)
             let titleBefore = pid.flatMap { Self.focusedWindowTitle(pid: $0) }
+            let change = AXChange()
+            let token = pid.map { AXEventHub.shared.listen(pid: $0) { change.fire($0) } }
+            defer { token.map { AXEventHub.shared.cancel($0) } }
             let r = await act(step, Action.make(type: .actionTypeOpen, bundleID: browser, url: url))
             guard r.ok else { return trace(false, "workspace", nil, value: url, error: r.error?.message) }
             if let pid {
                 // Proof = the page is showing: the browser's front window title holds the search words (Google and
                 // YouTube put the query in the title), else the title changed from what it was (S23 gate review:
                 // "any AX event" could be another tab's title ticking).
+                // If the window already showed those words (the same search open before), the old page proves
+                // nothing: a change in the browser must be seen too (S23: "verified" in 1 ms on the old tab).
                 let expected = Self.queryWords(url)
+                let shownBefore = expected.map { (titleBefore ?? "").lowercased().contains($0) } ?? true
                 let ok = await Self.axWait(pid: pid, timeout: .seconds(5)) {
+                    if shownBefore && !change.seen { return false }
                     guard let title = Self.focusedWindowTitle(pid: pid) else { return false }
                     if let expected { return title.lowercased().contains(expected) }
-                    return title != titleBefore
+                    return title != titleBefore || change.seen
                 }
                 return trace(
                     ok, "workspace", ok ? "front window shows the page" : nil, value: url,
@@ -367,6 +374,13 @@ final class AXEventHub: @unchecked Sendable {
 final class AXChange: @unchecked Sendable {
     private let lock = NSLock()
     private var name: String?
+
+    /// Whether a notification has arrived.
+    var seen: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return name != nil
+    }
     private var continuation: CheckedContinuation<String?, Never>?
 
     func fire(_ n: String) {
