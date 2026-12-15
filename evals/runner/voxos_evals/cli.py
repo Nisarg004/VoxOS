@@ -121,6 +121,9 @@ def main(argv: list[str] | None = None) -> None:
     cmp.add_argument("before", type=Path)
     cmp.add_argument("after", type=Path)
     cmp.add_argument("--out", type=Path, help="also write the comparison as Markdown here")
+    ao = sub.add_parser("app-open", help="S21: does the fast path open the app named? (dry run, every installed app)")
+    ao.add_argument("--app", type=Path, default=None, help="VoxOS binary (default build/VoxOS.app)")
+    ao.add_argument("--out", type=Path, default=REPO / "evals" / "reports")
     a = sub.add_parser("audio", help="audio fixtures (gen) and the STT WER report (wer)")
     asub = a.add_subparsers(dest="audio_cmd", required=True)
     ag = asub.add_parser("gen", help="render evals/audio/utterances.yaml with Sarvam TTS (synthetic)")
@@ -147,6 +150,12 @@ def main(argv: list[str] | None = None) -> None:
             args.out.write_text(report_md(res), encoding="utf-8")
         print(report_md(res))
         raise SystemExit(0 if res["ok"] else 1)
+    if args.cmd == "app-open":
+        from voxos_brain.ipc.attach import DEFAULT_APP_BINARY
+
+        from . import app_open
+
+        sys.exit(app_open.main(args.app or DEFAULT_APP_BINARY, args.out))
     if args.cmd == "audio":
         from . import audio
 

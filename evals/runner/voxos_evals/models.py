@@ -37,7 +37,7 @@ class Preconditions(_Strict):
     # bench-native: "renamed" exposes unrelated AX identifiers (an app update; the self_heal suite, S14).
     ax_ids: Literal["stable", "renamed"] | None = None
     # bench "real" (Phase 11): which real macOS app the case runs in (evals/runner/voxos_evals/realapps.py).
-    app: Literal["calculator", "reminders", "notes"] | None = None
+    app: Literal["calculator", "reminders", "notes", "system"] | None = None
     # Phase 11 (S20): the checked app's starting state, and the app the task starts in when it isn't that app
     # (cross-app commands: "open Calculator and …" said while Finder is in front).
     app_state: Literal["window", "quit", "no_window"] | None = None

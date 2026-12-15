@@ -48,6 +48,16 @@ public struct FastCompiler: Sendable {
                         reversible: op != .appQuit, risk: risk))
                 speak.append(Self.said(op, target.name, hindi: Self.isHinglish(text)))
             case .url(let url):
+                // "zoom.us" is an app's name too: an installed app that matches the words wins over a website.
+                let bare = url.replacingOccurrences(of: "https://", with: "")
+                if case .app(let m) = index.resolve(bare), m.score >= 0.85 {
+                    steps.append(
+                        VoxStep(
+                            after: after, app: m.entry.bundleID, appName: m.entry.name, args: nil, id: stepID,
+                            op: .appOpen, reversible: true, risk: .low))
+                    speak.append(Self.said(.appOpen, m.entry.name, hindi: Self.isHinglish(text)))
+                    continue
+                }
                 steps.append(
                     VoxStep(
                         after: after, app: nil, appName: nil, args: VoxArgs(url: url), id: stepID, op: .urlOpen,
@@ -136,7 +146,9 @@ public struct FastCompiler: Sendable {
     static let quitHi =
         "(?:band\\s+karo|band\\s+kar\\s+do|bandh\\s+karo|quit\\s+karo|close\\s+karo|बंद\\s+करो|बंद\\s+कर\\s+दो)"
     static let hideHi = "(?:hide\\s+karo|chhupao|chupao|छुपाओ|छिपाओ)"
-    static let notAnApp = ["window", "tab", "this", "it", "that", "file", "document", "chat", "note", "the window"]
+    /// Words that name a window, tab or document, not an app ("close the tab", "close this note").
+    static let notAnAppWhole = ["window", "tab", "this", "it", "that", "file", "document", "chat", "note"]
+    static let notAnAppSuffix = ["window", "tab"]
 
     static func parse(_ clause: String) -> Parsed? {
         let c = clause.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
@@ -151,7 +163,10 @@ public struct FastCompiler: Sendable {
         func app(_ name: String) -> String? {
             let n = name.trimmingCharacters(in: .whitespaces)
             let plain = n.replacingOccurrences(of: "^(?:the|my)\\s+", with: "", options: .regularExpression)
-            guard !plain.isEmpty, !notAnApp.contains(where: { plain == $0 || plain.hasSuffix(" " + $0) })
+            let pointer = plain.replacingOccurrences(
+                of: "^(?:this|that|current|my|the)\\s+", with: "", options: .regularExpression)
+            guard !plain.isEmpty, !notAnAppWhole.contains(pointer),
+                !notAnAppSuffix.contains(where: { plain.hasSuffix(" " + $0) })
             else { return nil }
             return plain
         }

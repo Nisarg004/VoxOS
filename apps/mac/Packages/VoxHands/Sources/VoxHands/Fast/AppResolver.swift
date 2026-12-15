@@ -113,7 +113,8 @@ public struct AppIndex: Sendable {
             if best == nil || s > best!.score { best = AppMatch(entry: e, score: s, how: how) }
         }
         for k in e.keys + Array(e.aliases) {
-            if !qp.isEmpty, qp == NameNorm.phonetic(k) { consider(0.90, "phonetic") }
+            // Same sound key: rank by spelling closeness, so "stcks" prefers Stocks to Stickies (0.78–0.98).
+            if !qp.isEmpty, qp == NameNorm.phonetic(k) { consider(0.78 + 0.20 * NameNorm.similarity(q, k), "phonetic") }
             // "visual studio" → "visual studio code": the spoken words begin the name.
             if q.count >= 4, k.hasPrefix(q + " ") { consider(0.86, "prefix") }
             let sim = NameNorm.similarity(q, k)
@@ -137,7 +138,9 @@ enum NameNorm {
 
     /// A coarse sound key: similar spellings of the same spoken name collapse to one key.
     static func phonetic(_ s: String) -> String {
-        var t = s.replacingOccurrences(of: " ", with: "")
+        // Doubled letters first ("pphotos", "texxtedit"): a recogniser's stutter must not split a digraph.
+        var t = ""
+        for c in s where c != " " && t.last != c { t.append(c) }
         for (a, b) in [
             ("ph", "f"), ("ck", "k"), ("kh", "k"), ("gh", "g"), ("bh", "b"), ("dh", "d"), ("th", "t"), ("sh", "s"),
             ("ch", "c"), ("q", "k"), ("z", "j"), ("w", "v"), ("x", "ks"), ("ee", "i"), ("oo", "u"),

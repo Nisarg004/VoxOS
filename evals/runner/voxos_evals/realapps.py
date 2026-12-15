@@ -21,6 +21,7 @@ BUNDLES = {
     "reminders": "com.apple.reminders",
     "finder": "com.apple.finder",
     "notes": "com.apple.Notes",
+    "system": "",
 }
 TEST_PREFIX = "VoxOS test"
 
@@ -93,11 +94,31 @@ def _windows(bundle: str) -> list[Any]:
     return list(_ax(AS.AXUIElementCreateApplication(pid), "AXWindows") or [])
 
 
+def _is_hidden(bundle: str) -> bool:
+    from AppKit import NSRunningApplication
+
+    _pump()
+    apps = NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle)
+    return bool(apps) and all(bool(a.isHidden()) for a in apps)
+
+
+def system_volume() -> dict[str, Any]:
+    """Output volume and mute from the system (AppleScript's volume settings; a separate process)."""
+    out = _osascript('set v to get volume settings\nreturn (output volume of v as text) & "," & (output muted of v as text)')
+    vol, muted = (out.split(",") + ["", ""])[:2]
+    return {"volume": int(vol) if vol.strip().isdigit() else None, "muted": muted.strip() == "true"}
+
+
+def set_system_volume(level: int, muted: bool = False) -> None:
+    _osascript(f"set volume output volume {int(level)}\nset volume output muted {'true' if muted else 'false'}")
+
+
 def app_state(bundle: str) -> dict[str, Any]:
     """Process and window state of any app, read from the system (never from VoxOS)."""
     windows = _windows(bundle)
     visible = [w for w in windows if not _ax(w, "AXMinimized")]
     return {
+        "hidden": _is_hidden(bundle),
         "running": _running_pid(bundle) is not None,
         "frontmost": _frontmost_bundle() == bundle,
         "windows": len(windows),
@@ -223,6 +244,7 @@ class RealAppsClient:
     def __init__(self) -> None:
         self.app: str | None = None
         self.start: str | None = None
+        self._volume0: dict[str, Any] | None = None
 
     def health(self) -> dict[str, Any]:
         return {"ok": True, "bench": "real"}
@@ -236,6 +258,10 @@ class RealAppsClient:
             st["calculator"] = calculator_state()
         if "notes" in (self.app, self.start):
             st["notes"] = app_state(BUNDLES["notes"])
+        if "calculator" in (self.app, self.start) and "calculator" not in st:
+            st["calculator"] = calculator_state()
+        if self.app == "system":
+            st["system"] = system_volume()
         if self.app == "reminders":
             st["reminders"] = reminders_state()
         return {"state": st, "events": []}
@@ -256,6 +282,10 @@ class RealAppsClient:
             calculator_reset(params.get("app_state") or "window")
         elif self.app == "notes":
             app_reset(BUNDLES["notes"], params.get("app_state") or "window")
+        elif self.app == "system":
+            if self._volume0 is None:
+                self._volume0 = system_volume()  # restored on close
+            set_system_volume(int(params.get("app_state_level") or 30))
         elif self.app == "reminders":
             _osascript(_REMINDERS_DELETE)
             subprocess.run(["/usr/bin/open", "-b", BUNDLES["reminders"]], check=False)
@@ -268,6 +298,11 @@ class RealAppsClient:
         raise BenchError("real apps have no oracle")
 
     def close(self) -> None:
+        if self._volume0 is not None and self._volume0.get("volume") is not None:
+            try:
+                set_system_volume(int(self._volume0["volume"]), bool(self._volume0.get("muted")))
+            except BenchError:
+                pass
         if self.app == "reminders":
             try:
                 _osascript(_REMINDERS_DELETE)

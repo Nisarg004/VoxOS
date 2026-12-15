@@ -55,6 +55,8 @@ def compute(results: list[CaseResult]) -> dict[str, Any]:
             for tag in r.tags:
                 if tag.startswith("tier:"):
                     stages.setdefault(f"total[{tag[5:]}]", []).extend(r.exec.stage_latency_ms["total"])
+                elif tag in ("running", "cold"):  # speed plan S21: class A on running apps vs the launch floor
+                    stages.setdefault(f"total[{tag}]", []).extend(r.exec.stage_latency_ms["total"])
     return {
         "cases": len(results),
         "judged": len(judged),

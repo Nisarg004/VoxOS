@@ -116,6 +116,38 @@ struct FastPathTests {
         if case .program(let p) = compile(text) { Issue.record("\(text) compiled to \(p.steps.map(\.op))") }
     }
 
+    /// Found by `voxos-eval app-open` (S21): stutters, names that end in "note", app names that look like URLs.
+    @Test func appOpenEvalFindings() {
+        let index = AppIndex(entries: [
+            AppIndex.makeEntry(bundleID: "com.apple.Photos", names: ["Photos"], path: ""),
+            AppIndex.makeEntry(bundleID: "com.apple.Stickies", names: ["Stickies"], path: ""),
+            AppIndex.makeEntry(bundleID: "com.apple.stocks", names: ["Stocks"], path: ""),
+            AppIndex.makeEntry(bundleID: "com.microsoft.onenote.mac", names: ["Microsoft OneNote"], path: ""),
+            AppIndex.makeEntry(bundleID: "us.zoom.xos", names: ["zoom.us"], path: ""),
+        ])
+        func app(_ s: String) -> String? {
+            if case .app(let m) = index.resolve(s) { return m.entry.bundleID }
+            return nil
+        }
+        #expect(app("pphotos") == "com.apple.Photos")
+        #expect(app("stocks") == "com.apple.stocks")
+        if case .ambiguous(let o) = index.resolve("stcks") {  // no vowels at all: honestly ambiguous, so it asks
+            #expect(Set(o.map(\.entry.bundleID)) == ["com.apple.stocks", "com.apple.Stickies"])
+        } else {
+            Issue.record("stcks should ask")
+        }
+        #expect(app("stickiess") == "com.apple.Stickies")
+        let c = FastCompiler(index: index)
+        func opened(_ t: String) -> String? {
+            if case .program(let p) = c.compile(t, id: "c") { return p.steps.first?.app ?? p.steps.first?.args?.url }
+            return nil
+        }
+        #expect(opened("open microsoft one note") == "com.microsoft.onenote.mac")
+        #expect(opened("open zoom.us") == "us.zoom.xos")
+        #expect(opened("open example.com") == "https://example.com")
+        #expect(opened("close this note") == nil)
+    }
+
     @Test func exactArithmetic() {
         #expect(MathEval.format(MathEval.evaluate("0.1+0.2")!) == "0.3")
         #expect(MathEval.format(MathEval.evaluate("(3+4)*2")!) == "14")

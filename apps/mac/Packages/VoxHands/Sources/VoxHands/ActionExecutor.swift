@@ -650,15 +650,20 @@ public actor ActionExecutor {
     /// Hides an app (as ⌘H would): reversible, nothing closes.
     func hideApp(_ action: Action) async throws -> (String, String?) {
         guard let id = action.bundleID else { throw ActFailure(.notFound, "hide_app needs bundle_id") }
-        let state: String? = await MainActor.run {
+        let state: (String, [pid_t])? = await MainActor.run {
             let apps = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { !$0.isTerminated }
             guard !apps.isEmpty else { return nil }
-            if apps.allSatisfy(\.isHidden) { return "already_hidden" }
-            return apps.map { $0.hide() }.contains(true) ? "hide" : "refused"
+            if apps.allSatisfy(\.isHidden) { return ("already_hidden", []) }
+            return apps.map { $0.hide() }.contains(true) ? ("hide", []) : ("refused", apps.map(\.processIdentifier))
         }
         guard let state else { throw ActFailure(.notFound, "\(id) is not running") }
-        guard state != "refused" else { throw ActFailure(.failed, "\(id) refused to hide") }
-        return (state, nil)
+        if state.0 != "refused" { return (state.0, nil) }
+        // A background (menu-bar) app may not hide another app through NSRunningApplication (S21: refused);
+        // the app's own AXHidden attribute does it.
+        for pid in state.1 {
+            try AXActions.set(AXUIElementCreateApplication(pid), kAXHiddenAttribute, kCFBooleanTrue)
+        }
+        return ("ax_hidden", nil)
     }
 
     /// The default output's volume: "level:N" (0–100), "delta:±N", "mute:true|false". Read back to verify.
