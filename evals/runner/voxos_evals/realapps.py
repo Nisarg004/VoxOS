@@ -104,8 +104,8 @@ def _is_hidden(bundle: str) -> bool:
 
 def system_volume() -> dict[str, Any]:
     """Output volume and mute from the system (AppleScript's volume settings; a separate process)."""
-    out = _osascript('set v to get volume settings\nreturn (output volume of v as text) & "," & (output muted of v as text)')
-    vol, muted = (out.split(",") + ["", ""])[:2]
+    script = 'set v to get volume settings\nreturn (output volume of v as text) & "," & (output muted of v as text)'
+    vol, muted = [*_osascript(script).split(","), "", ""][:2]
     return {"volume": int(vol) if vol.strip().isdigit() else None, "muted": muted.strip() == "true"}
 
 
