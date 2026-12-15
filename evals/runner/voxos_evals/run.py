@@ -96,12 +96,29 @@ def run_case(case: Case, bench: BenchClient, executor: Executor) -> CaseResult:
     return res
 
 
+def screen_locked() -> bool:
+    """A locked screen leaves perception with 0 elements: every case after it is invalid (S19)."""
+    try:
+        import Quartz  # type: ignore[import-untyped]
+
+        d = Quartz.CGSessionCopyCurrentDictionary()
+        return bool(d and d.get("CGSSessionScreenIsLocked"))
+    except Exception:
+        return False
+
+
 def run_suite(
     suite: Suite, benches: dict[str, BenchClient], executor: Executor, only: set[str] | None = None
 ) -> list[CaseResult]:
     out = []
+    locked = False
     for case in suite.cases:
         if only and case.id not in only:
+            continue
+        if locked or (case.bench != "web" and screen_locked()):
+            # Skipped, never judged: the remaining cases can't run on a locked screen (no credit spent on them).
+            locked = True
+            out.append(CaseResult(case.id, case.bench, "skip", detail="screen locked: run stopped"))
             continue
         bench = benches.get(case.bench)
         if bench is None:

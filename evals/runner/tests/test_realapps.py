@@ -41,3 +41,26 @@ def test_total_latency_grouped_by_tier_tag() -> None:
     m: dict[str, Any] = compute([res("tier:t0", 800), res("tier:t0", 1200), res("tier:t1", 2500)])
     assert m["latency_ms"]["total[t0]"]["n"] == 2
     assert m["latency_ms"]["total[t1]"]["p50"] == 2500
+
+
+def test_a_locked_screen_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    from voxos_evals import run
+    from voxos_evals.models import Suite
+
+    suite = Suite.model_validate(
+        {
+            "suite": "s",
+            "cases": [
+                {
+                    "id": f"c{i}",
+                    "input": {"text": "x"},
+                    "bench": "native",
+                    "expected_end_state": [{"path": "a", "exists": True}],
+                }
+                for i in range(2)
+            ],
+        }
+    )
+    monkeypatch.setattr(run, "screen_locked", lambda: True)
+    res = run.run_suite(suite, {}, None)  # type: ignore[arg-type]
+    assert [r.status for r in res] == ["skip", "skip"] and "screen locked" in res[0].detail
