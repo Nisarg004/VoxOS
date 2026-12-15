@@ -118,7 +118,9 @@ def build() -> dict[str, Any]:
     # --- Search in a browser --------------------------------------------------------------------------------------
     ch = {"app": "chrome", "checks": ["chrome"]}
     add("search.chrome", "search google for weather in pune", "en-IN", ch,
-        [{"path": "chrome.tabs_added", "equals": 1}, {"path": "chrome.url_changed", "equals": True},
+        # A browser loads an opened URL into a blank New Tab when that is the active tab (Chrome and Safari): the
+        # proof is the last tab's URL changing to the search (recorded before the case), not a tab count.
+        [{"path": "chrome.url_changed", "equals": True},
          {"path": "chrome.last_url", "contains": "google.com/search?q=weather"}], "class:A-adapter")
     sa = {"app": "safari", "checks": ["safari"]}
     add("search.safari_hi", "weather in pune google karo", "mixed", sa,
@@ -128,7 +130,7 @@ def build() -> dict[str, Any]:
          {"path": "safari.last_url", "contains": "google.com/search?q=weather"},
          {"path": "safari.frontmost", "equals": True}], "class:A-adapter")
     add("search.youtube_hi", "youtube pe lofi music search karo", "mixed", ch,
-        [{"path": "chrome.tabs_added", "equals": 1}, {"path": "chrome.url_changed", "equals": True},
+        [{"path": "chrome.url_changed", "equals": True},
          {"path": "chrome.last_url", "contains": "youtube.com/results?search_query=lofi"}], "class:A-adapter")
 
     return {

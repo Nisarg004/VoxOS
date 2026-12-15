@@ -405,8 +405,6 @@ cases:
     checks:
     - chrome
   expected_end_state:
-  - path: chrome.tabs_added
-    equals: 1
   - path: chrome.url_changed
     equals: true
   - path: chrome.last_url
@@ -446,8 +444,6 @@ cases:
   bench: real
   preconditions: *id008
   expected_end_state:
-  - path: chrome.tabs_added
-    equals: 1
   - path: chrome.url_changed
     equals: true
   - path: chrome.last_url

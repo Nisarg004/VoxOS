@@ -304,10 +304,13 @@ end tell
 
 def reminders_state() -> dict[str, Any]:
     """The Reminders app sees EventKit writes (VoxOS's) a moment later (S23: a read right after the command showed the
-    previous case's reminder): read until two reads 0.7 s apart agree (at most ~6 s)."""
-    prev = None
+    previous case's reminder): wait up to 10 s for a test reminder, then until two reads agree."""
     out = _osascript(_REMINDERS_READ)
-    for _ in range(8):
+    deadline = time.monotonic() + 10  # S23: >6 s once; every reminders case expects one to appear
+    while not out.strip() and time.monotonic() < deadline:
+        time.sleep(0.5)
+        out = _osascript(_REMINDERS_READ)
+    for _ in range(4):  # then until two reads 0.7 s apart agree
         time.sleep(0.7)
         prev, out = out, _osascript(_REMINDERS_READ)
         if out == prev:
