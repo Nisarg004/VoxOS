@@ -315,6 +315,7 @@ class RealAppsClient:
         self._volume0: dict[str, Any] | None = None
         self._browser: tuple[str, int] | None = None  # (browser, tab count before the case)
         self._browser_windows = 0
+        self._first_tabs: dict[str, int] = {}  # each browser's tab count before its first case
 
     def _cleanup_browser(self) -> None:
         if self._browser is not None:
@@ -381,6 +382,7 @@ class RealAppsClient:
                 time.sleep(0.5)
             b = browser_state(self.app)
             self._browser = (self.app, b["tabs"])
+            self._first_tabs.setdefault(self.app, b["tabs"])
             self._browser_windows = b["browser_windows"]
         elif self.app == "system":
             if self._volume0 is None:
@@ -399,6 +401,13 @@ class RealAppsClient:
 
     def close(self) -> None:
         self._cleanup_browser()
+        # Backstop (S22: 6 blank Chrome tabs were left once, cause not found): back to the count before the
+        # first case, closing blank tabs only.
+        for key, first in self._first_tabs.items():
+            try:
+                close_new_tabs(key, first)
+            except BenchError:
+                pass
         if self._volume0 is not None and self._volume0.get("volume") is not None:
             try:
                 set_system_volume(int(self._volume0["volume"]), bool(self._volume0.get("muted")))
