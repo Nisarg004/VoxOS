@@ -7,8 +7,11 @@ profile is never touched: since Chrome 136 the debugging switches are ignored on
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
+import re
+import signal
 import subprocess
 import time
 from dataclasses import dataclass
@@ -111,6 +114,39 @@ def ensure_tab(ep: Endpoint) -> bool:
     return True
 
 
+def _profile_pids(profile: Path) -> list[int]:
+    """Chrome processes started on this profile: only VoxOS's own browser uses it."""
+    try:
+        out = subprocess.run(  # noqa: S603 - fixed binary, the profile path as a literal pattern
+            ["/usr/bin/pgrep", "-f", "--", re.escape(f"--user-data-dir={profile}") + "( |$)"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [int(x) for x in out.split() if x.isdigit() and int(x) != os.getpid()]
+
+
+def _stop_stale(profile: Path, wait_s: float = 5.0) -> None:
+    """The VoxOS Chrome is up but its debugging port doesn't answer (hung, or its port file is gone): a new
+    launch on the same profile would only hand off to it and exit (S21). Stop that instance — VoxOS's own
+    profile, never the user's — then launch fresh."""
+    pids = _profile_pids(profile)
+    if not pids:
+        return
+    log.warning("browser.stale: stopping the unresponsive VoxOS Chrome", extra={"pids": pids})
+    for pid in pids:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, signal.SIGTERM)
+    deadline = time.monotonic() + wait_s
+    while time.monotonic() < deadline and _profile_pids(profile):
+        time.sleep(0.1)
+    for pid in _profile_pids(profile):
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, signal.SIGKILL)
+
+
 def running(profile: Path | None = None) -> Endpoint | None:
     """The VoxOS Chrome's debugging endpoint if it is up, else None."""
     ep = _read_endpoint(profile or profile_dir())
@@ -127,6 +163,7 @@ def launch(
         return ep
     if not Path(cfg.chrome_path).exists():
         raise BrowserUnavailable(f"Chrome not found at {cfg.chrome_path}")
+    _stop_stale(profile)
     port_file = profile / "DevToolsActivePort"
     port_file.unlink(missing_ok=True)
     proc = subprocess.Popen(  # noqa: S603 - fixed binary from config, no shell

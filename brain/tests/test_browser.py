@@ -461,3 +461,27 @@ async def test_single_element_reread_agrees_with_full_perception(session: Browse
         assert element_hash(again) == element_hash(node), c.title
     period = [c for c in r.candidates if c.title in ("2026-08", "2026-09")]
     assert period and all(c.identifier is None for c in period)
+
+
+def test_a_hung_voxos_chrome_on_the_profile_is_stopped_before_relaunch(tmp_path: Path) -> None:
+    """S21: a VoxOS Chrome that stopped answering made every new launch hand off to it and exit."""
+    import subprocess
+    import sys
+
+    from voxos_brain.browser import profile as prof
+
+    fake = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)", f"--user-data-dir={tmp_path}"]
+    )
+    other = subprocess.Popen(  # a process on another profile must survive
+        [sys.executable, "-c", "import time; time.sleep(60)", f"--user-data-dir={tmp_path}-other"]
+    )
+    try:
+        assert fake.pid in prof._profile_pids(tmp_path)
+        prof._stop_stale(tmp_path, wait_s=5)
+        assert fake.wait(timeout=5) is not None
+        assert other.poll() is None
+    finally:
+        for p in (fake, other):
+            p.kill()
+            p.wait()
