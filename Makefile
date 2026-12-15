@@ -11,7 +11,7 @@ RUNNER := evals/runner
 BRAIN_EXTRAS ?= --extra laya
 
 .PHONY: help bootstrap schemas schemas-check lint lint-py lint-swift lint-web typecheck test test-py test-swift \
-	test-bench test-perception test-live test-providers providers eval-core eval-phase2 eval-web eval-vision eval-safety eval-replay perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
+	test-bench test-perception test-live test-providers providers eval-adapters eval-core eval-phase2 eval-web eval-vision eval-safety eval-replay perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
 	eval-selftest eval-latency eval-real-apps eval-real-desktop eval-fast eval-app-open clean
 
 help: ## Show targets
@@ -158,6 +158,9 @@ eval-fast: ## Speed plan S21: fast_actions (class A on the fast path, T_done per
 
 eval-app-open: ## Speed plan S21: does the fast path open every installed app by name? (dry run, nothing opens)
 	cd evals/runner && uv run voxos-eval app-open
+
+eval-adapters: ## Speed plan S23: multi_step_known (app adapters; makes and deletes 'VoxOS test' notes/reminders/events; hands off)
+	scripts/eval_latency.sh multi_step_known
 
 eval-real-desktop: ## Phase 11 S20: real_desktop (open/quit/minimise/close, no-window apps, cross-app; credit; hands off)
 	scripts/eval_latency.sh real_desktop

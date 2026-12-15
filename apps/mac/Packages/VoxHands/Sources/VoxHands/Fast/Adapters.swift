@@ -185,12 +185,21 @@ final class EventKitAdapter {
                 .permissionMissing,
                 type == .reminder ? "VoxOS has no access to Reminders" : "VoxOS has no access to Calendars")
         }
+        let name = type == .reminder ? "Reminders" : "Calendars"
+        if status == .writeOnly {
+            throw ActFailure(
+                .permissionMissing,
+                "VoxOS can only add to \(name), not read back: turn on Full Access in System Settings > Privacy & "
+                    + "Security > \(name)")
+        }
         let granted =
             type == .reminder
             ? try await store.requestFullAccessToReminders() : try await store.requestFullAccessToEvents()
         guard granted else {
             throw ActFailure(
-                .permissionMissing, "access to \(type == .reminder ? "Reminders" : "Calendars") was not given")
+                .permissionMissing,
+                "access to \(name) was not given (status \(status.rawValue)): System Settings > Privacy & Security > "
+                    + name)
         }
     }
 

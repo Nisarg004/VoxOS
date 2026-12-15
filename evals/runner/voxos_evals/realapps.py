@@ -461,7 +461,8 @@ def textedit_close_mine() -> None:
 def finder_state() -> dict[str, Any]:
     path = _osascript(
         'tell application "Finder"\nif (count Finder windows) = 0 then return ""\n'
-        "return POSIX path of (target of front Finder window as alias)\nend tell"
+        'try\nreturn POSIX path of (target of front Finder window as alias)\non error\nreturn "(not a folder)"\n'
+        "end try\nend tell"
     )
     return {**app_state(BUNDLES["finder"]), "front_path": path.rstrip("/").replace(str(_home()), "~")}
 
