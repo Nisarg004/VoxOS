@@ -33,11 +33,10 @@ A "session" is one unit of work reported to the user. Large phases are split so 
 | S18 | Phase 8b: Laya fine-tune job (manual trigger), shadow mode, promotion gate, rollback; candidate question wording; calibration re-run with live labels from the shadow + promoted `safety` runs (~$1.8 approved) | **Phase 8 gate** |
 | S19 | Phase 11a (fast path, ADR-0022; started before Phase 8b closed, by the user's choice): measure every stage, latency + real_apps suites (independent checker), waste removal (shadow calls off the critical path, one view perceive, locate once, parallel checks, warm client), event-driven verification (`perceive.wait`), false-"done" fix | Calculator command ≤ ~12 s; `voxos-eval compare` on safety + core_actions: no regression, 0 unsafe |
 | S20 | Phase 11b (re-planned after the user's manual test, ADR-0023): desktop basics — windowless apps are a valid screen, `quit_app` / `close_window` / `minimize_window`, `open` re-opens windows, tasks follow the app they open, previous command as context, fewer needless confirmations (multi-request read-back only when risky, injection false alarms on page titles), `real_desktop` suite | `real_desktop` passes (independent checker); `safety` 0 unsafe, no gated metric lowered |
-| S21 | Phase 11c: Tier 0 — grammar + adapters with no model call for the desktop basics and simple app commands (open/quit/close/switch, tabs, calculator, reminders), event-driven checks (`perceive.wait`) (ADR-0024) | T0 p50 ≤ 1.0 s / p95 ≤ 2.0 s on `latency` + `real_desktop` T0 cases; safety unchanged |
-| S22 | Phase 11d: Tier 1 one-shot program (Haiku 5.5, one call) + app maps, plan cache, prefetch on push-to-talk, Phase 11 gate, demo recording | **Phase 11 gate** |
-| S23 | Phase 8b close (shadow + promoted `safety` runs, re-run after the fast path) | **Phase 8 gate** |
-| S24 | Phase 9: website | **Phase 9 gate** |
-| S25 | Phase 10: packaging, signing, notarization, Sparkle, full verification report | **Phase 10 gate** + `VERIFICATION_REPORT.md` |
+| S21–S26 | **Speed plan** ([SPEED_PLAN.md](SPEED_PLAN.md), breakdown in [PLAN_SPEED.md](PLAN_SPEED.md); replaces the earlier S21–S23): S21 fast-path foundations, S22 T0 grammar + menu-as-API, S23 top-app adapters, S24 voice latency, S25 one-call planner + verification policy, S26 cache + local NLU + distillation | per session, see PLAN_SPEED.md |
+| S27 | Phase 8b close (shadow + promoted `safety` runs) | **Phase 8 gate** |
+| S28 | Phase 9: website | **Phase 9 gate** |
+| S29 | Phase 10: packaging, signing, notarization, Sparkle, full verification report | **Phase 10 gate** + `VERIFICATION_REPORT.md` |
 
 ## Risks (and mitigation)
 1. ~~**No stable code-signing identity on this Mac.**~~ **Resolved before S3:** the user created a self-signed "VoxOS Dev" certificate; `build_app.sh` uses it automatically and the designated requirement is stable.
