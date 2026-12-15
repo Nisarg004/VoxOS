@@ -3,7 +3,7 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **In progress:** S24 (voice latency). S23b (System Settings, WhatsApp, Office; ADR-0027): `apps_known` 17/17, gate
+- **Last session:** S24 (voice latency, ADR-0028): T_ack p95 13 ms; spoken fast commands done p50 227 ms after key-up. S23b (System Settings, WhatsApp, Office; ADR-0027): `apps_known` 17/17, gate
   NOT met as a whole (safety run, WhatsApp chat press + draft persistence open). Before it: S23 (Notes example met; `multi_step_known` 20/20 of the cases run, Calendar left out). Next: S24 (voice latency). S21 + S22 gates met at `4c804d2`; no full safety run since (the 12 "Type …" cases
   re-run 12/12 at `322408d`).
 - **CI:** green for S3. S4 pushed (c5679d4). S5–S22 not pushed yet.
@@ -830,3 +830,26 @@ docs/phase-reports/PHASE_11_S23b.md.
 **Not verified (carried forward):** WhatsApp chat-row press live; whether WhatsApp keeps AX-set text as a draft
 ("hello" vanished); Contacts path live; Messages, Pages, Keynote live; full safety run since `4c804d2`; everything
 carried from S23.
+
+---
+
+## S24 — 2026-12-16 — Speed plan S24: voice latency
+**User decisions:** start S24 with S23b's open items left open; keep Sarvam (P5).
+
+**Done (ADR-0028):** key-up acknowledged in the app (prepared "heard" earcon + Pulse thinking, time sent with ptt_end);
+ack / STT final / done / connect clocks per spoken command; fast commands' spoken replies made after the result;
+STT sentence marks stripped by the adapter grammar; `voxos-eval voice-latency` (cold / warm via
+`VOXOS_VOICE_INJECT_LIST` + SIGUSR2).
+
+**Results:** warm, 30 spoken fast-path commands (`20261216-025240`, git `ac62700`): 30/30 fast, ack p50 6.1 / p95 13.1
+ms, STT final p50 110 / p95 354 ms, done p50 227 / p95 683 ms (before: 600–1300 ms). WER on 120 fixtures 0.223 →
+0.227 (STT unchanged; Sarvam's variation), final latency p50 321 → 143 ms. Details: docs/phase-reports/PHASE_11_S24.md.
+
+**Lessons / gotchas**
+- Sarvam ends transcripts with "." / "?" / "।": every grammar must strip them (typed tests never had them).
+- The voice service keeps only its last 10 results: count new results by identity, not length.
+- Python's stdout to a file is block-buffered: progress lines appear only at the end.
+- A cloud TTS call inside a command's result was ~300 ms of every spoken command.
+
+**Not verified (carried forward):** human voice through the mic (synthetic TTS phrases only); time until a spoken
+answer is heard; safety suite (owed since S23); everything carried from S23b.

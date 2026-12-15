@@ -70,3 +70,11 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
 - "Word mein naya document kholo", "Word mein likho …", "new Excel sheet" open a new document (with your text) in
   **~0.4 s** when the app is running.
 - Built but not yet tried here: drafting to a person from your Contacts, Messages, Pages and Keynote.
+
+### S24 — voice: instant "heard", spoken commands done in ~0.2 s
+- Letting go of ⌥Space now plays the "heard" sound and shows VoxOS thinking at once (~6 ms; before, it waited for the
+  transcript).
+- Spoken fast commands ("Notes kholo", "Open Calculator", "What is 25 times 4") are done **~0.2 s** after you let go
+  (typical; up to ~0.7 s for Settings pages); before, 0.6–1.3 s. The spoken reply follows a moment later.
+- Commands ending with a full stop or "।" (as speech-to-text writes them) no longer fall back to the slow planner.
+
