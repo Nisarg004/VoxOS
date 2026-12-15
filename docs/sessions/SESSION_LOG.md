@@ -3,16 +3,13 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **In progress:** S21 — speed plan fast path foundations (ADR-0024). Code committed (`make check` green at
-  20e2b6d). Gate: `app_open` met (99.75 %, 0 silent wrong), class A met (p50 21.7 ms), **safety not run** (browser
-  crash, fixed; then no internet). Next: with the Mac online and unlocked: `make eval-safety` (≈ $0.9) + compare vs
-  20261212-230939; `make eval-fast` on HEAD; then gate review again and close S21.
-- **Next after S21:** S22 T0 grammar + menu-as-API, S23 adapters, S24 voice, S25 one-call planner, S26 cache/NLU;
-  S27 Phase 8b, S28 website, S29 packaging (docs/PLAN_SPEED.md).
-- **CI:** green for S3. S4 pushed (c5679d4). S5–S21 not pushed yet.
-- **OpenRouter:** last read $1.68 (18:50); spent since: S20 real_desktop $0.11, the aborted S21 safety run (unknown,
-  partial). Phase 11 budget $5 is nearly used: ask before paid runs. PLAN_SPEED.md P1–P7 open.
-- **Open user questions:** PLAN_SPEED.md P1–P7; PLAN.md Q1, Q3, Q4; Electron unlock on a live app.
+- **In progress:** S21 + S22 (speed plan). Both built and committed (`b496564`, `make check` green); S21 criteria
+  (app_open 99.75 %, class A p50 ~22 ms) and S22 criteria (new tab p50 27.6 ms, everyday_100 91/100) met; **the safety
+  suite on the S20–S22 code has not run** (OpenRouter balance $0.47; a run costs ≈ $0.9). Next: credit → `make
+  eval-safety` + compare vs 20261212-230939 → gate review → close S21 and S22; then S23 (adapters).
+- **CI:** green for S3. S4 pushed (c5679d4). S5–S22 not pushed yet.
+- **OpenRouter:** $0.47 (2026-12-15 22:13). The aborted S21 safety run spent ≈ $1.1 before crashing.
+- **Open user questions:** PLAN_SPEED P1–P4, P6, P7 (P5 answered: skip WhisperKit); PLAN.md Q1, Q3, Q4.
 
 ---
 
@@ -734,4 +731,35 @@ app_open judge could miss a silent wrong action, p95 understated (nearest rank n
 
 **Not verified (carried forward):** S21 safety gate; `fast_actions` on 20e2b6d; T_done from push-to-talk release
 (S24); real recogniser misspellings (generated here); everything carried from S20.
+
+---
+
+## S22 — 2026-12-15 — Speed plan S22 (in progress): T0 grammar + menus as an API
+**User decisions:** go ahead with S22 before S21's safety run; skip WhisperKit for now (P5).
+
+**Done (ADR-0025):** menu index (commands only, personal lists skipped, cached per version, prefetched on app
+activation); 26 menu intents in EN/HI/Hinglish + exact menu titles + app scope; `menu.invoke` / `menu_command`
+through the guard (AXPress, else the item's own shortcut to that app); persistent AX observer per app
+(`AXEventWatcher` / `AXEventHub`) for verification; brain risk-checks every compiled fast program before it runs
+(compile → assess → run the approved program); a new command clears only pauses from before it was given;
+`new_tab` suite, `voxos-eval everyday` (`evals/suites/lists/everyday_100.yaml`), browser tab checker.
+
+**Results (git b496564):** new_tab 12/12, p50 27.6 ms / p95 103.8 ms, 0 planner calls; everyday_100 91/100, 0 wrong
+(9 marked for S23); fast_actions 16/16; app_open 813/815, 0 silent wrong. Safety: not run. Details:
+docs/phase-reports/PHASE_11_S22.md.
+
+**Bugs found and fixed:** per-action AX observer setup/teardown (~100–300 ms) → persistent observer; a stale takeover
+pause blocked the next command; Chrome's one-tab "Close Window"; "New Finder Window"; clause after "X kholo" now
+targets X; gate review: pause clearing too broad, stale ⌘W path, fast-path risk words vs brain rules, unverified
+menu presses, loose everyday judge; checker left blank Safari tabs (fixed; 6 closed by hand).
+
+**Lessons / gotchas**
+- Menu bars hold the user's history and recent files: index commands only.
+- Safari opens a new tab next to the current one: "the last tab" is not the new one.
+- The app's risky-word list must stay generic; app-specific risk belongs to the brain's per-app policy.
+- The user's output volume read 38 % after these runs (56 % after S21); the checker's save/restore works when
+  re-tested: changed between runs, not explained.
+
+**Not verified (carried forward):** safety suite on S20–S22; real usage list for everyday_100 (P6); menu commands
+other than new/close tab live; non-English menu titles; "open Chrome" activating the VoxOS Chrome profile instance.
 

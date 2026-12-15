@@ -42,3 +42,12 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
   this Mac opened the right app; it never opened a wrong one, and asks when two apps sound alike.
 - "close X" still goes to the planner (window or app?).
 
+### S22 — menu commands without any AI call (in progress: safety check pending)
+- Everyday commands that every Mac app has in its menus now run directly: new / close / reopen / next tab, new or
+  close window, minimise, full screen, undo, redo, cut, copy, paste, select all, save, print, find, reload, zoom,
+  back / forward, new note / folder / document — in English, Hinglish or Hindi, in the app in front or a named one
+  ("Chrome mein new tab kholo"). **New tab: ~28 ms** in Chrome and Safari.
+- Anything risky (delete, send, a Mail forward, …) still goes through the planner and asks you first; closing a tab
+  or window shows its preview before acting.
+- 91 of 100 everyday commands are handled this way; the other 9 (typing text, reminders, …) come with S23.
+
