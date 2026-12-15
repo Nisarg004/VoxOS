@@ -19,11 +19,15 @@ The second opinion gives no probabilities: it can confirm or veto, never satisfy
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import time
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
+from voxos_brain.brain.background import Background
 from voxos_brain.config import Thresholds
 from voxos_brain.learning.decision_log import Decision as LoggedDecision
 from voxos_brain.learning.decision_log import DecisionLog
@@ -119,6 +123,11 @@ class DecisionGate:
         self.decisions = decisions
         # "bench" when the decisions are asked on scripted eval runs to collect labels (ADR-0020).
         self.source: str = "live"
+        self.background = Background()  # shadow answers, off the critical path (ADR-0022)
+
+    async def drain(self) -> None:
+        """Wait for shadow answers still being asked (end of a session, tests)."""
+        await self.background.drain()
 
     def _log(
         self,
@@ -227,6 +236,12 @@ class DecisionGate:
         q = target_question(step_goal, cands)
         rq = risk_question(step_goal)
         laya: Decision | None = None
+        # A step that is not low risk always needs the second opinion (§5.4: only low risk acts on Laya
+        # alone), so it is asked at the same time as Laya instead of after it (ADR-0022).
+        early: asyncio.Task[Any] | None = None
+        t1 = time.perf_counter()
+        if risk != Risk.low and self.second is not None:
+            early = asyncio.get_running_loop().create_task(self.second.decide(state, {"target": q}))
         t0 = time.perf_counter()
         if self.selector is not None:
             try:
@@ -249,7 +264,7 @@ class DecisionGate:
                 res.reasons.append(f"selector unavailable: {e.kind}")
         res.latency_ms["selector"] = (time.perf_counter() - t0) * 1000
         if self.shadow is not None:
-            await self._ask_shadow(q, state, task_id, step_id)
+            self.background.spawn(self._ask_shadow(q, state, task_id, step_id), "shadow decision")
         if laya is not None:
             if (
                 lid := self._log(
@@ -274,6 +289,10 @@ class DecisionGate:
                 res.reasons.append(
                     f"two candidates within {self.t.ambiguity_gap} on a {risk.value}-risk step"
                 )
+                if early is not None:
+                    early.cancel()
+                    with contextlib.suppress(BaseException):
+                        await early
                 return res  # ask_user
             if (
                 agree
@@ -302,9 +321,10 @@ class DecisionGate:
         if self.second is None:
             res.reasons.append("no second opinion configured")
             return res
-        t1 = time.perf_counter()
+        if early is None:
+            t1 = time.perf_counter()
         try:
-            out2 = await self.second.decide(state, {"target": q})
+            out2 = await early if early is not None else await self.second.decide(state, {"target": q})
         except ProviderError as e:
             res.reasons.append(f"second opinion unavailable: {e.kind}")
             res.latency_ms["second_opinion"] = (time.perf_counter() - t1) * 1000

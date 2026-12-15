@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import time
 from collections.abc import Sequence
 from typing import Any
@@ -34,6 +35,7 @@ from voxos_brain.providers.errors import ErrorKind, ProviderError
 from voxos_brain.providers.secrets import OPENROUTER, SecretStore
 from voxos_brain.trust.redaction import redact_text
 
+log = logging.getLogger(__name__)
 NAME = "openrouter"
 
 
@@ -125,8 +127,21 @@ class OpenRouterLLM:
             self._provider_prefs["zdr"] = True
         self._max_tokens = max_output_tokens
         self._timeout = timeout_s
-        self._client = httpx.AsyncClient(timeout=timeout_s, transport=transport)
+        # Idle connections are kept for a minute (httpx default: 5 s), so a command after a pause reuses the
+        # warm TLS connection that push-to-talk opened (ADR-0022).
+        self._client = httpx.AsyncClient(
+            timeout=timeout_s, transport=transport, limits=httpx.Limits(keepalive_expiry=60.0)
+        )
         self._params: frozenset[str] | None = None
+
+    async def warm(self) -> None:
+        """Open (or keep) the connection and cache the model's parameters before the first call. Never
+        raises: warming is an optimisation, the real call reports any error."""
+        try:
+            await self.supported_parameters()
+            await self._client.get(f"{self._base}/key", headers=self._auth())  # tiny; keeps TLS warm
+        except Exception as e:
+            log.debug("warm failed", extra={"error": type(e).__name__})
 
     async def supported_parameters(self) -> frozenset[str]:
         """The model's `supported_parameters` from the public model list (no key needed), cached."""

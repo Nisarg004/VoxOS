@@ -102,6 +102,7 @@ async def test_router_rules_and_shadow(voxos_home: Path) -> None:
     assert (await r.route(normalize("Let me show you how", now=NOW))).intent == Intent.teach
     deferred = await r.route(normalize("Set category to Company", now=NOW))
     assert deferred.deferred  # Laya said "unknown" but is never acted on (ADR-0008)
+    await r.drain()  # logged in the background (ADR-0022)
     rows = list(log.rows())
     assert len(rows) == 5 and all(row["shadow"] == 1 for row in rows)
     log.close()

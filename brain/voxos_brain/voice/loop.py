@@ -25,8 +25,9 @@ import base64
 import contextlib
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
+from typing import Any
 
 from websockets.asyncio.server import ServerConnection
 
@@ -91,7 +92,10 @@ class VoiceLoop:
         on_control: ControlHandler,
         control_kinds: KindsProvider,
         on_hands_free: HandsFreeHandler | None = None,
+        on_ptt_start: Callable[[], Coroutine[Any, Any, None]] | None = None,
     ) -> None:
+        self.on_ptt_start = on_ptt_start  # prefetch while the user speaks (ADR-0022); never awaited
+        self._prefetch: asyncio.Task[None] | None = None
         self.server = server
         self.speech = speech
         self.cfg = cfg
@@ -115,6 +119,8 @@ class VoiceLoop:
         if ev.event == VoiceEventKind.ptt_start:
             await self._cancel_all()
             self._begin(Utterance(ev.utterance_id or f"u-{time.monotonic_ns()}", start_t_ms=ev.t_ms))
+            if self.on_ptt_start is not None and (self._prefetch is None or self._prefetch.done()):
+                self._prefetch = asyncio.get_running_loop().create_task(self.on_ptt_start())
         elif ev.event == VoiceEventKind.speech_start and ev.hands_free:
             u = Utterance(
                 ev.utterance_id or f"h-{time.monotonic_ns()}",

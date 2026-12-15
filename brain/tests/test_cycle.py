@@ -105,6 +105,7 @@ async def test_gate_asks_the_shadow_and_logs_it_without_acting(voxos_home: Path)
         r.gate.decisions = log
         r.gate.shadow = shadow
         res = await r.run("Save the form", task_id="t-s")
+        await r.drain()  # the shadow answers in the background (ADR-0022)
     assert res.outcome == "done"
     assert [a["action"]["target"]["candidate_id"] for a in app.acts] == ["c-save"], "the shadow never acts"
     rows = list(log.rows(task_id="t-s"))

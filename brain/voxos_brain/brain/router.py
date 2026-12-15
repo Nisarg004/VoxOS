@@ -20,6 +20,7 @@ import time
 from dataclasses import dataclass
 from enum import StrEnum
 
+from voxos_brain.brain.background import Background
 from voxos_brain.brain.normalizer import Normalized
 from voxos_brain.learning.decision_log import Decision as LoggedDecision
 from voxos_brain.learning.decision_log import DecisionLog
@@ -96,6 +97,10 @@ class Router:
     def __init__(self, selector: Selector | None, decisions: DecisionLog | None = None) -> None:
         self.selector = selector
         self.decisions = decisions
+        self.background = Background()  # Laya's intent answer is shadow-only: never awaited (ADR-0022)
+
+    async def drain(self) -> None:
+        await self.background.drain()
 
     @staticmethod
     def rules(cmd: Normalized) -> Intent | None:
@@ -110,7 +115,8 @@ class Router:
 
     async def route(self, cmd: Normalized, *, task_id: str | None = None) -> Route:
         rule = self.rules(cmd)
-        await self._shadow(cmd, task_id)
+        if self.selector is not None and self.decisions is not None:
+            self.background.spawn(self._shadow(cmd, task_id), "intent shadow")
         if rule is not None:
             return Route(rule, "rule")
         return Route(Intent.multi_step, "planner")

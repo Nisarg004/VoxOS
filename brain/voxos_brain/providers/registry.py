@@ -62,6 +62,20 @@ class ProviderSet:
             ],
         )
 
+    async def warm(self) -> None:
+        """Warm every cloud client (ADR-0022): at session build and on push-to-talk down. Never raises."""
+        llms: list[object] = [self.planner, self.vlm]
+        if isinstance(self.second_opinion, LLMSelector):
+            llms.append(self.second_opinion.llm)
+        seen: set[int] = set()
+        jobs = []
+        for p in llms:
+            warm = getattr(p, "warm", None)
+            if warm is not None and id(p) not in seen:
+                seen.add(id(p))
+                jobs.append(warm())
+        await asyncio.gather(*jobs, return_exceptions=True)
+
     async def aclose(self) -> None:
         seen: set[int] = set()
         closers: list[StructuredLLM | Selector] = [self.planner, self.vlm, self.selector, self.second_opinion]

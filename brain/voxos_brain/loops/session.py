@@ -187,10 +187,13 @@ async def task_session(
         memory=memory,
         shadow=providers.shadow,
     )
+    runner.gate.background.spawn(providers.warm(), "warm cloud clients")  # ADR-0022
     try:
         yield TaskSession(runner, providers, store, decisions, audit, recorder, memory)
+        await runner.drain()  # shadow answers are logged before the rollback check reads the log
         _live_rollback(cfg, home, audit)
     finally:
+        await runner.drain()
         store.close()
         memory.close()
         decisions.close()

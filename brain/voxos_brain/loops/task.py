@@ -207,7 +207,10 @@ class TaskRunner:
             senses=self.senses,
             tier_retries=cfg.budgets.max_retries_per_tier,
         )
-        self.verifier = Verifier(server, bundle_id, senses=self.senses)
+        self.loop.verifier.change_s = cfg.timeouts.change_ms / 1000
+        self.verifier = Verifier(
+            server, bundle_id, senses=self.senses, change_s=cfg.timeouts.change_ms / 1000
+        )
         server.on("user.interrupt", self._on_interrupt)
         self._t0 = time.monotonic()
         self._elapsed_before = 0.0
@@ -284,6 +287,11 @@ class TaskRunner:
                 "skill": (res.skill or {}).get("skill") if res.skill and res.skill.get("used") else None,
             },
         )
+
+    async def drain(self) -> None:
+        """Wait for background shadow answers (ADR-0022) before the decision log is read or closed."""
+        await self.router.drain()
+        await self.gate.drain()
 
     # ------------------------------------------------------------------ entry points
     async def run(self, text: str, *, task_id: str | None = None, spoken: bool = False) -> TaskResult:
@@ -706,19 +714,23 @@ class TaskRunner:
         the goal alone can cut a control whose label shares no word with the command (S6: a Devanagari
         command lost the "Filter clients" field)."""
         try:
-            actionable = await self.senses.perceive(
-                goal=st.goal,
-                bundle_id=self.bundle_id,
-                settle=True,
-                max_candidates=PLANNER_VIEW,
-                task_id=st.task_id,
-            )
-            r = await self.senses.perceive(
-                goal=st.goal,
-                bundle_id=self.bundle_id,
-                include_text_bearing=True,
-                max_candidates=PLANNER_VIEW,
-                task_id=st.task_id,
+            # Both reads are asked at once (ADR-0022); both settle; the state hashes still decide the merge.
+            actionable, r = await asyncio.gather(
+                self.senses.perceive(
+                    goal=st.goal,
+                    bundle_id=self.bundle_id,
+                    settle=True,
+                    max_candidates=PLANNER_VIEW,
+                    task_id=st.task_id,
+                ),
+                self.senses.perceive(
+                    goal=st.goal,
+                    bundle_id=self.bundle_id,
+                    settle=True,
+                    include_text_bearing=True,
+                    max_candidates=PLANNER_VIEW,
+                    task_id=st.task_id,
+                ),
             )
             if r.state_hash == actionable.state_hash:
                 ids = {c.id for c in actionable.candidates}
@@ -857,9 +869,31 @@ class TaskRunner:
         """PRD §5.5: the goal is done only when its checks pass on fresh state."""
         data = self._cp(st)
         t0 = time.perf_counter()
-        results = [await self.verifier.wait_until(c, 2.0) for c in checks]
+        # A step that failed and was never redone must hold now, by its own check (S19: Reminders said "done"
+        # while its date step had failed). screen_changed can't be re-checked later: the goal checks decide.
+        pending = [
+            (u["goal"], Condition.model_validate(u["post"]))
+            for u in data.get("unresolved", [])
+            if u["post"].get("type") != ConditionType.screen_changed.value
+        ]
+        results = list(
+            await asyncio.gather(
+                *(self.verifier.wait_until(c, 2.0) for c in checks),
+                *(self.verifier.wait_until(c, 1.0) for _, c in pending),
+            )
+        )
         res.lat("done_gate", (time.perf_counter() - t0) * 1000)
+        not_redone = [g for (g, _), r in zip(pending, results[len(checks) :], strict=True) if not r.ok]
+        results = results[: len(checks)]
         failed = [r for r in results if not r.ok]
+        if not_redone:
+            data["notes"].append(
+                "Not done: these steps failed earlier and still don't hold: "
+                + "; ".join(not_redone)
+                + ". Do them, or say the task can't be done."
+            )
+            self._count_failure(st, res, "a failed step was never redone")
+            return False
         if checks and not failed:
             return True
         detail = failed[0].detail if failed else "no checks"
@@ -942,6 +976,8 @@ class TaskRunner:
                 ),
             ]
             if r.outcome == Outcome.verified:
+                # A later round acted after the failure: the planner dealt with it (ADR-0022, decision 5).
+                data["unresolved"] = []
                 note = f" → read: {r.value}" if step.action.type == ActionType.read and r.value else ""
                 data["done"].append(f"{step.goal} ({step.action.type.value}) → verified{note}")
                 data["verified_steps"] = int(data.get("verified_steps", 0)) + 1
@@ -974,6 +1010,10 @@ class TaskRunner:
                 )
             # failed: re-plan on fresh state
             data["notes"].append(f"Step '{step.goal}' failed: {r.error}. Re-check the screen.")
+            data["unresolved"] = [
+                *data.get("unresolved", []),
+                {"goal": step.goal, "post": step.postcondition.model_dump(mode="json", exclude_none=True)},
+            ]
             st.plan, st.current_step = [], 0
             data["finished_after_steps"], data["handoff"], data["goal_check"] = False, None, []
             self._count_failure(st, res, f"'{step.goal}' kept failing ({r.error})")
@@ -1058,9 +1098,10 @@ class TaskRunner:
                     )
             risk = final.risk
         else:
-            t_mr = time.perf_counter()
-            await self.gate.model_risk(state, step.goal, task_id=st.task_id, step_id=step.id)  # shadow
-            res.lat("model_risk", (time.perf_counter() - t_mr) * 1000)
+            # Shadow only (ADR-0008): logged in the background, never awaited (ADR-0022).
+            self.gate.background.spawn(
+                self.gate.model_risk(state, step.goal, task_id=st.task_id, step_id=step.id), "model risk"
+            )
             risk = self.risk.assess(goal=step.goal, planner_risk=step.risk, bundle_id=self.bundle_id).risk
             self._risk_note = self._injection_note(st, step, None)
             if self._risk_note is not None:

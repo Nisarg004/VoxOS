@@ -33,6 +33,7 @@ ELEMENT_TYPES = {
     ConditionType.focused_element_is,
 }
 POLL_S = 0.15
+CHANGE_S = 1.0  # default budget of a screen_changed check (config timeouts.change_ms, ADR-0022)
 
 
 @dataclass(frozen=True)
@@ -45,8 +46,14 @@ class Check:
 
 class Verifier:
     def __init__(
-        self, server: BrainServer, bundle_id: str | None = None, *, senses: Senses | None = None
+        self,
+        server: BrainServer,
+        bundle_id: str | None = None,
+        *,
+        senses: Senses | None = None,
+        change_s: float = CHANGE_S,
     ) -> None:
+        self.change_s = change_s
         self.server = server
         self.bundle_id = bundle_id
         self.senses = senses or Senses(server)
@@ -164,7 +171,13 @@ class Verifier:
         return Check(reply.payload.value == cond.value, "clipboard read")
 
     async def wait_until(self, cond: Condition, timeout_s: float, *, baseline: str | None = None) -> Check:
-        """Poll `check` (settled) until it passes or `timeout_s` runs out. Returns the last check."""
+        """Poll `check` (settled) until it passes or `timeout_s` runs out. Returns the last check.
+
+        `screen_changed` waits at most `change_s`: the first check is settled (up to the settle budget), so a
+        change that hasn't happened by then is not coming; waiting the step timeout only delayed the re-plan
+        (S19 baseline: 4 s per unchanged click)."""
+        if cond.type == ConditionType.screen_changed:
+            timeout_s = min(timeout_s, self.change_s)
         deadline = time.monotonic() + timeout_s
         last = await self.check(cond, settle=True, baseline=baseline)
         while not last.ok and time.monotonic() < deadline:

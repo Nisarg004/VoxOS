@@ -119,6 +119,9 @@ class Thresholds(_Section):
 class Timeouts(_Section):
     preview_ms: int = Field(default=250, ge=1)
     step_ms: int = 4000
+    # A screen_changed check's own budget (ADR-0022): a change that hasn't started a second after an action
+    # doesn't start later; element conditions keep step_ms.
+    change_ms: int = Field(default=1000, ge=100)
     settle_quiet_ms: int = 150
     settle_max_ms: int = 2000
     confirm_ms: int = 30000

@@ -238,7 +238,9 @@ class VoiceService:
             on_control=self._control,
             control_kinds=self._kinds,
             on_hands_free=self._hands_free,
+            on_ptt_start=self._prefetch,
         )
+        self._session_lock = asyncio.Lock()
         self.conversation.on_question = self._question
         self.ignored: list[str] = []  # hands-free words that were neither a control phrase nor an answer
         server.on("command.text", self._on_text)
@@ -272,7 +274,20 @@ class VoiceService:
             return frozenset({"resume", "stop"})
         return frozenset()
 
+    async def _prefetch(self) -> None:
+        """Push-to-talk down (ADR-0022): build the session (Laya loaded) and warm the cloud clients while the
+        user is still speaking. Errors are left to the command itself."""
+        try:
+            session = await self._runner()
+            await session.providers.warm()
+        except Exception as e:
+            log.debug("prefetch failed", extra={"error": type(e).__name__})
+
     async def _runner(self) -> TaskSession:
+        async with self._session_lock:  # the prefetch and the command may both ask first
+            return await self._runner_locked()
+
+    async def _runner_locked(self) -> TaskSession:
         if self._session is None:
             providers = self._providers or build_providers(self.cfg, home=self.home)
             self._providers = providers
