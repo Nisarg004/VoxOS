@@ -79,6 +79,9 @@ public struct FaceState: Equatable, Sendable {
 
     // Brain / voice loop
     public var brainPulse: PulseState = .idle
+    /// When key-up set "thinking" locally (S24); nil once the brain answered. Older than the hold → idle.
+    public var releasedThinkingAt: Date?
+    public static let releasedThinkingHold: TimeInterval = 10
     public var caption: String = ""
     public var partial: String = ""
     public var chips: [String] = []
@@ -129,6 +132,9 @@ public struct FaceState: Equatable, Sendable {
             }
         }
         if let flash, now < flash.until { return flash.pulse }
+        if let at = releasedThinkingAt, now.timeIntervalSince(at) > Self.releasedThinkingHold {
+            return .idle  // the brain never answered the utterance (dropped, crashed): not "thinking" forever
+        }
         switch brainPulse {
         case .listening, .planning: return brainPulse
         default: return .idle
@@ -200,12 +206,16 @@ public struct FaceState: Equatable, Sendable {
         case .connected(let ok):
             connected = ok
             if !ok {
-                // A brain that went away answers nothing: its questions are void (the next brain re-asks).
+                // A brain that went away answers nothing: its questions are void (the next brain re-asks), and the
+                // "thinking" shown since key-up ends (S24 gate review).
                 prompts.removeAll()
+                if releasedThinkingAt != nil { brainPulse = .idle }
+                releasedThinkingAt = nil
                 if run?.isActive == true { endRun(status: .paused, now: now) }
             }
         case .uiState(let u):
             brainPulse = u.pulse
+            releasedThinkingAt = nil
             if let c = u.caption {
                 caption = c
                 partial = ""
@@ -256,8 +266,12 @@ public struct FaceState: Equatable, Sendable {
             listening = false
             level = 0
             captionAt = now
-            // Key-up is acknowledged at once (S24): thinking, until the brain says what it heard.
-            if !cancelled { brainPulse = .planning }
+            // Key-up is acknowledged at once (S24): thinking, until the brain says what it heard (any ui.state
+            // from the brain replaces it), at most `releasedThinkingHold`.
+            if !cancelled {
+                brainPulse = .planning
+                releasedThinkingAt = now
+            }
         case .level(let l):
             level = max(0, min(1, l))
         case .providers(let p):

@@ -250,9 +250,14 @@ class VoiceLoop:
             await self._ui(PulseState.idle, hint=_stt_hint(u.error))
             return
         text = (u.final or "").strip()
-        await self._ui(PulseState.planning if text else PulseState.idle, caption=text)
         if not text:
+            # The app already said "heard" on key-up (S24): say that nothing was understood after all.
+            await self._earcon(EarconKind.error)
+            await self._ui(
+                PulseState.idle, caption="", hint="I didn't catch that. Hold ⌥Space and say it again."
+            )
             return
+        await self._ui(PulseState.planning, caption=text)
         if u.control is not None:
             return  # already acted on the partial
         kinds = self.control_kinds()

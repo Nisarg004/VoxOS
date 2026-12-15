@@ -63,6 +63,39 @@ private func confirm(_ id: String) -> ConfirmRequest {
         #expect(s.showsVoiceBar(at: at(5)) && !s.showsVoiceBar(at: at(7)))
     }
 
+    /// S24 (ADR-0028): key-up shows "thinking" at once, before the brain answers; it never sticks.
+    @Test func keyUpShowsThinkingUntilTheBrainAnswers() {
+        var s = FaceState()
+        s.apply(.voicePressed, at: t0)
+        s.apply(.voiceReleased(cancelled: false), at: at(1))
+        #expect(s.pulse(at: at(1)) == .planning)  // no brain message yet
+        // The brain's answer (here: nothing understood → idle) replaces it.
+        s.apply(
+            .uiState(
+                UIState(
+                    caption: "", captionPartial: nil, hint: "I didn't catch that.", intentChips: nil,
+                    localFallback: nil, mode: nil, pulse: .idle)), at: at(1.3))
+        #expect(s.pulse(at: at(1.3)) == .idle)
+        // A cancelled tap shows nothing.
+        var tap = FaceState()
+        tap.apply(.voicePressed, at: t0)
+        tap.apply(.voiceReleased(cancelled: true), at: at(0.1))
+        #expect(tap.pulse(at: at(0.1)) == .idle)
+    }
+
+    @Test func keyUpThinkingEndsIfTheBrainNeverAnswers() {
+        var s = FaceState()
+        s.apply(.voicePressed, at: t0)
+        s.apply(.voiceReleased(cancelled: false), at: at(1))
+        #expect(s.pulse(at: at(5)) == .planning)
+        #expect(s.pulse(at: at(1 + FaceState.releasedThinkingHold + 0.5)) == .idle)  // dropped utterance
+        var gone = FaceState()
+        gone.apply(.voicePressed, at: t0)
+        gone.apply(.voiceReleased(cancelled: false), at: at(1))
+        gone.apply(.connected(false), at: at(2))
+        #expect(gone.pulse(at: at(2)) == .idle)  // the brain went away
+    }
+
     @Test func runStatusesDriveThePulse() {
         var s = FaceState()
         s.apply(.task(update(.planning)), at: t0)

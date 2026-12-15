@@ -34,6 +34,15 @@ class Background:
     def pending(self) -> int:
         return len(self._tasks)
 
+    def cancel_all(self) -> int:
+        """Cancels what is still running (a spoken reply the user has moved on from). Returns how many."""
+        n = 0
+        for t in list(self._tasks):
+            if not t.done():
+                t.cancel()
+                n += 1
+        return n
+
     async def drain(self, timeout: float = 10.0) -> None:
         if not self._tasks:
             return

@@ -105,3 +105,28 @@ async def test_a_fast_result_does_not_wait_for_its_spoken_reply(voxos_home: Path
         assert res.message == "WhatsApp khul gaya" and took < 0.3 and said == []
         await r.drain()
     assert said == ["WhatsApp khul gaya"]
+
+
+async def test_a_new_command_drops_an_unsaid_reply(voxos_home: Path) -> None:
+    """S24 review: a late reply must not talk over the user's next utterance or the next question."""
+    import asyncio
+
+    from .fakes import ScriptedLLM, serve_app
+    from .test_fast_s21 import handled
+    from .test_task_loop import form_app, runner
+
+    app = form_app()
+    app.fast = lambda p: {"command_id": p["command_id"], **handled()}
+    said: list[str] = []
+    async with serve_app(voxos_home, app) as srv:
+        r, _ = runner(srv, ScriptedLLM([]))
+
+        async def slow_tell(message: str, **_: object) -> None:
+            await asyncio.sleep(0.5)
+            said.append(message)
+
+        r.conversation.tell = slow_tell  # type: ignore[method-assign,assignment]
+        await r.run("WhatsApp kholo")
+        assert r.cancel_spoken_replies() == 1  # push-to-talk went down again
+        await r.drain()
+    assert said == []

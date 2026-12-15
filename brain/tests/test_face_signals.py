@@ -121,6 +121,9 @@ class FakeRunner:
     def _set_app_none(self) -> None:
         self.calls.append(("app", None))
 
+    def cancel_spoken_replies(self) -> int:  # S24: a new command drops an unsaid reply
+        return 0
+
     def interrupt(self, reason: str) -> None:
         self.calls.append(("interrupt", reason))
         self.gate.set()

@@ -293,3 +293,64 @@ def test_language_of() -> None:
     assert language_of("hi-IN", "Settings में जाके").value == "mixed"
     assert language_of("hi-IN", "रुको").value == "hi-IN"
     assert language_of("en-IN", "stop").value == "en-IN"
+
+
+# ----------------------------------------------------------------- S24 voice latency (ADR-0028)
+async def _loop_events(home: Path, script: list[SttEvent], detail: str | None) -> tuple[VoiceLoop, list[Any]]:
+    """Drives the loop directly (no socket): ptt_start → 3 frames → ptt_end; returns what it broadcast."""
+    from voxos_brain.schemas.generated.ipc.audio_frame import AudioFrame
+    from voxos_brain.schemas.generated.ipc.voice_event import VoiceEvent
+
+    home.mkdir(parents=True, exist_ok=True)  # noqa: ASYNC240
+    srv = BrainServer(secrets.token_hex(32), home / "ipc.json")
+    sent: list[Any] = []
+
+    async def broadcast(kind: str, payload: Any, **_: Any) -> None:
+        sent.append((kind, payload))
+
+    srv.broadcast = broadcast  # type: ignore[method-assign,assignment]
+
+    async def nothing(*_: Any) -> None:
+        return None
+
+    loop = VoiceLoop(
+        srv,
+        FakeSpeech(script),  # type: ignore[arg-type]
+        Config(),
+        on_command=nothing,
+        on_control=nothing,
+        control_kinds=lambda: frozenset(),
+    )
+    await loop.accept_event(VoiceEvent.model_validate({"event": "ptt_start", "utterance_id": "u1"}))
+    for i in range(3):
+        b64 = base64.b64encode(b"\x00\x01" * 800).decode()
+        await loop.accept_frame(
+            AudioFrame.model_validate(
+                {"seq": i, "sample_rate": 16000, "pcm16_b64": b64, "utterance_id": "u1"}
+            )
+        )
+    await loop.accept_event(
+        VoiceEvent.model_validate({"event": "ptt_end", "utterance_id": "u1", "detail": detail})
+    )
+    for _ in range(100):
+        if loop.history:
+            break
+        await asyncio.sleep(0.01)
+    await asyncio.sleep(0.05)
+    return loop, sent
+
+
+async def test_the_apps_key_up_ack_time_is_kept(voxos_home: Path) -> None:
+    loop, _ = await _loop_events(
+        voxos_home, [SttEvent("final", "Notes kholo", "hi-IN")], "injected ack_ms=6.25"
+    )
+    t = loop.history[-1].timings()
+    assert t["ack_ms"] == 6.25 and t["connect_ms"] is not None and t["final_after_release_ms"] is not None
+
+
+async def test_nothing_understood_after_a_local_heard_says_so(voxos_home: Path) -> None:
+    """S24 review: the app said "heard" on key-up; an empty transcript must not end in silence."""
+    _, sent = await _loop_events(voxos_home, [SttEvent("final", "   ", "hi-IN")], "ack_ms=5")
+    earcons = [p.kind.value for k, p in sent if k == "earcon"]
+    hints = [p.hint for k, p in sent if k == "ui.state" and p.hint]
+    assert earcons == ["error"] and any("didn't catch" in h for h in hints)

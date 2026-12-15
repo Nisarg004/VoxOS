@@ -24,7 +24,7 @@ from typing import Any
 PHRASES: list[tuple[str, str, str]] = [  # id, text, TTS language
     ("notes_hi", "Notes kholo", "hi-IN"),
     ("calc_en", "Open Calculator", "en-IN"),
-    ("finder_en", "Switch to Finder", "en-IN"),
+    ("calc_quit_hi", "Calculator band karo", "hi-IN"),  # quits it: the next "Open Calculator" is a real launch
     ("wifi_hi", "Wi-Fi settings kholo", "hi-IN"),
     ("bluetooth_en", "Open Bluetooth settings", "en-IN"),
     ("sound_hi", "Sound settings kholo", "hi-IN"),
@@ -33,6 +33,27 @@ PHRASES: list[tuple[str, str, str]] = [  # id, text, TTS language
     ("downloads_en", "Open downloads folder", "en-IN"),
     ("notes_dev", "नोट्स खोलो", "hi-IN"),
 ]
+
+
+# What each transcript must contain to count as heard right (a misheard command is not a pass).
+HEARD = {
+    "notes_hi": "notes|नोट्स",
+    "calc_en": "calculator|कैलकुलेटर",
+    "calc_quit_hi": "calculator|कैलकुलेटर",
+    "wifi_hi": "wi|वाई",
+    "bluetooth_en": "bluetooth|ब्लूटूथ",
+    "sound_hi": "sound|साउंड",
+    "math_en": "25",
+    "math_hi": "120",
+    "downloads_en": "download",
+    "notes_dev": "notes|नोट्स",
+}
+
+
+def heard_right(pid: str, transcript: str | None) -> bool:
+    import re
+
+    return bool(transcript) and re.search(HEARD[pid], transcript or "", re.IGNORECASE) is not None
 
 
 def _first(lat: dict[str, list[float]], key: str) -> float | None:
@@ -111,6 +132,7 @@ def _row(svc: Any, res: Any, u: Any) -> dict[str, Any]:
         "connect_ms": (u.timings() if u else {}).get("connect_ms"),
         "message": res.message if res else None,
         "stages": {k: [round(x, 1) for x in v] for k, v in lat.items()},
+        "audio_bytes": u.audio_bytes if u else None,
     }
 
 
@@ -134,7 +156,9 @@ async def _warm(plan: list[tuple[str, str, Path]], home: Path) -> list[dict[str,
         loop.set_debug(True)
         loop.slow_callback_duration = 0.05
         logging.basicConfig(level=logging.WARNING)
-    async with attached_app(env={"VOXOS_VOICE_INJECT_LIST": str(lst), "VOXOS_PTT_HOTKEY": "off"}) as server:
+    # With the face (`--face`): the key-up acknowledgement updates the real Pulse, as in daily use.
+    env = {"VOXOS_VOICE_INJECT_LIST": str(lst), "VOXOS_PTT_HOTKEY": "off"}
+    async with attached_app(env=env, args=("--face",)) as server:
         svc = VoiceService(server, Config(), home=home)
         try:
             await asyncio.sleep(6)  # the app's startup work (index, scripts) is done, as when it has been running
@@ -154,6 +178,8 @@ async def _warm(plan: list[tuple[str, str, Path]], home: Path) -> list[dict[str,
                 if i == 0:
                     continue
                 row = {"id": item[0], "text": item[1], **_row(svc, res, u)}
+                row["heard_right"] = heard_right(item[0], row["transcript"])
+                row["audio_file_bytes"] = item[2].stat().st_size - 44
                 rows.append(row)
                 print(json.dumps({k: row[k] for k in ("id", "status", "route", "ack_ms", "stt_final_ms", "done_ms")}))
         finally:
@@ -179,7 +205,7 @@ async def run(repeat: int, out_dir: Path, only: list[str] | None = None, cold: b
             row = {"id": pid, "text": text, "run": r, **await _one(wavs[pid], home)}
             rows.append(row)
             print(json.dumps({k: row[k] for k in ("id", "status", "route", "ack_ms", "stt_final_ms", "done_ms")}))
-    fast = [x for x in rows if x["route"] == "fast" and x["status"] == "done"]
+    fast = [x for x in rows if x["route"] == "fast" and x["status"] == "done" and x.get("heard_right", True)]
 
     def col(k: str, rs: list[dict[str, Any]]) -> dict[str, Any]:
         v = [float(x[k]) for x in rs if x.get(k) is not None]
@@ -187,6 +213,16 @@ async def run(repeat: int, out_dir: Path, only: list[str] | None = None, cold: b
 
     summary = {
         "runs": len(rows),
+        "misheard": [
+            {
+                "id": x["id"],
+                "transcript": x["transcript"],
+                "audio_bytes": x.get("audio_bytes"),
+                "audio_file_bytes": x.get("audio_file_bytes"),
+            }
+            for x in rows
+            if not x.get("heard_right", True)
+        ],
         "done_fast": len(fast),
         "other": [
             {"id": x["id"], "status": x["status"], "route": x["route"], "transcript": x["transcript"]}

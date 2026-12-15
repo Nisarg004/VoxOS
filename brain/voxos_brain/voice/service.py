@@ -278,6 +278,8 @@ class VoiceService:
     async def _prefetch(self) -> None:
         """Push-to-talk down (ADR-0022): build the session (Laya loaded) and warm the cloud clients while the
         user is still speaking. Errors are left to the command itself."""
+        if self._session is not None:
+            self._session.runner.cancel_spoken_replies()  # the user is speaking again
         try:
             session = await self._runner()
             await session.providers.warm()
@@ -348,6 +350,7 @@ class VoiceService:
             return False
         self.paused_task = None
         session = await self._runner()
+        session.runner.cancel_spoken_replies()  # a new command: the last one's unsaid reply is dropped
         app = self.pinned_bundle_id or bundle_id
         if app:
             session.runner._set_app(app)

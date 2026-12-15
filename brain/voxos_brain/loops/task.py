@@ -814,6 +814,11 @@ class TaskRunner:
             f"I couldn't finish that: {r.reason or 'a step was not verified'}.",
         )
 
+    def cancel_spoken_replies(self) -> int:
+        """The user moved on (push-to-talk down, a new command): an unspoken reply is dropped, so it never
+        talks over their speech or the next command's question (S24 gate review)."""
+        return self._speech.cancel_all()
+
     def _finish_said_later(
         self, res: TaskResult, status: TaskStatus, outcome: str, message: str
     ) -> TaskResult:

@@ -204,6 +204,7 @@ public final class VoiceResponder {
     }
 
     public func released() {
+        let releasedAt = clock.now  // T_ack counts from here: the mic stop below is part of it (S24 review)
         guard let id = utterance else { return }
         utterance = nil
         if hands.isOn {
@@ -222,7 +223,8 @@ public final class VoiceResponder {
         if kind == .pttEnd {
             // T_ack (SPEED_PLAN §4.7): the "heard" earcon and the Pulse's thinking state on key-up, here in the
             // app, before the brain or speech-to-text answer. The brain gets how long it took with `ptt_end`.
-            let ackMs = acknowledgeRelease()
+            acknowledgeRelease()
+            let ackMs = (clock.now - releasedAt).milliseconds
             send(Self.event(kind, utterance: id, detail: String(format: "ack_ms=%.2f", ackMs), t: tMs()))
         } else {
             send(Self.event(kind, utterance: id, t: tMs()))
@@ -382,7 +384,9 @@ public final class VoiceResponder {
         case .earcon:
             guard let e = try? env.decodePayload(as: Earcon.self) else { return }
             // "listening" is played locally on key-down, "heard" on key-up (S24): not again when the brain says so.
+            // One brain "heard" per local one (consumed), within 15 s: a later hands-free "heard" still plays.
             let heardLocally = e.kind == .heard && lastLocalHeard.map { clock.now - $0 < .seconds(15) } == true
+            if heardLocally { lastLocalHeard = nil }
             if e.kind != .listening && !heardLocally {
                 hands.mute(for: .milliseconds(600))
                 output.earcon(e.kind.rawValue)
