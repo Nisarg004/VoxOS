@@ -61,16 +61,14 @@ public actor FastExecutor {
             return trace(true, "local", "exact decimal arithmetic", value: MathEval.format(v))
         case .appOpen, .appActivate:
             guard let id = step.app else { return trace(false, "workspace", nil, error: "no app") }
-            let alreadyFront = await MainActor.run { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == id }
+            let alreadyFront = await MainActor.run { AppInstances.userIsFront(id) }
             let waiter = WorkspaceEvent(NSWorkspace.didActivateApplicationNotification, bundleID: id)
-            let running = await MainActor.run {
-                !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty
-            }
+            let running = await MainActor.run { !AppInstances.user(id).isEmpty }
             let r = await act(step, Action.make(type: .actionTypeOpen, bundleID: id))
             guard r.ok else { return trace(false, "workspace", nil, error: r.error?.message) }
             // A running app activates in well under a second; a cold launch gets longer (SPEED_PLAN §2 floors).
             let ok = alreadyFront ? true : await waiter.wait(timeout: running ? .milliseconds(1500) : .seconds(8))
-            let front = await MainActor.run { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == id }
+            let front = await MainActor.run { AppInstances.userIsFront(id) }
             return trace(
                 ok || front, "workspace",
                 alreadyFront ? "already frontmost" : (ok ? "didActivateApplication" : "frontmost read"),
@@ -123,14 +121,14 @@ public actor FastExecutor {
     ) async -> FastStepTrace {
         guard let id = step.app else { return trace(false, "menu", nil, nil, "no app") }
         let pid: pid_t? = await MainActor.run {
-            NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.processIdentifier
+            AppInstances.user(id).first?.processIdentifier
         }
         guard let pid else { return trace(false, "menu", nil, nil, "\(id) is not running") }
-        let front = await MainActor.run { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == id }
+        let front = await MainActor.run { AppInstances.userIsFront(id) }
         if !front {
             let waiter = WorkspaceEvent(NSWorkspace.didActivateApplicationNotification, bundleID: id)
             _ = await MainActor.run {
-                NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.activate()
+                AppInstances.user(id).first?.activate()
             }
             _ = await waiter.wait(timeout: .milliseconds(1500))
         }

@@ -103,7 +103,7 @@ public actor MenuCache {
 
     public func items(bundleID: String, refresh: Bool = false) async -> [MenuItemInfo]? {
         let info: (pid_t, String)? = await MainActor.run {
-            guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else {
+            guard let app = AppInstances.user(bundleID).first else {
                 return nil
             }
             let version = app.bundleURL.flatMap { Bundle(url: $0)?.infoDictionary?["CFBundleVersion"] as? String } ?? ""

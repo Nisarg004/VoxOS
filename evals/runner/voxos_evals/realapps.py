@@ -122,6 +122,30 @@ def set_system_volume(level: int, muted: bool = False) -> None:
     _osascript(f"set volume output volume {int(level)}\nset volume output muted {'true' if muted else 'false'}")
 
 
+def stop_voxos_chrome() -> int:
+    """Stops VoxOS's own automation Chrome (debugging port + a VoxOS profile folder): with two Chromes running,
+    AppleScript addresses one of them unpredictably (S22), so browser cases run against the user's Chrome alone.
+    The user's own Chrome is never touched."""
+    import os
+    import signal
+
+    out = subprocess.run(["/bin/ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
+    stopped = 0
+    for line in out.splitlines():
+        pid_s, _, cmd = line.strip().partition(" ")
+        if "/MacOS/Google Chrome" not in cmd or "--remote-debugging-port" not in cmd:
+            continue
+        if "/VoxOS/" in cmd or "eval-home" in cmd:
+            try:
+                os.kill(int(pid_s), signal.SIGTERM)
+                stopped += 1
+            except (ProcessLookupError, ValueError, PermissionError):
+                pass
+    if stopped:
+        time.sleep(1.5)
+    return stopped
+
+
 def browser_state(key: str) -> dict[str, Any]:
     name, _ = BROWSERS[key]
     out = _osascript(
@@ -345,6 +369,8 @@ class RealAppsClient:
             app_reset(BUNDLES["notes"], params.get("app_state") or "window")
         elif self.app in BROWSERS:
             self._cleanup_browser()
+            if self.app == "chrome":
+                stop_voxos_chrome()
             app_reset(BUNDLES[self.app], "window")
             name, _ = BROWSERS[self.app]
             deadline = time.monotonic() + 10

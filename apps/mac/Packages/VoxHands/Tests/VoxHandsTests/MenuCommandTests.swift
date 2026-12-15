@@ -139,3 +139,31 @@ struct MenuCommandTests {
         #expect(ActionExecutor.shortcutKeys("\t", 12) == ["ctrl", "tab"])
     }
 }
+
+/// VoxOS's own browser instance is never a command's target (S22: New Tab went to it, the user's Chrome got nothing).
+struct AppInstanceTests {
+    @Test func recognisesVoxOSDrivenChromeFromItsArguments() {
+        let voxos = [
+            "--no-startup-window", "--remote-debugging-port=0",
+            "--user-data-dir=/Users/u/Library/Application Support/VoxOS/browser/chrome-profile",
+        ]
+        let evalHome = [
+            "--remote-debugging-port=0", "--user-data-dir=/repo/build/eval-home/s22/browser/chrome-profile",
+        ]
+        let user = ["--profile-directory=Default"]
+        let devtools = ["--remote-debugging-port=9222", "--user-data-dir=/tmp/my-debug-profile"]
+        #expect(AppInstances.isVoxOSDriven(arguments: voxos))
+        #expect(AppInstances.isVoxOSDriven(arguments: evalHome))
+        #expect(!AppInstances.isVoxOSDriven(arguments: user))
+        #expect(!AppInstances.isVoxOSDriven(arguments: devtools), "a user's own debugging Chrome is still theirs")
+    }
+
+    @Test func readsARealProcessesArguments() throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        p.arguments = ["30"]
+        try p.run()
+        defer { p.terminate() }
+        #expect(AppInstances.arguments(pid: p.processIdentifier) == ["/bin/sleep", "30"])
+    }
+}

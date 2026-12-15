@@ -346,7 +346,7 @@ public actor ActionExecutor {
         case .applescript: return try await appleScript(action)
         case .quitApp: return try await quitApp(action)
         case .hideApp: return try await hideApp(action)
-        case .menuCommand: return try menuCommand(action)
+        case .menuCommand: return try await menuCommand(action)
         case .setVolume: return try setVolume(action.value ?? "")
         case .closeWindow, .minimizeWindow: return try windowAction(action)
         case .waitFor: throw ActFailure(.unsupported, "wait_for is evaluated by the brain's verifier")
@@ -620,11 +620,19 @@ public actor ActionExecutor {
         let ok: Bool = await MainActor.run {
             if let s = action.url, let url = URL(string: s) { return NSWorkspace.shared.open(url) }
             if let path = action.path { return NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+            // VoxOS's own browser instance (same bundle id as the user's Chrome) is never the target: activate the
+            // user's instance, or start one when only VoxOS's runs (ADR-0025, S22).
+            if let id = action.bundleID, let mine = AppInstances.user(id).first,
+                NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1
+            {
+                return mine.activate()
+            }
             // Launch or bring forward through Launch Services even when it is running: that also "reopens" an
             // app whose windows are all closed (it shows a window), which activate() alone doesn't (ADR-0023).
             if let id = action.bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
                 let config = NSWorkspace.OpenConfiguration()
                 config.activates = true
+                config.createsNewApplicationInstance = AppInstances.onlyVoxOSDriven(id)
                 NSWorkspace.shared.openApplication(at: url, configuration: config)
                 return true
             }
@@ -646,7 +654,7 @@ public actor ActionExecutor {
         guard let id = action.bundleID else { throw ActFailure(.notFound, "quit_app needs bundle_id") }
         if id == Bundle.main.bundleIdentifier { throw ActFailure(.failed, "VoxOS does not quit itself") }
         let state: Bool? = await MainActor.run {
-            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { !$0.isTerminated }
+            let apps = AppInstances.user(id)  // never VoxOS's own browser instance
             if apps.isEmpty { return nil }
             return apps.map { $0.terminate() }.contains(true)
         }
@@ -657,10 +665,11 @@ public actor ActionExecutor {
 
     /// A menu command (ADR-0025): AXPress on the live item at `value` (path joined by U+001F); when the item is
     /// disabled in AX (menus validate lazily) or the press fails, its own shortcut is sent to that app's pid.
-    func menuCommand(_ action: Action) throws -> (String, String?) {
+    func menuCommand(_ action: Action) async throws -> (String, String?) {
         guard let id = action.bundleID else { throw ActFailure(.notFound, "menu_command needs bundle_id") }
         let path = (action.value ?? "").components(separatedBy: "\u{1F}").filter { !$0.isEmpty }
-        let pid = try targetPID(for: action)
+        let userPID: pid_t? = await MainActor.run { AppInstances.user(id).first?.processIdentifier }
+        guard let pid = userPID else { throw ActFailure(.notFound, "\(id) is not running (for the user)") }
         guard let item = MenuIndex.find(pid: pid, path: path) else {
             throw ActFailure(.notFound, "no menu item \(path.joined(separator: " > ")) in \(id)")
         }
@@ -694,7 +703,7 @@ public actor ActionExecutor {
     func hideApp(_ action: Action) async throws -> (String, String?) {
         guard let id = action.bundleID else { throw ActFailure(.notFound, "hide_app needs bundle_id") }
         let state: (String, [pid_t])? = await MainActor.run {
-            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { !$0.isTerminated }
+            let apps = AppInstances.user(id)  // never VoxOS's own browser instance
             guard !apps.isEmpty else { return nil }
             if apps.allSatisfy(\.isHidden) { return ("already_hidden", []) }
             return apps.map { $0.hide() }.contains(true) ? ("hide", []) : ("refused", apps.map(\.processIdentifier))
