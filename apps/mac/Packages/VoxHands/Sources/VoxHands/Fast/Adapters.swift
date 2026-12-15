@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Contacts
 import EventKit
 import Foundation
 import VoxCore
@@ -20,7 +21,8 @@ final class ScriptLibrary {
     /// The app each script talks to (a script can't compile without its app's dictionary).
     static let apps: [String: String] = [
         "notes": "com.apple.Notes", "textedit": "com.apple.TextEdit", "mail": "com.apple.mail",
-        "music": "com.apple.Music", "spotify": "com.spotify.client",
+        "music": "com.apple.Music", "spotify": "com.spotify.client", "word": "com.microsoft.Word",
+        "excel": "com.microsoft.Excel", "pages": "com.apple.iWork.Pages", "keynote": "com.apple.iWork.Keynote",
     ]
 
     static let sources: [String: String] = [
@@ -73,6 +75,56 @@ final class ScriptLibrary {
                 return "no"
             end tell
         end draft_exists
+        """,
+        "word": """
+        on new_doc(theText)
+            tell application id "com.microsoft.Word"
+                set d to make new document
+                if theText is not "" then set content of text object of d to theText
+                return name of d
+            end tell
+        end new_doc
+        on doc_text(theName)
+            tell application id "com.microsoft.Word" to return content of text object of document theName
+        end doc_text
+        """,
+        "excel": """
+        on new_doc(theText)
+            tell application id "com.microsoft.Excel"
+                set w to make new workbook
+                if theText is not "" then set value of range "A1" of active sheet of w to theText
+                return name of w
+            end tell
+        end new_doc
+        on doc_text(theName)
+            tell application id "com.microsoft.Excel" to return (value of range "A1" of active sheet of workbook theName) as text
+        end doc_text
+        """,
+        "pages": """
+        on new_doc(theText)
+            tell application id "com.apple.iWork.Pages"
+                set d to make new document
+                if theText is not "" then set body text of d to theText
+                return name of d
+            end tell
+        end new_doc
+        on doc_text(theName)
+            tell application id "com.apple.iWork.Pages" to return body text of document theName
+        end doc_text
+        """,
+        "keynote": """
+        on new_doc(theText)
+            tell application id "com.apple.iWork.Keynote"
+                set d to make new document
+                return name of d
+            end tell
+        end new_doc
+        on doc_text(theName)
+            tell application id "com.apple.iWork.Keynote"
+                if exists document theName then return ""
+                error "no document " & theName
+            end tell
+        end doc_text
         """,
         "music": """
         on play_it()
@@ -285,7 +337,36 @@ enum TextInsert {
     }
 }
 
+/// A message draft as the messaging app's own URL (ADR-0027): the app opens the chat with the text in its composer.
+/// Nothing is sent: sending is a separate, high-risk step the user confirms.
+public enum MessageURL {
+    public static func make(app: String?, handle: String?, text: String?) -> URL? {
+        guard let handle, !handle.isEmpty, let text, !text.isEmpty else { return nil }
+        var c = URLComponents()
+        switch app {
+        case "net.whatsapp.WhatsApp":
+            let digits = handle.filter(\.isNumber)
+            guard digits.count >= 8 else { return nil }  // WhatsApp needs a phone number with its country code
+            c.scheme = "whatsapp"
+            c.host = "send"
+            c.queryItems = [URLQueryItem(name: "phone", value: digits), URLQueryItem(name: "text", value: text)]
+        case "com.apple.MobileSMS":
+            c.scheme = "sms"
+            c.path = handle.contains("@") ? handle : handle.filter { $0.isNumber || $0 == "+" }
+            c.queryItems = [URLQueryItem(name: "body", value: text)]
+        default:
+            return nil
+        }
+        return c.url
+    }
+}
+
 extension ActionExecutor {
+    static let documentApps: [String: String] = [
+        "com.microsoft.Word": "word", "com.microsoft.Excel": "excel", "com.apple.iWork.Pages": "pages",
+        "com.apple.iWork.Keynote": "keynote",
+    ]
+
     /// `adapter` actions (ADR-0026): `value` = the VoxScript op, `script` = its args as JSON. Admitted by the guard
     /// like every action before this runs.
     func adapter(_ action: Action) async throws -> (String, String?) {
@@ -347,8 +428,88 @@ extension ActionExecutor {
             let ok = await MainActor.run { NSWorkspace.shared.open(URL(fileURLWithPath: path, isDirectory: true)) }
             guard ok else { throw ActFailure(.failed, "Finder did not open \(path)") }
             return ("workspace_open_folder", path)
+        case .documentCreate:
+            guard let lib = Self.documentApps[action.bundleID ?? ""] else {
+                throw ActFailure(.unsupported, "no document adapter for \(action.bundleID ?? "?")")
+            }
+            let name = try await MainActor.run { try ScriptLibrary.shared.call(lib, "new_doc", [args?.text ?? ""]) }
+            guard !name.isEmpty else { throw ActFailure(.failed, "the app made no document") }
+            return ("applescript:\(lib)", name)
+        case .settingsOpen:
+            guard let pane = args?.pane, pane.range(of: "^[A-Za-z0-9.-]+$", options: .regularExpression) != nil,
+                let url = URL(string: "x-apple.systempreferences:" + pane)
+            else { throw ActFailure(.failed, "settings.open needs a pane id") }
+            let ok = await MainActor.run { NSWorkspace.shared.open(url) }
+            guard ok else { throw ActFailure(.failed, "System Settings did not open \(pane)") }
+            return ("workspace_settings_url", pane)
+        case .messageDraft:
+            guard let url = MessageURL.make(app: action.bundleID, handle: args?.handle, text: args?.text) else {
+                throw ActFailure(.failed, "message.draft needs a recipient and text")
+            }
+            let ok = await MainActor.run { NSWorkspace.shared.open(url) }
+            guard ok else { throw ActFailure(.failed, "the app did not open the draft") }
+            return ("url_draft", args?.handle)
         default:
             throw ActFailure(.unsupported, "\(op.rawValue) is not an adapter op")
         }
+    }
+}
+
+/// Contacts for message drafts (ADR-0027): a spoken name → the matching people's phones and emails. Read on the Mac
+/// only; never sent to the cloud on the fast path.
+enum ContactsLookup {
+    static func find(_ name: String) async throws -> [ContactMatch] {
+        let store = CNContactStore()
+        switch CNContactStore.authorizationStatus(for: .contacts) {
+        case .authorized, .limited: break
+        case .notDetermined:
+            guard try await store.requestAccess(for: .contacts) else {
+                throw ActFailure(.permissionMissing, "access to Contacts was not given")
+            }
+        default:
+            throw ActFailure(.permissionMissing, "VoxOS has no access to Contacts")
+        }
+        let keys: [CNKeyDescriptor] = [
+            CNContactGivenNameKey as CNKeyDescriptor, CNContactFamilyNameKey as CNKeyDescriptor,
+            CNContactNicknameKey as CNKeyDescriptor, CNContactPhoneNumbersKey as CNKeyDescriptor,
+            CNContactEmailAddressesKey as CNKeyDescriptor,
+        ]
+        let people = try store.unifiedContacts(
+            matching: CNContact.predicateForContacts(matchingName: name), keysToFetch: keys)
+        let want = name.lowercased()
+        var out: [ContactMatch] = []
+        for c in people {
+            let full = [c.givenName, c.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+            // The whole spoken name must be the person's name, first name or nickname (not a substring).
+            guard [full, c.givenName, c.nickname, c.familyName].contains(where: { $0.lowercased() == want }) else {
+                continue
+            }
+            for p in c.phoneNumbers {
+                guard let digits = phoneDigits(p.value.stringValue) else { continue }
+                out.append(ContactMatch(name: full, handle: digits, label: label(p.label)))
+            }
+            for e in c.emailAddresses {
+                out.append(ContactMatch(name: full, handle: e.value as String, label: label(e.label)))
+            }
+        }
+        return out
+    }
+
+    static func label(_ raw: String?) -> String {
+        raw.map { CNLabeledValue<NSString>.localizedString(forLabel: $0) } ?? ""
+    }
+
+    /// Digits with the country code. A number without one is completed only for the user's own region when it is
+    /// unambiguous (India: 10 digits, or 0 + 10); otherwise nil (not a guess).
+    static func phoneDigits(_ s: String, region: String? = Locale.current.region?.identifier) -> String? {
+        let digits = s.filter(\.isNumber)
+        if s.trimmingCharacters(in: .whitespaces).hasPrefix("+") { return digits.count >= 8 ? digits : nil }
+        if digits.hasPrefix("00"), digits.count >= 10 { return String(digits.dropFirst(2)) }
+        if region == "IN" {
+            if digits.count == 10 { return "91" + digits }
+            if digits.count == 11, digits.hasPrefix("0") { return "91" + digits.dropFirst() }
+            if digits.count == 12, digits.hasPrefix("91") { return digits }
+        }
+        return nil
     }
 }

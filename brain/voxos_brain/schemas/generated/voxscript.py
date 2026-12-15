@@ -27,6 +27,9 @@ class VoxOp(StrEnum):
     media_play = "media.play"
     media_pause = "media.pause"
     mail_draft = "mail.draft"
+    settings_open = "settings.open"
+    message_draft = "message.draft"
+    document_create = "document.create"
 
 
 class VoxArgs(BaseModel):
@@ -86,9 +89,28 @@ class VoxArgs(BaseModel):
         str | None, Field(description="folder.open: an absolute folder path")
     ] = None
     to: Annotated[
-        str | None, Field(description="mail.draft: the recipient as said (never sent)")
+        str | None,
+        Field(
+            description="mail.draft: the recipient address (never sent); message.draft: the contact's name as found in Contacts"
+        ),
     ] = None
     subject: Annotated[str | None, Field(description="mail.draft: subject")] = None
+    pane: Annotated[
+        str | None,
+        Field(
+            description="settings.open: the System Settings extension id (com.apple.wifi-settings-extension)"
+        ),
+    ] = None
+    pane_title: Annotated[
+        str | None,
+        Field(description="settings.open: the pane's window title, for verification"),
+    ] = None
+    handle: Annotated[
+        str | None,
+        Field(
+            description="message.draft: the recipient's phone (digits, with country code) or email, from Contacts"
+        ),
+    ] = None
 
 
 class VoxStep(BaseModel):

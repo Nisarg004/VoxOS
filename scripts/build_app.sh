@@ -49,6 +49,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<string>VoxOS listens to your voice commands while you hold push-to-talk.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>VoxOS controls scriptable apps (like Finder or Mail) when you ask it to.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>VoxOS finds the person you name in a message (for example "Ravi ko WhatsApp pe likho …") to open a draft to them. Nothing is sent without you.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>VoxOS adds reminders when you ask it to, and reads back the one it added.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

@@ -59,7 +59,10 @@
         "folder.open",
         "media.play",
         "media.pause",
-        "mail.draft"
+        "mail.draft",
+        "settings.open",
+        "message.draft",
+        "document.create"
       ]
     },
     "VoxArgs": {
@@ -131,11 +134,23 @@
         },
         "to": {
           "type": "string",
-          "description": "mail.draft: the recipient as said (never sent)"
+          "description": "mail.draft: the recipient address (never sent); message.draft: the contact's name as found in Contacts"
         },
         "subject": {
           "type": "string",
           "description": "mail.draft: subject"
+        },
+        "pane": {
+          "type": "string",
+          "description": "settings.open: the System Settings extension id (com.apple.wifi-settings-extension)"
+        },
+        "pane_title": {
+          "type": "string",
+          "description": "settings.open: the pane's window title, for verification"
+        },
+        "handle": {
+          "type": "string",
+          "description": "message.draft: the recipient's phone (digits, with country code) or email, from Contacts"
         }
       },
       "additionalProperties": false

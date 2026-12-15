@@ -133,7 +133,7 @@ public actor FastExecutor {
                 ok, "workspace", ok ? "\(browser) launched with the page" : nil, value: url,
                 error: ok ? nil : "the browser did not come to the front")
         case .notesCreate, .remindersCreate, .calendarCreate, .textInsert, .folderOpen, .mediaPlay, .mediaPause,
-            .mailDraft:
+            .mailDraft, .settingsOpen, .documentCreate, .messageDraft:
             return await runAdapter(step, trace: trace)
         case .menuInvoke:
             return await runMenu(step, trace: trace)
@@ -217,6 +217,14 @@ public actor FastExecutor {
         let waitFinder =
             step.op == .folderOpen && !finderFront
             ? WorkspaceEvent(NSWorkspace.didActivateApplicationNotification, bundleID: Self.finder) : nil
+        // Settings, messaging and document apps come to the front: waited for by event, never polled.
+        let appWaiter: WorkspaceEvent? = await {
+            guard [.settingsOpen, .messageDraft, .documentCreate].contains(step.op), let app = step.app else {
+                return nil
+            }
+            let front = await MainActor.run { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app }
+            return front ? nil : WorkspaceEvent(NSWorkspace.didActivateApplicationNotification, bundleID: app)
+        }()
         let r = await act(
             step, Action.make(type: .adapter, bundleID: step.app, value: step.op.rawValue, script: args))
         let channel = r.method ?? "adapter"
@@ -265,12 +273,52 @@ public actor FastExecutor {
             }
             return trace(
                 ok, channel, ok ? "Finder window \(name)" : nil, value, ok ? nil : "no Finder window for \(name)")
+        case .settingsOpen:
+            if let appWaiter { _ = await appWaiter.wait(timeout: .seconds(5)) }
+            let want = Self.titleKey(a?.paneTitle ?? "")
+            let pid = await MainActor.run {
+                NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == step.app }?.processIdentifier
+            }
+            guard let pid else { return trace(false, channel, nil, value, "System Settings is not running") }
+            let ok = await Self.axWait(pid: pid, timeout: .seconds(3)) {
+                Self.titleKey(Self.focusedWindowTitle(pid: pid) ?? "") == want
+            }
+            return trace(
+                ok, channel, ok ? "Settings window \(a?.paneTitle ?? "")" : nil, value,
+                ok ? nil : "System Settings did not show \(a?.paneTitle ?? "the pane")")
+        case .documentCreate:
+            let lib = ActionExecutor.documentApps[step.app ?? ""] ?? ""
+            let text = await MainActor.run { try? ScriptLibrary.shared.call(lib, "doc_text", [value]) }
+            let want = a?.text ?? ""
+            let ok = text != nil && (want.isEmpty || Self.loose(text ?? "").contains(Self.loose(want)))
+            if let appWaiter { _ = await appWaiter.wait(timeout: .seconds(5)) }
+            return trace(
+                ok, channel, ok ? "document \(value) read back" : nil, value,
+                ok ? nil : "the new document could not be read back")
+        case .messageDraft:
+            // Proof = the text is in the app's focused text field (the chat's composer). Nothing is sent.
+            if let appWaiter { _ = await appWaiter.wait(timeout: .seconds(8)) }
+            let pid = await MainActor.run { AppInstances.user(step.app ?? "").first?.processIdentifier }
+            guard let pid else { return trace(false, channel, nil, nil, "\(step.appName ?? "the app") is not running") }
+            let want = Self.loose(a?.text ?? "")
+            let ok = await Self.axWait(pid: pid, timeout: .seconds(5)) {
+                guard let el = TextInsert.focused(pid: pid), let v = TextInsert.value(el) else { return false }
+                return Self.loose(v).contains(want)
+            }
+            return trace(
+                ok, channel, ok ? "draft text in the composer (not sent)" : nil, nil,
+                ok ? nil : "I couldn't see the draft in \(step.appName ?? "the app")'s message box")
         default:
             return trace(false, channel, nil, nil, "not an adapter op")
         }
     }
 
     static let finder = "com.apple.finder"
+
+    /// Window titles compared loosely ("Wi‑Fi" has a non-breaking hyphen; "&" vs "and").
+    static func titleKey(_ s: String) -> String {
+        loose(s.replacingOccurrences(of: "\u{2011}", with: "-").replacingOccurrences(of: "&", with: "and"))
+    }
 
     /// The search words of a search URL (`q`, `search_query`), lower case; nil for other URLs.
     static func queryWords(_ url: String) -> String? {

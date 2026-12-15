@@ -11,6 +11,10 @@ public struct FastCompiler: Sendable {
         case pass(String)
         /// A menu command for an app whose menus aren't read yet: read them, then compile again.
         case needMenus(String)
+        /// A person named in a message: look them up in Contacts, then compile again (ADR-0027).
+        case needContact(String)
+        /// Two or more contacts (or numbers) match the name: the user picks one, never a guess.
+        case askContact(name: String, options: [ContactMatch])
     }
 
     public let index: AppIndex
@@ -22,10 +26,13 @@ public struct FastCompiler: Sendable {
     /// `taskApp`: the app the command is said in (frontmost or pinned); math is left to Calculator there.
     public func compile(
         _ text: String, id: String, taskApp: String? = nil, resolved: [String: String] = [:],
-        menus: [String: [MenuItemInfo]] = [:], running: Set<String> = [], now: Date = Date()
+        menus: [String: [MenuItemInfo]] = [:], running: Set<String> = [], now: Date = Date(),
+        contacts: [String: [ContactMatch]] = [:]
     ) -> Outcome {
         // Adapter commands carry free text across commas ("…, ABC likho, kal lecture hai, save karo"): whole first.
-        if let adapted = adapterProgram(text, id: id, taskApp: taskApp, running: running, now: now) {
+        if let adapted = adapterProgram(
+            text, id: id, taskApp: taskApp, running: running, now: now, resolved: resolved, contacts: contacts)
+        {
             return adapted
         }
         let clauses = Self.clauses(text)
@@ -337,12 +344,14 @@ extension VoxArgs {
         url: String? = nil, expression: String? = nil, level: Int? = nil, delta: Int? = nil, muted: Bool? = nil,
         command: String? = nil, menuTitles: [String]? = nil, menuPath: [String]? = nil, text: String? = nil,
         title: String? = nil, due: String? = nil, start: String? = nil, durationMin: Int? = nil, path: String? = nil,
-        to: String? = nil, subject: String? = nil
+        to: String? = nil, subject: String? = nil, pane: String? = nil, paneTitle: String? = nil,
+        handle: String? = nil
     ) {
         self.init(
-            command: command, delta: delta, due: due, durationMin: durationMin, expression: expression, level: level,
-            menuPath: menuPath, menuTitles: menuTitles, muted: muted, path: path, start: start, subject: subject,
-            text: text, title: title, to: to, url: url)
+            command: command, delta: delta, due: due, durationMin: durationMin, expression: expression,
+            handle: handle, level: level, menuPath: menuPath, menuTitles: menuTitles, muted: muted, pane: pane,
+            paneTitle: paneTitle, path: path, start: start, subject: subject, text: text, title: title, to: to, url: url
+        )
     }
 }
 

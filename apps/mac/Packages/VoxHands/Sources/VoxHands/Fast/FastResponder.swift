@@ -100,12 +100,26 @@ public actor FastResponder {
         func compileNow() -> FastCompiler.Outcome {
             compiler.compile(
                 request.text, id: request.commandID, taskApp: taskApp, resolved: request.resolved ?? [:],
-                menus: menuItems, running: running)
+                menus: menuItems, running: running, contacts: contacts)
         }
+        var contacts: [String: [ContactMatch]] = [:]
         var outcome = compileNow()
-        for _ in 0..<3 {  // a menu command for an app whose menus aren't read yet
-            guard case .needMenus(let bundle) = outcome else { break }
-            menuItems[bundle] = await menus.items(bundleID: bundle) ?? []
+        for _ in 0..<3 {  // menus not read yet, or a person to look up in Contacts (ADR-0027)
+            if case .needMenus(let bundle) = outcome {
+                menuItems[bundle] = await menus.items(bundleID: bundle) ?? []
+            } else if case .needContact(let name) = outcome {
+                do {
+                    contacts[name.lowercased()] = try await ContactsLookup.find(name)
+                } catch let f as ActFailure {
+                    outcome = .pass("contacts: \(f.message)")
+                    break
+                } catch {
+                    outcome = .pass("contacts: \(error)")
+                    break
+                }
+            } else {
+                break
+            }
             outcome = compileNow()
         }
         if case .pass(let why) = outcome, why.hasPrefix("no app named"),
@@ -130,6 +144,17 @@ public actor FastResponder {
             return result(.pass, reason: why)
         case .needMenus(let bundle):
             return result(.pass, reason: "menus of \(bundle) unreadable")
+        case .needContact(let name):
+            return result(.pass, reason: "contact \(name) not looked up")
+        case .askContact(let name, let options):
+            // Same one-word question as two apps: the pick comes back as `resolved[name] = "contact:<handle>"`.
+            return result(
+                .ask, reason: "\(options.count) numbers or people match \(name)", askName: name,
+                options: options.map { o in
+                    let tail = o.handle.contains("@") ? o.handle : "…" + String(o.handle.suffix(4))
+                    let label = o.label.isEmpty ? "" : " \(o.label)"
+                    return FastOption(bundleID: "contact:" + o.handle, name: "\(o.name)\(label) \(tail)", score: 1)
+                })
         case .ask(let name, let options):
             return result(
                 .ask, reason: "two apps match \(name)", askName: name,

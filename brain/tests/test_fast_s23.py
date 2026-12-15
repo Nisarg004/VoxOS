@@ -35,6 +35,9 @@ def test_every_adapter_op_has_words() -> None:
         VoxOp.media_play,
         VoxOp.media_pause,
         VoxOp.mail_draft,
+        VoxOp.settings_open,
+        VoxOp.document_create,
+        VoxOp.message_draft,
     }
     assert adapters <= set(ADAPTER_WORDS)
 
@@ -63,3 +66,13 @@ def test_typing_a_command_with_a_risky_verb_goes_to_the_planner() -> None:
     me = SimpleNamespace(risk=RiskGate(), bundle_id=None)
     cmd = SimpleNamespace(original="Type Ravi Kumar as the name and submit the form")
     assert TaskRunner._fast_risk(me, p, cmd) is None  # type: ignore[arg-type]
+
+
+def test_a_message_draft_is_low_risk_but_its_words_never_send() -> None:
+    """S23b: a WhatsApp / Messages draft is not a send (the app policy's "send" must not match its words)."""
+    for app in ("net.whatsapp.WhatsApp", "com.apple.MobileSMS"):
+        p = assess(
+            program("message.draft", app, text="please send the file", to="Ravi", handle="919800000000")
+        )
+        assert p is not None and p.steps[0].risk == Risk.low
+    assert "send" not in ADAPTER_WORDS[VoxOp.message_draft].replace("sending", "")

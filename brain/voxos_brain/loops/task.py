@@ -163,6 +163,9 @@ ADAPTER_WORDS: dict[VoxOp, str] = {
     VoxOp.media_pause: "pause music in {app}",
     VoxOp.mail_draft: "create an email draft in Mail",
     VoxOp.url_open: "open a web page",
+    VoxOp.settings_open: "open a pane in System Settings",
+    VoxOp.document_create: "create a new document in {app}",
+    VoxOp.message_draft: "write a draft in {app} without sending it",
 }
 
 

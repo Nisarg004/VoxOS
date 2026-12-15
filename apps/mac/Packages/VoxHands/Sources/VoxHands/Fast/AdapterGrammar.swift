@@ -16,7 +16,8 @@ extension FastCompiler {
     ]
 
     func adapterProgram(
-        _ text: String, id: String, taskApp: String?, running: Set<String>, now: Date
+        _ text: String, id: String, taskApp: String?, running: Set<String>, now: Date,
+        resolved: [String: String] = [:], contacts: [String: [ContactMatch]] = [:]
     ) -> Outcome? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
@@ -25,6 +26,33 @@ extension FastCompiler {
         let lang = hindi ? "hinglish" : "en"
         func program(_ steps: [VoxStep], _ speak: String) -> Outcome {
             .program(VoxScript(id: id, lang: lang, speak: speak, steps: steps, tier: "t0", utterance: text))
+        }
+        // S23b (ADR-0027) first: "Ravi ko WhatsApp pe X likho" and "Word mein X likho" end like a write command.
+        if let m = Self.messageCommand(t) {
+            return messageProgram(m, resolved: resolved, contacts: contacts, hindi: hindi).map {
+                switch $0 {
+                case .steps(let steps, let said): return program(steps, said)
+                case .outcome(let o): return o
+                }
+            }
+        }
+        if let d = Self.documentCommand(t) {
+            let steps = [
+                VoxStep(
+                    after: nil, app: d.id, appName: d.name, args: nil, id: "s1", op: .appOpen, reversible: true,
+                    risk: .low),
+                VoxStep(
+                    after: nil, app: d.id, appName: d.name, args: d.text.isEmpty ? nil : VoxArgs(text: d.text),
+                    id: "s2", op: .documentCreate, reversible: true, risk: .low),
+            ]
+            return program(steps, hindi ? "\(d.name) mein naya document khul gaya" : "New \(d.name) document")
+        }
+        if let p = Self.settingsPane(t) {
+            let step = VoxStep(
+                after: nil, app: "com.apple.systempreferences", appName: "System Settings",
+                args: VoxArgs(pane: p.id, paneTitle: p.title), id: "s1", op: .settingsOpen, reversible: true,
+                risk: .low)
+            return program([step], hindi ? "\(p.title) settings khul gayi" : "\(p.title) settings")
         }
         if let w = Self.writeCommand(t) {
             return writeProgram(w, taskApp: taskApp, running: running, hindi: hindi).map { program($0.0, $0.1) }
@@ -69,6 +97,41 @@ extension FastCompiler {
             return program([step], hindi ? "Draft taiyaar hai, bheja nahi" : "Draft ready, not sent")
         }
         return nil
+    }
+
+    // MARK: Message drafts (ADR-0027)
+
+    func messageProgram(
+        _ m: MessageCommand, resolved: [String: String], contacts: [String: [ContactMatch]], hindi: Bool
+    ) -> MenuCompiled? {
+        let key = m.name.lowercased()
+        var match: ContactMatch?
+        if let pick = resolved[m.name] ?? resolved[key], pick.hasPrefix("contact:") {
+            let handle = String(pick.dropFirst("contact:".count))
+            match =
+                (contacts[key] ?? []).first { $0.handle == handle }
+                ?? ContactMatch(
+                    name: m.name, handle: handle, label: "")
+        } else {
+            guard let found = contacts[key] else { return .outcome(.needContact(m.name)) }
+            // WhatsApp needs a phone number; Messages takes a phone or an email.
+            let usable = m.app == Self.whatsapp ? found.filter { !$0.handle.contains("@") } : found
+            if usable.isEmpty { return .outcome(.pass("no contact with a usable number for \(m.name)")) }
+            if usable.count > 1 { return .outcome(.askContact(name: m.name, options: usable)) }
+            match = usable[0]
+        }
+        guard let match else { return nil }
+        let appName = m.app == Self.whatsapp ? "WhatsApp" : "Messages"
+        let step = VoxStep(
+            after: nil, app: m.app, appName: appName,
+            args: VoxArgs(text: m.text, to: match.name, handle: match.handle), id: "s1", op: .messageDraft,
+            reversible: true, risk: .low)
+        let said =
+            hindi
+            ? "\(match.name) ke liye \(appName) mein draft taiyaar hai, bheja nahi"
+                + (m.saidSend ? ". Bhejne ke liye 'bhej do' kahiye" : "")
+            : "Draft for \(match.name) is ready in \(appName), not sent" + (m.saidSend ? ". Say 'send it' to send" : "")
+        return .steps([step], said)
     }
 
     // MARK: Writing text

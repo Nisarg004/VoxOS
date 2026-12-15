@@ -1624,12 +1624,18 @@ public struct VoxArgs: Codable, Equatable, Sendable {
     /// calendar.create: minutes (default 60)
     public let durationMin: Int?
     public let expression: String?
+    /// message.draft: the recipient's phone (digits, with country code) or email, from Contacts
+    public let handle: String?
     public let level: Int?
     /// menu.invoke: the item's path when it was found at compile time
     public let menuPath: [String]?
     /// menu.invoke: candidate item titles, in order (normalised, lower case)
     public let menuTitles: [String]?
     public let muted: Bool?
+    /// settings.open: the System Settings extension id (com.apple.wifi-settings-extension)
+    public let pane: String?
+    /// settings.open: the pane's window title, for verification
+    public let paneTitle: String?
     /// folder.open: an absolute folder path
     public let path: String?
     /// calendar.create: local date-time ISO 8601 without zone
@@ -1641,7 +1647,8 @@ public struct VoxArgs: Codable, Equatable, Sendable {
     public let text: String?
     /// reminders.create / calendar.create: the item's title; notes.create: the first line
     public let title: String?
-    /// mail.draft: the recipient as said (never sent)
+    /// mail.draft: the recipient address (never sent); message.draft: the contact's name as
+    /// found in Contacts
     public let to: String?
     public let url: String?
 
@@ -1651,10 +1658,13 @@ public struct VoxArgs: Codable, Equatable, Sendable {
         case due = "due"
         case durationMin = "duration_min"
         case expression = "expression"
+        case handle = "handle"
         case level = "level"
         case menuPath = "menu_path"
         case menuTitles = "menu_titles"
         case muted = "muted"
+        case pane = "pane"
+        case paneTitle = "pane_title"
         case path = "path"
         case start = "start"
         case subject = "subject"
@@ -1664,16 +1674,19 @@ public struct VoxArgs: Codable, Equatable, Sendable {
         case url = "url"
     }
 
-    public init(command: String?, delta: Int?, due: String?, durationMin: Int?, expression: String?, level: Int?, menuPath: [String]?, menuTitles: [String]?, muted: Bool?, path: String?, start: String?, subject: String?, text: String?, title: String?, to: String?, url: String?) {
+    public init(command: String?, delta: Int?, due: String?, durationMin: Int?, expression: String?, handle: String?, level: Int?, menuPath: [String]?, menuTitles: [String]?, muted: Bool?, pane: String?, paneTitle: String?, path: String?, start: String?, subject: String?, text: String?, title: String?, to: String?, url: String?) {
         self.command = command
         self.delta = delta
         self.due = due
         self.durationMin = durationMin
         self.expression = expression
+        self.handle = handle
         self.level = level
         self.menuPath = menuPath
         self.menuTitles = menuTitles
         self.muted = muted
+        self.pane = pane
+        self.paneTitle = paneTitle
         self.path = path
         self.start = start
         self.subject = subject
@@ -1693,14 +1706,17 @@ public enum VoxOp: String, Codable, Equatable, Sendable {
     case audioVolumeSet = "audio.volume_set"
     case audioVolumeStep = "audio.volume_step"
     case calendarCreate = "calendar.create"
+    case documentCreate = "document.create"
     case folderOpen = "folder.open"
     case mailDraft = "mail.draft"
     case mathEval = "math.eval"
     case mediaPause = "media.pause"
     case mediaPlay = "media.play"
     case menuInvoke = "menu.invoke"
+    case messageDraft = "message.draft"
     case notesCreate = "notes.create"
     case remindersCreate = "reminders.create"
+    case settingsOpen = "settings.open"
     case textInsert = "text.insert"
     case urlOpen = "url.open"
 }
