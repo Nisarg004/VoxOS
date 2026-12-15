@@ -108,15 +108,9 @@ public actor FastResponder {
             if case .needMenus(let bundle) = outcome {
                 menuItems[bundle] = await menus.items(bundleID: bundle) ?? []
             } else if case .needContact(let name) = outcome {
-                do {
-                    contacts[name.lowercased()] = try await ContactsLookup.find(name)
-                } catch let f as ActFailure {
-                    outcome = .pass("contacts: \(f.message)")
-                    break
-                } catch {
-                    outcome = .pass("contacts: \(error)")
-                    break
-                }
+                // No access to Contacts reads as "nobody found": WhatsApp then uses its own chat titles; Messages
+                // passes (ADR-0027 §6).
+                contacts[name.lowercased()] = (try? await ContactsLookup.find(name)) ?? []
             } else {
                 break
             }

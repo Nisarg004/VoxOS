@@ -442,6 +442,18 @@ extension ActionExecutor {
             let ok = await MainActor.run { NSWorkspace.shared.open(url) }
             guard ok else { throw ActFailure(.failed, "System Settings did not open \(pane)") }
             return ("workspace_settings_url", pane)
+        case .messageDraft where args?.handle == nil && action.bundleID == "net.whatsapp.WhatsApp":
+            // By chat title in WhatsApp's own list (no number from Contacts).
+            guard let name = args?.to, let text = args?.text, !text.isEmpty else {
+                throw ActFailure(.failed, "message.draft needs a chat name and text")
+            }
+            let pid = try targetPID(for: action)
+            _ = await MainActor.run { AppInstances.user("net.whatsapp.WhatsApp").first?.activate() }
+            try WhatsAppChat.open(name, pid: pid)
+            let want = WhatsAppChat.key(name)
+            guard await FastExecutor.axWait(pid: pid, timeout: .seconds(3), { WhatsAppChat.openChat(pid: pid) == want })
+            else { throw ActFailure(.failed, "the chat \(name) did not open") }
+            return ("ax_whatsapp_chat", try WhatsAppChat.type(text, pid: pid))
         case .messageDraft:
             guard let url = MessageURL.make(app: action.bundleID, handle: args?.handle, text: args?.text) else {
                 throw ActFailure(.failed, "message.draft needs a recipient and text")
@@ -511,5 +523,98 @@ enum ContactsLookup {
             if digits.count == 12, digits.hasPrefix("91") { return digits }
         }
         return nil
+    }
+}
+
+/// WhatsApp by chat title (ADR-0027 §6): when Contacts has no number for the name, the chat in WhatsApp's own list
+/// whose title is exactly the spoken name ("my notes" = "My notes (You)") is opened through AX, and the draft text is
+/// put in its message box. Enter is never pressed. Only chats visible in the list are found (else the planner).
+enum WhatsAppChat {
+    static let headerID = "NavigationBar_HeaderViewButton"
+    static let composerID = "ChatBar_ComposerTextView"
+
+    /// "‎My notes (You)" → "my notes": no direction marks, no "(You)", case and spaces folded.
+    static func key(_ s: String) -> String {
+        let cleaned = s.replacingOccurrences(of: "\u{200E}", with: "").replacingOccurrences(of: "\u{200F}", with: "")
+            .replacingOccurrences(of: "\\(\\s*you\\s*\\)", with: "", options: [.regularExpression, .caseInsensitive])
+        return cleaned.lowercased().components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    static func attr(_ e: AXUIElement, _ name: String) -> String? {
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success else { return nil }
+        return v as? String
+    }
+
+    static func children(_ e: AXUIElement) -> [AXUIElement] {
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &v) == .success else { return [] }
+        return (v as? [AXUIElement]) ?? []
+    }
+
+    static func walk(_ e: AXUIElement, depth: Int = 0, into out: inout [AXUIElement]) {
+        out.append(e)
+        guard depth < 30, out.count < 3000 else { return }
+        for c in children(e) { walk(c, depth: depth + 1, into: &out) }
+    }
+
+    static func window(pid: pid_t) -> AXUIElement? {
+        let app = AXUIElementCreateApplication(pid)
+        var v: CFTypeRef?
+        for a in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+            if AXUIElementCopyAttributeValue(app, a as CFString, &v) == .success, let v,
+                CFGetTypeID(v) == AXUIElementGetTypeID()
+            {
+                return (v as! AXUIElement)
+            }
+        }
+        return nil
+    }
+
+    /// The title of the chat that is open (its header), as a key.
+    static func openChat(pid: pid_t) -> String? {
+        guard let w = window(pid: pid) else { return nil }
+        var all: [AXUIElement] = []
+        walk(w, into: &all)
+        guard let h = all.first(where: { attr($0, kAXIdentifierAttribute) == headerID }) else { return nil }
+        return [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].compactMap { attr(h, $0) }
+            .map(key).first { !$0.isEmpty }
+    }
+
+    static func composer(pid: pid_t) -> AXUIElement? {
+        guard let w = window(pid: pid) else { return nil }
+        var all: [AXUIElement] = []
+        walk(w, into: &all)
+        return all.first { attr($0, kAXIdentifierAttribute) == composerID }
+    }
+
+    /// Opens the chat titled `name` (exactly one row; two → refused) unless it is already open.
+    static func open(_ name: String, pid: pid_t) throws {
+        let want = key(name)
+        if openChat(pid: pid) == want { return }
+        guard let w = window(pid: pid) else { throw ActFailure(.notFound, "WhatsApp has no window") }
+        var all: [AXUIElement] = []
+        walk(w, into: &all)
+        let rows = all.filter { e in
+            attr(e, kAXIdentifierAttribute) != headerID
+                && [kAXTitleAttribute, kAXDescriptionAttribute].compactMap { attr(e, $0) }
+                    .contains { key($0) == want || key($0.components(separatedBy: ",").first ?? "") == want }
+        }
+        guard !rows.isEmpty else { throw ActFailure(.notFound, "no chat named \(name) in WhatsApp's list") }
+        guard rows.count == 1 else { throw ActFailure(.failed, "\(rows.count) chats are named \(name): say which one") }
+        try AXActions.perform(rows[0], kAXPressAction)
+    }
+
+    /// Puts the text in the open chat's message box (at the cursor). Never presses Enter.
+    static func type(_ text: String, pid: pid_t) throws -> String {
+        guard let box = composer(pid: pid) else { throw ActFailure(.notFound, "no message box in WhatsApp") }
+        AXUIElementSetAttributeValue(box, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        if ActionExecutor.isSecure(box) { throw ActFailure(.handoffRequiredSecureField, "secure field") }
+        let err = AXUIElementSetAttributeValue(box, kAXSelectedTextAttribute as CFString, text as CFString)
+        guard err == .success else {
+            throw ActFailure(.failed, "typing into the message box failed (AXError \(err.rawValue))")
+        }
+        return attr(box, kAXValueAttribute) ?? ""
     }
 }

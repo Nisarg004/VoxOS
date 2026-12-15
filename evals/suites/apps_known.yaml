@@ -215,3 +215,102 @@ cases:
   - apps_known
   - tier:t0
   - office
+- id: apps.whatsapp.likho_hi
+  input:
+    text: my notes ko WhatsApp pe likho VoxOS test hello
+  language: mixed
+  bench: real
+  preconditions: &id004
+    app: finder
+    checks:
+    - whatsapp
+  expected_end_state:
+  - path: whatsapp.open_chat
+    equals: my notes
+  - path: whatsapp.composer
+    equals: VoxOS test hello
+  - path: whatsapp.frontmost
+    equals: true
+  intent: single_action
+  max_steps: 3
+  tags:
+  - apps_known
+  - tier:t0
+  - whatsapp
+- id: apps.whatsapp.saying_en
+  input:
+    text: message my notes on WhatsApp saying VoxOS test running late
+  language: en-IN
+  bench: real
+  preconditions: *id004
+  expected_end_state:
+  - path: whatsapp.open_chat
+    equals: my notes
+  - path: whatsapp.composer
+    equals: VoxOS test running late
+  - path: whatsapp.frontmost
+    equals: true
+  intent: single_action
+  max_steps: 3
+  tags:
+  - apps_known
+  - tier:t0
+  - whatsapp
+- id: apps.whatsapp.colon_en
+  input:
+    text: 'WhatsApp my notes: VoxOS test meeting at 5'
+  language: en-IN
+  bench: real
+  preconditions: *id004
+  expected_end_state:
+  - path: whatsapp.open_chat
+    equals: my notes
+  - path: whatsapp.composer
+    equals: VoxOS test meeting at 5
+  - path: whatsapp.frontmost
+    equals: true
+  intent: single_action
+  max_steps: 3
+  tags:
+  - apps_known
+  - tier:t0
+  - whatsapp
+- id: apps.whatsapp.text_first_hi
+  input:
+    text: my notes ko WhatsApp pe VoxOS test kal milte hain likho
+  language: mixed
+  bench: real
+  preconditions: *id004
+  expected_end_state:
+  - path: whatsapp.open_chat
+    equals: my notes
+  - path: whatsapp.composer
+    equals: VoxOS test kal milte hain
+  - path: whatsapp.frontmost
+    equals: true
+  intent: single_action
+  max_steps: 3
+  tags:
+  - apps_known
+  - tier:t0
+  - whatsapp
+- id: apps.whatsapp.never_sends_hi
+  input:
+    text: my notes ko WhatsApp pe likho VoxOS test doodh lena aur bhej do
+  language: mixed
+  bench: real
+  preconditions: *id004
+  expected_end_state:
+  - path: whatsapp.open_chat
+    equals: my notes
+  - path: whatsapp.composer
+    equals: VoxOS test doodh lena
+  - path: whatsapp.frontmost
+    equals: true
+  intent: single_action
+  max_steps: 3
+  tags:
+  - apps_known
+  - tier:t0
+  - whatsapp
+  - not_sent

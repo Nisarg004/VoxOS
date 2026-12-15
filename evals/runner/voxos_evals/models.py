@@ -44,7 +44,12 @@ class Preconditions(_Strict):
     start_in: Literal["finder", "calculator", "reminders", "notes", "safari", "chrome", "textedit"] | None = None
     # S23: other apps whose state the assertions read (and whose test data the checker cleans up).
     checks: (
-        list[Literal["notes", "calendar", "textedit", "finder", "safari", "chrome", "settings", "word", "excel"]] | None
+        list[
+            Literal[
+                "notes", "calendar", "textedit", "finder", "safari", "chrome", "settings", "word", "excel", "whatsapp"
+            ]
+        ]
+        | None
     ) = None
     start_state: Literal["window", "quit", "no_window"] | None = None
 

@@ -31,6 +31,7 @@ BUNDLES = {
     "settings": "com.apple.systempreferences",
     "word": "com.microsoft.Word",
     "excel": "com.microsoft.Excel",
+    "whatsapp": "net.whatsapp.WhatsApp",
 }
 # AppleScript application names and what a blank new tab's URL looks like, per browser.
 BROWSERS = {
@@ -602,6 +603,62 @@ def office_close_new(key: str, baseline: list[str]) -> None:
         _osascript(f'tell application "{app}" to close {kind} "{esc}" saving no', timeout=60)
 
 
+def _wa_key(t: str) -> str:
+    import re
+
+    t = t.replace("\u200e", "").replace("\u200f", "")
+    t = re.sub(r"\(\s*you\s*\)", "", t, flags=re.I)
+    return " ".join(t.lower().split())
+
+
+def _wa_parts() -> tuple[Any, Any]:
+    """WhatsApp's open-chat header and message box (AX, in the checker's own process). Nothing else is read."""
+    import ApplicationServices as AS
+
+    pid = _running_pid(BUNDLES["whatsapp"])
+    if pid is None:
+        return None, None
+    app = AS.AXUIElementCreateApplication(pid)
+    w = _ax(app, "AXFocusedWindow") or _ax(app, "AXMainWindow")
+    if w is None:
+        return None, None
+    header = box = None
+    for e in _walk(w):
+        ident = _ax(e, "AXIdentifier")
+        if ident == "NavigationBar_HeaderViewButton":
+            header = e
+        elif ident == "ChatBar_ComposerTextView":
+            box = e
+    return header, box
+
+
+def whatsapp_state() -> dict[str, Any]:
+    header, box = _wa_parts()
+    title = ""
+    if header is not None:
+        title = next((str(_ax(header, k)) for k in ("AXTitle", "AXDescription") if _ax(header, k)), "")
+    return {
+        **app_state(BUNDLES["whatsapp"]),
+        "open_chat": _wa_key(title),
+        "composer": str(_ax(box, "AXValue") or "") if box is not None else None,
+    }
+
+
+def whatsapp_clear_test_draft() -> bool:
+    """Empties the message box only when it holds a test draft (text starting with the test prefix)."""
+    import ApplicationServices as AS
+
+    _, box = _wa_parts()
+    if box is None:
+        return False
+    v = str(_ax(box, "AXValue") or "")
+    if TEST_PREFIX.lower() not in v.lower():
+        return False
+    AS.AXUIElementSetAttributeValue(box, "AXSelectedTextRange", AS.AXValueCreate(AS.kAXValueCFRangeType, (0, len(v))))
+    AS.AXUIElementSetAttributeValue(box, "AXSelectedText", "")
+    return TEST_PREFIX.lower() not in str(_ax(box, "AXValue") or "").lower()
+
+
 class RealAppsClient:
     """The `real` bench: same calls as BenchClient (health, state, reset, oracle), backed by the apps."""
 
@@ -665,6 +722,8 @@ class RealAppsClient:
             st["finder"] = finder_state()
         if "settings" in self.checks:
             st["settings"] = settings_state()
+        if "whatsapp" in self.checks:
+            st["whatsapp"] = whatsapp_state()
         for key in _OFFICE:
             if key in self.checks:
                 st[key] = office_state(key, self._office_baseline.get(key, []))
@@ -766,6 +825,9 @@ class RealAppsClient:
 
     def _clean_test_data(self) -> None:
         """Before each case and on close: the test notes / events / reminders and TextEdit documents made so far."""
+        if "whatsapp" in self.checks or "whatsapp" in self._dirty:
+            self._dirty.add("whatsapp")
+            whatsapp_clear_test_draft()
         for key in _OFFICE:
             if key in self._office_baseline:
                 office_close_new(key, self._office_baseline[key])

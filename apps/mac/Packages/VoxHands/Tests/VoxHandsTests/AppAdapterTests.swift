@@ -101,12 +101,12 @@ struct AppAdapterTests {
 
     @Test func noUsableNumberPasses() {
         let mailOnly = ContactMatch(name: "Ravi Kumar", handle: "ravi@example.com", label: "home")
-        guard case .pass = compile("Ravi ko WhatsApp pe likho hi", contacts: ["ravi": [mailOnly]]) else {
-            Issue.record("WhatsApp needs a phone: should pass")
-            return
-        }
-        guard case .pass = compile("Ravi ko WhatsApp pe likho hi", contacts: ["ravi": []]) else {
-            Issue.record("no such contact: should pass")
+        // WhatsApp without a number: its own chat with exactly that title (no handle); Messages passes.
+        let chat = program(compile("Ravi ko WhatsApp pe likho hi", contacts: ["ravi": [mailOnly]]))
+        #expect(chat?.steps.first?.op == .messageDraft && chat?.steps.first?.args?.handle == nil)
+        #expect(chat?.steps.first?.args?.to == "Ravi")
+        guard case .pass = compile("iMessage Ravi that hi", contacts: ["ravi": []]) else {
+            Issue.record("Messages without a contact: should pass")
             return
         }
     }
@@ -127,6 +127,12 @@ struct AppAdapterTests {
     ])
     func notADraft(_ text: String) {
         #expect(program(compile(text, contacts: ["ravi": [Self.ravi]]))?.steps.first?.op != .messageDraft, "\(text)")
+    }
+
+    @Test func whatsAppChatTitles() {
+        #expect(WhatsAppChat.key("\u{200E}My notes (You)") == "my notes")
+        #expect(WhatsAppChat.key("my notes(you)") == "my notes")
+        #expect(WhatsAppChat.key("My notes 2") != "my notes")
     }
 
     @Test func messageURLs() {

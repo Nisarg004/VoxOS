@@ -304,7 +304,15 @@ public actor FastExecutor {
             let pid = await MainActor.run { AppInstances.user(step.app ?? "").first?.processIdentifier }
             guard let pid else { return trace(false, channel, nil, nil, "\(step.appName ?? "the app") is not running") }
             let want = Self.loose(a?.text ?? "")
+            // By chat title (no number): the open chat must be that one, and its message box must hold the text.
+            let chat = a?.handle == nil ? WhatsAppChat.key(a?.to ?? "") : nil
             let ok = await Self.axWait(pid: pid, timeout: .seconds(5)) {
+                if let chat {
+                    guard WhatsAppChat.openChat(pid: pid) == chat, let box = WhatsAppChat.composer(pid: pid),
+                        let v = TextInsert.value(box)
+                    else { return false }
+                    return Self.loose(v).contains(want)
+                }
                 guard let el = TextInsert.focused(pid: pid), let v = TextInsert.value(el) else { return false }
                 return Self.loose(v).contains(want)
             }

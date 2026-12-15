@@ -116,15 +116,21 @@ extension FastCompiler {
             guard let found = contacts[key] else { return .outcome(.needContact(m.name)) }
             // WhatsApp needs a phone number; Messages takes a phone or an email.
             let usable = m.app == Self.whatsapp ? found.filter { !$0.handle.contains("@") } : found
-            if usable.isEmpty { return .outcome(.pass("no contact with a usable number for \(m.name)")) }
+            if usable.isEmpty, m.app == Self.whatsapp {
+                // No number from Contacts: WhatsApp's own chat with exactly that title (checked when it runs).
+                match = ContactMatch(name: m.name, handle: "", label: "chat")
+            } else if usable.isEmpty {
+                return .outcome(.pass("no contact with a usable number for \(m.name)"))
+            }
             if usable.count > 1 { return .outcome(.askContact(name: m.name, options: usable)) }
-            match = usable[0]
+            if match == nil { match = usable[0] }
         }
         guard let match else { return nil }
         let appName = m.app == Self.whatsapp ? "WhatsApp" : "Messages"
         let step = VoxStep(
             after: nil, app: m.app, appName: appName,
-            args: VoxArgs(text: m.text, to: match.name, handle: match.handle), id: "s1", op: .messageDraft,
+            args: VoxArgs(text: m.text, to: match.name, handle: match.handle.isEmpty ? nil : match.handle), id: "s1",
+            op: .messageDraft,
             reversible: true, risk: .low)
         let said =
             hindi
