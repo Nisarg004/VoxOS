@@ -457,20 +457,50 @@ def textedit_state() -> dict[str, Any]:
     return {**app_state(BUNDLES["textedit"]), "text": text}
 
 
+def textedit_docs() -> list[str]:
+    out = _osascript(
+        'tell application "TextEdit"\nset AppleScript\'s text item delimiters to linefeed\n'
+        "return (name of every document) as text\nend tell"
+    )
+    return [n for n in out.splitlines() if n]
+
+
 def textedit_reset() -> None:
-    """TextEdit in front with one new, empty, unsaved document (the user's own documents are left alone: only
-    documents this checker made are closed, at the next reset/close)."""
+    """TextEdit in front with one new, empty document (document 1). The user's documents are left alone."""
     _osascript('tell application "TextEdit"\nactivate\nmake new document\nset text of document 1 to ""\nend tell')
     time.sleep(0.5)
 
 
-def textedit_close_mine() -> None:
-    """Closes untitled documents without saving: the ones this checker opened (they were empty) and what the case
-    typed into them. A saved (named) document of the user's is never touched."""
-    _osascript(
-        'tell application "TextEdit"\nrepeat with d in (every document whose path is missing value)\n'
-        "close d saving no\nend repeat\nend tell"
+def textedit_close_new(baseline: list[str]) -> list[str]:
+    """Closes, without saving, the documents that weren't open before the first TextEdit case (the checker's and
+    what the cases typed into them). TextEdit may already have autosaved them to iCloud: their files are listed,
+    never deleted here."""
+    made = [n for n in textedit_docs() if n not in baseline]
+    for name in made:
+        esc = name.replace("\\", "\\\\").replace('"', '\\"')
+        _osascript(f'tell application "TextEdit" to close (every document whose name is "{esc}") saving no')
+    return made
+
+
+# Search pages the suite opens (closed by the checker afterwards, front window only).
+TEST_URLS = ("google.com/search?q=weather", "youtube.com/results?search_query=lofi")
+
+
+def close_test_tabs(key: str) -> int:
+    name, _ = BROWSERS[key]
+    tests = " or ".join(f'u contains "{m}"' for m in TEST_URLS)
+    script = (
+        f'tell application "{name}"\nif (count windows) = 0 then return "none"\nset n to count tabs of front window\n'
+        f"repeat with i from n to 1 by -1\nset u to URL of tab i of front window\n"
+        f'if u is not missing value and ({tests}) then\nclose tab i of front window\nreturn "closed"\nend if\n'
+        'end repeat\nreturn "none"\nend tell'
     )
+    closed = 0
+    for _ in range(10):
+        if _osascript(script) != "closed":
+            break
+        closed += 1
+    return closed
 
 
 def finder_state() -> dict[str, Any]:
@@ -503,6 +533,9 @@ class RealAppsClient:
         # S23: other apps the case's assertions read (`checks` precondition), and what to clean up on close.
         self.checks: list[str] = []
         self._dirty: set[str] = set()
+        self._url_before: dict[str, str] = {}
+        self._textedit_baseline: list[str] | None = None
+        self.textedit_files_left: list[str] = []
 
     def _cleanup_browser(self) -> None:
         if self._browser is not None:
@@ -549,12 +582,28 @@ class RealAppsClient:
             if key in self.checks:
                 st.setdefault(key, browser_state(key))
                 st[key]["last_url"] = _last_tab_url(key)
+                st[key]["url_changed"] = st[key]["last_url"] != self._url_before.get(key)
         return {"state": st, "events": []}
 
     def reset(self, **params: Any) -> dict[str, Any]:
         self.checks = list(params.get("checks") or [])
+        if ("textedit" in self.checks or "textedit" in (params.get("app"), params.get("start_in"))) and (
+            self._textedit_baseline is None
+        ):
+            self._textedit_baseline = textedit_docs()  # the user's documents before any TextEdit case
         self._clean_test_data()
         out = self._reset_app(**params)
+        for key in BROWSERS:
+            if key in self.checks:
+                close_test_tabs(key)
+                self._url_before[key] = _last_tab_url(key)
+        if "finder" in self.checks:  # a known front window (Home) that no case's folder is
+            subprocess.run(["/usr/bin/open", _home()], check=False)
+            time.sleep(0.8)
+        if "textedit" in self.checks and params.get("app") != "textedit":
+            self._dirty.add("textedit")
+            textedit_reset()  # a fresh empty document 1, then the start app comes back in front
+            app_reset(BUNDLES[params.get("app") or "finder"], "window")
         start, start_state = params.get("start_in"), params.get("start_state")
         if start and start_state:  # the app in front when the command is given (set up last)
             if start not in BUNDLES:
@@ -614,9 +663,11 @@ class RealAppsClient:
         if "calendar" in self.checks or "calendar" in self._dirty:
             self._dirty.add("calendar")
             _osascript(_CALENDAR_DELETE, timeout=60)
-        if "textedit" in self._dirty or "textedit" in self.checks:
+        if ("textedit" in self._dirty or "textedit" in self.checks) and self._textedit_baseline is not None:
             self._dirty.add("textedit")
-            textedit_close_mine()
+            for name in textedit_close_new(self._textedit_baseline):
+                if name not in self.textedit_files_left:
+                    self.textedit_files_left.append(name)
 
     def oracle(self, body: dict[str, Any]) -> dict[str, Any]:
         raise BenchError("real apps have no oracle")
@@ -643,5 +694,15 @@ class RealAppsClient:
         try:
             self.checks = []
             self._clean_test_data()
+            for key in self._url_before:
+                close_test_tabs(key)
         except BenchError:
             pass
+        if self.textedit_files_left:
+            import sys
+
+            print(
+                "TextEdit documents the run made (closed; may remain as autosaved files in iCloud TextEdit): "
+                + ", ".join(self.textedit_files_left),
+                file=sys.stderr,
+            )

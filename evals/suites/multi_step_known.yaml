@@ -88,6 +88,8 @@ cases:
     equals: VoxOS test दूध लेना
   - path: notes.frontmost
     equals: true
+  - path: notes_items.first_body
+    contains: VoxOS test दूध लेना
   intent: multi_step
   max_steps: 5
   tags:
@@ -131,6 +133,8 @@ cases:
     equals: VoxOS test project ideas
   - path: notes.frontmost
     equals: true
+  - path: notes_items.first_body
+    contains: VoxOS test project ideas
   intent: multi_step
   max_steps: 5
   tags:
@@ -198,7 +202,7 @@ cases:
     - textedit
   expected_end_state:
   - path: textedit.text
-    contains: VoxOS test meeting at 5
+    equals: VoxOS test meeting at 5
   - path: textedit.frontmost
     equals: true
   intent: multi_step
@@ -215,7 +219,9 @@ cases:
   preconditions: *id003
   expected_end_state:
   - path: textedit.text
-    contains: VoxOS test hello from VoxOS
+    equals: VoxOS test hello from VoxOS
+  - path: textedit.frontmost
+    equals: true
   intent: multi_step
   max_steps: 5
   tags:
@@ -231,7 +237,7 @@ cases:
     app: textedit
   expected_end_state:
   - path: textedit.text
-    contains: VoxOS test hello world
+    equals: VoxOS test hello world
   intent: single_action
   max_steps: 5
   tags:
@@ -246,7 +252,7 @@ cases:
   preconditions: *id004
   expected_end_state:
   - path: textedit.text
-    contains: VoxOS test kal chhutti hai
+    equals: VoxOS test kal chhutti hai
   intent: single_action
   max_steps: 5
   tags:
@@ -401,6 +407,8 @@ cases:
   expected_end_state:
   - path: chrome.tabs_added
     equals: 1
+  - path: chrome.url_changed
+    equals: true
   - path: chrome.last_url
     contains: google.com/search?q=weather
   intent: single_action
@@ -419,6 +427,8 @@ cases:
     checks:
     - safari
   expected_end_state:
+  - path: safari.url_changed
+    equals: true
   - path: safari.last_url
     contains: google.com/search?q=weather
   - path: safari.frontmost
@@ -438,6 +448,8 @@ cases:
   expected_end_state:
   - path: chrome.tabs_added
     equals: 1
+  - path: chrome.url_changed
+    equals: true
   - path: chrome.last_url
     contains: youtube.com/results?search_query=lofi
   intent: single_action

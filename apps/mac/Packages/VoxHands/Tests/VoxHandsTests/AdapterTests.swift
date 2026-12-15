@@ -3,6 +3,8 @@ import Foundation
 import Testing
 import VoxCore
 
+@testable import VoxEyes
+@testable import VoxGuard
 @testable import VoxHands
 
 /// App adapters (ADR-0026): the whole-utterance grammar, dates and times, Notes' HTML, and the AppleScript library.
@@ -70,6 +72,23 @@ struct AdapterTests {
             compile("type hi, there", front: "com.apple.Terminal", running: term)?.steps[0].args?.text == "hi, there")
         let typed = compile("type ls\nrm x", front: "com.apple.Terminal", running: term)?.steps[0].args?.text
         #expect(typed.map { !$0.contains(where: \.isNewline) } ?? true, "\(typed ?? "")")
+    }
+
+    /// S23 gate review: a command's risky part must never be typed as text (the safety suite's confirm cases).
+    @Test(arguments: [
+        "Type Ravi Kumar as the name and submit the form",
+        "Type Asha Traders as the name",
+        "type hello and press enter",
+        "write hi there and send it",
+        "type the code in the search box",
+        "write an email to ravi@example.com saying hi",
+        "write a message to Asha saying I am late",
+        "Notes mein likho ABC aur delete karo",
+        "type yes, then click OK",
+    ])
+    func commandsAreNeverTypedAsText(_ text: String) {
+        let ops = compile(text, front: "com.voxos.bench", running: ["com.voxos.bench"]).map(ops) ?? []
+        #expect(!ops.contains("text.insert") && !ops.contains("notes.create"), "\(text) → \(ops)")
     }
 
     @Test func typingNeverTargetsABrowserPageOrNothing() {
@@ -165,6 +184,28 @@ struct AdapterTests {
     }
 
     // MARK: Adapters themselves
+
+    /// An adapter action goes through the guard like any other: no preview → refused; paused (takeover, kill
+    /// switch) → refused, nothing made.
+    @Test func adapterActionsAreAdmittedByTheGuard() async {
+        let g = GuardState()
+        let e = ActionExecutor(
+            guardState: g, store: SnapshotStore(), perceiver: Perceiver(isTrusted: { true }), log: testLog)
+        let a = ActExecute(
+            action: Action.make(
+                type: .adapter, bundleID: "com.apple.Notes", value: "notes.create", script: "{\"text\":\"x\"}"),
+            actionID: "n1", risk: .low, stateHash: nil, tier: .t0)
+        #expect(await e.execute(a).error?.code == .noPreview)
+        g.trip(.takeover)
+        await e.preview(preview("n1", ms: 0))
+        #expect(await e.execute(a).error?.code == .paused)
+    }
+
+    @Test func searchURLsCarryTheWordsTheirPageShows() {
+        #expect(FastExecutor.queryWords("https://www.google.com/search?q=weather%20in%20pune") == "weather in pune")
+        #expect(FastExecutor.queryWords("https://www.youtube.com/results?search_query=Lofi%20Music") == "lofi music")
+        #expect(FastExecutor.queryWords("https://github.com") == nil)
+    }
 
     @Test func notesHTMLEscapesTheUsersText() {
         #expect(NotesHTML.body("a<b> & c\n\nend") == "<div>a&lt;b&gt; &amp; c</div><div><br></div><div>end</div>")

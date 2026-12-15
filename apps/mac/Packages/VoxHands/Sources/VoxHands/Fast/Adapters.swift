@@ -45,14 +45,15 @@ final class ScriptLibrary {
         end show_note
         """,
         "textedit": """
-        on append_text(theText)
+        on doc_count()
+            tell application id "com.apple.TextEdit" to return (count of documents) as text
+        end doc_count
+        on new_doc(theText)
             tell application id "com.apple.TextEdit"
-                if (count of documents) = 0 then make new document
-                set oldText to text of document 1
-                set text of document 1 to oldText & theText
-                return text of document 1
+                set d to make new document with properties {text:theText}
+                return text of d
             end tell
-        end append_text
+        end new_doc
         """,
         "mail": """
         on make_draft(theTo, theSubject, theBody)
@@ -302,9 +303,14 @@ extension ActionExecutor {
             return ("applescript:notes", id)
         case .textInsert:
             guard let text = args?.text, !text.isEmpty else { throw ActFailure(.failed, "text.insert needs text") }
+            // TextEdit with no document: a new one with the text. Otherwise, like any app, at the cursor of the
+            // focused document (never rewriting a whole document; S23 gate review).
             if action.bundleID == "com.apple.TextEdit" {
-                let all = try await MainActor.run { try ScriptLibrary.shared.call("textedit", "append_text", [text]) }
-                return ("applescript:textedit", all)
+                let count = try await MainActor.run { try ScriptLibrary.shared.call("textedit", "doc_count") }
+                if count == "0" {
+                    let all = try await MainActor.run { try ScriptLibrary.shared.call("textedit", "new_doc", [text]) }
+                    return ("applescript:textedit_new", all)
+                }
             }
             let pid = try targetPID(for: action)
             return ("ax_selected_text", try TextInsert.insert(text, pid: pid))

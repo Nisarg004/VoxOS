@@ -714,7 +714,9 @@ class TaskRunner:
                 planner_risk=s.risk,
                 target_text=text,
                 bundle_id=s.app or self.bundle_id,
-                completes_command=cmd.original if s.op == VoxOp.menu_invoke else None,
+                # Typing into another app: the command's own risky words count too ("… and submit"), a
+                # second line behind the app's grammar (S23 gate review). A note's text stays content.
+                completes_command=cmd.original if s.op in (VoxOp.menu_invoke, VoxOp.text_insert) else None,
             )
             if a.risk == Risk.high:
                 log.info(

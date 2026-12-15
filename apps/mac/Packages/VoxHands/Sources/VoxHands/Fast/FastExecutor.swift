@@ -98,21 +98,27 @@ public actor FastExecutor {
                     r.ok, "workspace", r.ok ? "NSWorkspace.open returned true" : nil, value: url,
                     error: r.error?.message)
             }
-            // In a named browser: a running browser must show a change (new tab: title / focus / window AX events);
+            // In a named browser: a running browser must show the page (below);
             // one that wasn't running must come to the front. "Already in front" alone proves nothing (S23: a
             // search was reported done with no tab opened).
             let pid: pid_t? = await MainActor.run { AppInstances.user(browser).first?.processIdentifier }
             let waiter = WorkspaceEvent(NSWorkspace.didActivateApplicationNotification, bundleID: browser)
-            let change = AXChange()
-            let token = pid.map { AXEventHub.shared.listen(pid: $0) { change.fire($0) } }
-            defer { token.map { AXEventHub.shared.cancel($0) } }
+            let titleBefore = pid.flatMap { Self.focusedWindowTitle(pid: $0) }
             let r = await act(step, Action.make(type: .actionTypeOpen, bundleID: browser, url: url))
             guard r.ok else { return trace(false, "workspace", nil, value: url, error: r.error?.message) }
-            if pid != nil {
-                let event = await change.wait(timeout: .seconds(2))
+            if let pid {
+                // Proof = the page is showing: the browser's front window title holds the search words (Google and
+                // YouTube put the query in the title), else the title changed from what it was (S23 gate review:
+                // "any AX event" could be another tab's title ticking).
+                let expected = Self.queryWords(url)
+                let ok = await Self.axWait(pid: pid, timeout: .seconds(5)) {
+                    guard let title = Self.focusedWindowTitle(pid: pid) else { return false }
+                    if let expected { return title.lowercased().contains(expected) }
+                    return title != titleBefore
+                }
                 return trace(
-                    event != nil, "workspace", event.map { "AX \($0) in \(browser)" }, value: url,
-                    error: event == nil ? "the browser showed no change" : nil)
+                    ok, "workspace", ok ? "front window shows the page" : nil, value: url,
+                    error: ok ? nil : "the browser did not show the page")
             }
             let ok = await waiter.wait(timeout: .seconds(8))
             return trace(
@@ -212,8 +218,8 @@ public actor FastExecutor {
         switch step.op {
         case .notesCreate:
             let text = await MainActor.run { try? ScriptLibrary.shared.call("notes", "note_text", [value]) }
-            let first = (a?.text ?? "").split(separator: "\n").first.map(String.init) ?? ""
-            guard let text, Self.loose(text).contains(Self.loose(first)) else {
+            // The whole text, every line (S23 gate review: the first line alone left the body unchecked).
+            guard let text, Self.loose(text).contains(Self.loose(a?.text ?? "")) else {
                 return trace(false, channel, nil, value, "the new note could not be read back")
             }
             _ = await MainActor.run { try? ScriptLibrary.shared.call("notes", "show_note", [value]) }
@@ -257,6 +263,13 @@ public actor FastExecutor {
     }
 
     static let finder = "com.apple.finder"
+
+    /// The search words of a search URL (`q`, `search_query`), lower case; nil for other URLs.
+    static func queryWords(_ url: String) -> String? {
+        guard let items = URLComponents(string: url)?.queryItems else { return nil }
+        let q = items.first { $0.name == "q" || $0.name == "search_query" }?.value
+        return q.map { $0.lowercased().trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     /// Case and space insensitive, for read-backs (Notes and fields may re-wrap or re-space text).
     static func loose(_ s: String) -> String {

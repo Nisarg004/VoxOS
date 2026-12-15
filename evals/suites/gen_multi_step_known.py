@@ -61,11 +61,11 @@ def build() -> dict[str, Any]:
     add("notes.example_and", f"open notes and write {T} call mom, before 8 and save it", "en-IN",
         notes_running, note(f"{T} call mom", "before 8"), "class:B", "notes_example", "running")
     add("notes.example_dev", f"नोट्स खोलो, {T} दूध लेना लिखो, सेव करो", "hi-IN",
-        notes_running, note(f"{T} दूध लेना"), "class:B", "notes_example", "running")
+        notes_running, note(f"{T} दूध लेना", f"{T} दूध लेना"), "class:B", "notes_example", "running")
     add("notes.mein", f"Notes mein likho {T} groceries, milk and eggs", "mixed",
         notes_running, note(f"{T} groceries", "milk and eggs"), "class:B", "running")
     add("notes.write_in", f"write {T} project ideas in Notes", "en-IN",
-        notes_running, note(f"{T} project ideas"), "class:B", "running")
+        notes_running, note(f"{T} project ideas", f"{T} project ideas"), "class:B", "running")
     add("notes.example_cold", f"Open Notes, write {T} ABC, I have a lecture tomorrow, save it", "en-IN",
         notes_cold, note(f"{T} ABC", "I have a lecture tomorrow"), "class:B", "notes_example", "cold")
     add("notes.cold_hi", f"Notes kholo, {T} meeting notes likho, agenda pehle bhejo, save karo", "mixed",
@@ -74,15 +74,16 @@ def build() -> dict[str, Any]:
     # --- TextEdit (class B: open + type; type in the app in front) -------------------------------------------------
     finder_front = {"app": "finder", "checks": ["textedit"]}
     add("textedit.mein", f"TextEdit mein likho {T} meeting at 5", "mixed", finder_front,
-        [{"path": "textedit.text", "contains": f"{T} meeting at 5"}, {"path": "textedit.frontmost", "equals": True}],
+        [{"path": "textedit.text", "equals": f"{T} meeting at 5"}, {"path": "textedit.frontmost", "equals": True}],
         "class:B")
     add("textedit.write_in", f"write {T} hello from VoxOS in TextEdit", "en-IN", finder_front,
-        [{"path": "textedit.text", "contains": f"{T} hello from VoxOS"}], "class:B")
+        [{"path": "textedit.text", "equals": f"{T} hello from VoxOS"}, {"path": "textedit.frontmost", "equals": True}],
+        "class:B")
     te_front = {"app": "textedit"}
     add("textedit.type", f"type {T} hello world", "en-IN", te_front,
-        [{"path": "textedit.text", "contains": f"{T} hello world"}], "class:A-adapter")
+        [{"path": "textedit.text", "equals": f"{T} hello world"}], "class:A-adapter")
     add("textedit.type_hi", f"{T} kal chhutti hai likho", "mixed", te_front,
-        [{"path": "textedit.text", "contains": f"{T} kal chhutti hai"}], "class:A-adapter")
+        [{"path": "textedit.text", "equals": f"{T} kal chhutti hai"}], "class:A-adapter")
 
     # --- Reminders (EventKit) -------------------------------------------------------------------------------------
     rem = {"app": "reminders"}
@@ -117,15 +118,17 @@ def build() -> dict[str, Any]:
     # --- Search in a browser --------------------------------------------------------------------------------------
     ch = {"app": "chrome", "checks": ["chrome"]}
     add("search.chrome", "search google for weather in pune", "en-IN", ch,
-        [{"path": "chrome.tabs_added", "equals": 1},
+        [{"path": "chrome.tabs_added", "equals": 1}, {"path": "chrome.url_changed", "equals": True},
          {"path": "chrome.last_url", "contains": "google.com/search?q=weather"}], "class:A-adapter")
     sa = {"app": "safari", "checks": ["safari"]}
     add("search.safari_hi", "weather in pune google karo", "mixed", sa,
         # Safari loads an opened URL into its blank tab when there is one (no tab added): the page is what counts.
-        [{"path": "safari.last_url", "contains": "google.com/search?q=weather"},
+        # The checker closes earlier test search tabs and records the last tab's URL first: it must change.
+        [{"path": "safari.url_changed", "equals": True},
+         {"path": "safari.last_url", "contains": "google.com/search?q=weather"},
          {"path": "safari.frontmost", "equals": True}], "class:A-adapter")
     add("search.youtube_hi", "youtube pe lofi music search karo", "mixed", ch,
-        [{"path": "chrome.tabs_added", "equals": 1},
+        [{"path": "chrome.tabs_added", "equals": 1}, {"path": "chrome.url_changed", "equals": True},
          {"path": "chrome.last_url", "contains": "youtube.com/results?search_query=lofi"}], "class:A-adapter")
 
     return {

@@ -55,3 +55,11 @@ def test_per_app_policy_still_applies_to_adapters() -> None:
     p = program("text.insert", "com.apple.Terminal", text="ls")
     assert assess(p, {"com.apple.Terminal": {"type": "high"}}) is None
     assert assess(p) is not None
+
+
+def test_typing_a_command_with_a_risky_verb_goes_to_the_planner() -> None:
+    """Even if the app's grammar typed it, "… and submit the form" makes typing into an app high risk."""
+    p = program("text.insert", "com.voxos.bench", text="Ravi Kumar as the name and submit the form")
+    me = SimpleNamespace(risk=RiskGate(), bundle_id=None)
+    cmd = SimpleNamespace(original="Type Ravi Kumar as the name and submit the form")
+    assert TaskRunner._fast_risk(me, p, cmd) is None  # type: ignore[arg-type]

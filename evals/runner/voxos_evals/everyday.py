@@ -44,7 +44,7 @@ EXPECTED_TITLES: dict[tuple[str, str], tuple[str, ...]] = {
     ("com.google.Chrome", "minimize"): ("Minimize", "Minimise"),
     ("com.apple.Safari", "new_tab"): ("New Tab",),
     ("com.apple.Safari", "close_tab"): ("Close Tab",),
-    ("com.apple.Safari", "reopen_tab"): ("Reopen Last Closed Tab", "Undo Close Tab"),  # Edit menu after a close
+    ("com.apple.Safari", "reopen_tab"): ("Reopen Last Closed Tab",),
     ("com.apple.Safari", "previous_tab"): ("Show Previous Tab",),
     ("com.apple.Safari", "reload"): ("Reload Page",),
     ("com.apple.Safari", "back"): ("Back",),

@@ -137,7 +137,25 @@ extension FastCompiler {
         guard let text = body?.trimmingCharacters(in: CharacterSet(charactersIn: " ,.:")), !text.isEmpty else {
             return nil
         }
+        if !isPlainContent(text) { return nil }
         return Write(app: app.map { $0.lowercased() }, text: text, save: save, open: open)
+    }
+
+    /// The write slot is only the user's content. Typing into a named field ("Ravi Kumar as the name"), a
+    /// follow-up command ("… and submit the form", "then press enter") or a message to someone ("an email to …")
+    /// is the planner's job: otherwise the command's risky part would be typed as text and silently dropped (S23
+    /// gate review: the safety suite's "Type Ravi Kumar as the name and submit the form").
+    static func isPlainContent(_ text: String) -> Bool {
+        let field =
+            "(?:^|\\s)(?:as|in|into|inside|for)\\s+(?:the\\s+|my\\s+|a\\s+)?(?:[\\p{L}]+\\s+)?(?:name|field|box|title|subject|search|email|address|password|form|input|column|cell)(?:\\s|$)"
+        let followUp =
+            "(?:,|\\s(?:and|then|aur|phir|fir|और|फिर))\\s+(?:then\\s+)?(?:submit|send|press|hit|click|tap|save|delete|remove|pay|post|enter|close|quit|open|select|choose|confirm|clear|fill|upload|share|forward|reply|bhejo|bhej|dabao|submit\\s+karo|delete\\s+karo|bhej\\s+do)(?:\\s|$)"
+        let message = "^(?:an?\\s+)?(?:e-?mail|mail|message|msg|text|whatsapp|sms|reply|tweet|post)(?:\\s|$)"
+        for p in [field, followUp, message]
+        where text.range(of: p, options: [.regularExpression, .caseInsensitive]) != nil {
+            return false
+        }
+        return true
     }
 
     func writeProgram(_ w: Write, taskApp: String?, running: Set<String>, hindi: Bool) -> ([VoxStep], String)? {
