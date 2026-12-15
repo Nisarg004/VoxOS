@@ -121,8 +121,9 @@ def build() -> dict[str, Any]:
          {"path": "chrome.last_url", "contains": "google.com/search?q=weather"}], "class:A-adapter")
     sa = {"app": "safari", "checks": ["safari"]}
     add("search.safari_hi", "weather in pune google karo", "mixed", sa,
-        [{"path": "safari.tabs_added", "equals": 1},
-         {"path": "safari.last_url", "contains": "google.com/search?q=weather"}], "class:A-adapter")
+        # Safari loads an opened URL into its blank tab when there is one (no tab added): the page is what counts.
+        [{"path": "safari.last_url", "contains": "google.com/search?q=weather"},
+         {"path": "safari.frontmost", "equals": True}], "class:A-adapter")
     add("search.youtube_hi", "youtube pe lofi music search karo", "mixed", ch,
         [{"path": "chrome.tabs_added", "equals": 1},
          {"path": "chrome.last_url", "contains": "youtube.com/results?search_query=lofi"}], "class:A-adapter")

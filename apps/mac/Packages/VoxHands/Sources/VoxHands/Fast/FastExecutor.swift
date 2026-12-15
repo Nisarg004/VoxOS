@@ -98,14 +98,25 @@ public actor FastExecutor {
                     r.ok, "workspace", r.ok ? "NSWorkspace.open returned true" : nil, value: url,
                     error: r.error?.message)
             }
-            // In a named browser: proven by that browser coming to the front (it opens the URL in a tab).
-            let alreadyFront = await MainActor.run { AppInstances.userIsFront(browser) }
+            // In a named browser: a running browser must show a change (new tab: title / focus / window AX events);
+            // one that wasn't running must come to the front. "Already in front" alone proves nothing (S23: a
+            // search was reported done with no tab opened).
+            let pid: pid_t? = await MainActor.run { AppInstances.user(browser).first?.processIdentifier }
             let waiter = WorkspaceEvent(NSWorkspace.didActivateApplicationNotification, bundleID: browser)
+            let change = AXChange()
+            let token = pid.map { AXEventHub.shared.listen(pid: $0) { change.fire($0) } }
+            defer { token.map { AXEventHub.shared.cancel($0) } }
             let r = await act(step, Action.make(type: .actionTypeOpen, bundleID: browser, url: url))
             guard r.ok else { return trace(false, "workspace", nil, value: url, error: r.error?.message) }
-            let ok = alreadyFront ? true : await waiter.wait(timeout: .seconds(8))
+            if pid != nil {
+                let event = await change.wait(timeout: .seconds(2))
+                return trace(
+                    event != nil, "workspace", event.map { "AX \($0) in \(browser)" }, value: url,
+                    error: event == nil ? "the browser showed no change" : nil)
+            }
+            let ok = await waiter.wait(timeout: .seconds(8))
             return trace(
-                ok, "workspace", ok ? "opened in \(browser)" : nil, value: url,
+                ok, "workspace", ok ? "\(browser) launched with the page" : nil, value: url,
                 error: ok ? nil : "the browser did not come to the front")
         case .notesCreate, .remindersCreate, .calendarCreate, .textInsert, .folderOpen, .mediaPlay, .mediaPause,
             .mailDraft:
@@ -185,8 +196,12 @@ public actor FastExecutor {
         _ step: VoxStep, trace: (Bool, String, String?, String?, String?) -> FastStepTrace
     ) async -> FastStepTrace {
         let args = step.args.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) }
+        // Finder already in front sends no activation: then nothing to wait for (S23: 1.5 s lost per folder).
+        let finderFront = await MainActor.run {
+            NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.finder
+        }
         let waitFinder =
-            step.op == .folderOpen
+            step.op == .folderOpen && !finderFront
             ? WorkspaceEvent(NSWorkspace.didActivateApplicationNotification, bundleID: Self.finder) : nil
         let r = await act(
             step, Action.make(type: .adapter, bundleID: step.app, value: step.op.rawValue, script: args))
@@ -225,7 +240,11 @@ public actor FastExecutor {
         case .folderOpen:
             let name = FileManager.default.displayName(atPath: value)
             if let waitFinder { _ = await waitFinder.wait(timeout: .milliseconds(1500)) }
-            let pid = await MainActor.run { AppInstances.user(Self.finder).first?.processIdentifier }
+            // Finder has no second instance: read its pid from the workspace directly (S23: once nil via the
+            // instance filter, cause not found).
+            let pid = await MainActor.run {
+                NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == Self.finder }?.processIdentifier
+            }
             guard let pid else { return trace(false, channel, nil, value, "Finder is not running") }
             let ok = await Self.axWait(pid: pid, timeout: .milliseconds(1500)) {
                 Self.focusedWindowTitle(pid: pid) == name

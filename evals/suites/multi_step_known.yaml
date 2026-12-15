@@ -419,10 +419,10 @@ cases:
     checks:
     - safari
   expected_end_state:
-  - path: safari.tabs_added
-    equals: 1
   - path: safari.last_url
     contains: google.com/search?q=weather
+  - path: safari.frontmost
+    equals: true
   intent: single_action
   max_steps: 5
   tags:

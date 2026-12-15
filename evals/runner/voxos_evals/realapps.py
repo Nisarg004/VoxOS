@@ -238,10 +238,14 @@ def calculator_state() -> dict[str, Any]:
 def _quit(bundle: str) -> None:
     from AppKit import NSRunningApplication
 
-    for a in NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle):
-        a.terminate()
-    deadline = time.monotonic() + 10
+    # Notes ignored a single quit sent right after the checker deleted test notes (S23): ask again every 2 s.
+    deadline = time.monotonic() + 25
+    asked = 0.0
     while _running_pid(bundle) is not None and time.monotonic() < deadline:
+        if time.monotonic() - asked > 2.0:
+            for a in NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle):
+                a.terminate()
+            asked = time.monotonic()
         time.sleep(0.2)
     if _running_pid(bundle) is not None:
         raise BenchError(f"{bundle} did not quit")
@@ -311,8 +315,14 @@ def reminders_state() -> dict[str, Any]:
 _NOTES_READ = f"""
 set out to ""
 tell application "Notes"
-  repeat with n in (every note whose name starts with "{TEST_PREFIX}")
-    set out to out & (name of n) & tab & my flat(plaintext of n) & linefeed
+  repeat with f in (every folder of every account)
+    repeat with g in f
+      if name of g is not "Recently Deleted" then
+        repeat with n in (every note of g whose name starts with "{TEST_PREFIX}")
+          set out to out & (name of n) & tab & my flat(plaintext of n) & linefeed
+        end repeat
+      end if
+    end repeat
   end repeat
 end tell
 return out
@@ -326,9 +336,14 @@ on flat(t)
 end flat
 """
 
+# Deleted notes go to "Recently Deleted" (still listed by `every note`): only notes outside it are deleted/read.
 _NOTES_DELETE = f"""
 tell application "Notes"
-  delete (every note whose name starts with "{TEST_PREFIX}")
+  repeat with f in (every folder of every account)
+    repeat with g in f
+      if name of g is not "Recently Deleted" then delete (every note of g whose name starts with "{TEST_PREFIX}")
+    end repeat
+  end repeat
 end tell
 """
 
