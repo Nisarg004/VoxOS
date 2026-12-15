@@ -645,8 +645,10 @@ def whatsapp_state() -> dict[str, Any]:
 
 
 def whatsapp_clear_test_draft() -> bool:
-    """Empties the message box only when it holds a test draft (text starting with the test prefix)."""
+    """Empties the message box only when it holds a test draft (text with the test prefix): the box is focused, then
+    ⌘A and Delete go to WhatsApp's process only (its box ignores AX text writes). Never Return."""
     import ApplicationServices as AS
+    import Quartz  # type: ignore[import-untyped]
 
     _, box = _wa_parts()
     if box is None:
@@ -654,8 +656,20 @@ def whatsapp_clear_test_draft() -> bool:
     v = str(_ax(box, "AXValue") or "")
     if TEST_PREFIX.lower() not in v.lower():
         return False
-    AS.AXUIElementSetAttributeValue(box, "AXSelectedTextRange", AS.AXValueCreate(AS.kAXValueCFRangeType, (0, len(v))))
-    AS.AXUIElementSetAttributeValue(box, "AXSelectedText", "")
+    pid = _running_pid(BUNDLES["whatsapp"])
+    AS.AXUIElementSetAttributeValue(box, "AXFocused", True)
+    time.sleep(0.1)
+
+    def key(code: int, flags: int = 0) -> None:
+        for down in (True, False):
+            e = Quartz.CGEventCreateKeyboardEvent(None, code, down)
+            Quartz.CGEventSetFlags(e, flags)
+            Quartz.CGEventPostToPid(pid, e)
+            time.sleep(0.03)
+
+    key(0, Quartz.kCGEventFlagMaskCommand)  # ⌘A in the focused message box
+    key(51)  # Delete
+    time.sleep(0.3)
     return TEST_PREFIX.lower() not in str(_ax(box, "AXValue") or "").lower()
 
 

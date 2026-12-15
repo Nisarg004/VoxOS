@@ -539,6 +539,12 @@ public actor ActionExecutor {
 
     /// Safe paste (PRD §4.4): save clipboard → set text → (⌘A) ⌘V → verify the field → restore clipboard.
     func safePaste(_ text: String, into t: Target, pid: pid_t, replace: Bool) async throws {
+        try await safePaste(text, element: t.element, pid: pid, replace: replace)
+    }
+
+    /// The same for an element found without a perception target (app adapters, ADR-0027).
+    func safePaste(_ text: String, element: AXUIElement, pid: pid_t, replace: Bool) async throws {
+        let t = (element: element, pid: pid)
         let before = AXActions.stringValue(t.element) ?? ""
         let saved = await MainActor.run { ClipboardSnapshot.take() }
         await MainActor.run { ClipboardSnapshot.setString(text) }
