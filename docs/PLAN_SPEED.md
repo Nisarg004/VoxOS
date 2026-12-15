@@ -79,6 +79,22 @@ measured numbers in `docs/phase-reports/PHASE_11_S<N>.md`, the gate-reviewer sub
 6. **Gate**: new tab ≤ 400 ms p50 (Chrome + Safari); `everyday_100` ≥ 90 % via T0 + menus; S21's safety run (still
    pending) on S22 code; gate-reviewer.
 
+## S23 tasks (top-app adapters)
+1. **ADR-0026**: adapter ops, channels (precompiled AppleScript handlers with parameters, EventKit, AX text, URLs),
+   `adapter` action through the guard, read-back verification, whole-utterance grammar, risk by op not by words.
+2. **Schema**: new VoxOps + args (`text`, `title`, `due`, `start`, `duration_min`, `path`, `to`, `subject`),
+   ActionType `adapter`; `make schemas`.
+3. **Swift**: `Fast/Adapters.swift` (ScriptLibrary, EventKitAdapter, TextInsert, NotesHTML), `Fast/AdapterGrammar.swift`
+   (write / reminders / calendar / folders / search / media / mail, `When` time parser), executor read-backs,
+   `url.open` in a named browser; Info.plist usage strings + calendars entitlement.
+4. **Brain**: `_fast_risk` words per adapter op.
+5. **Evals**: checker reads Notes / Calendar / Reminders times / TextEdit / Finder / last browser tab and deletes
+   test data; `multi_step_known` suite (22: 8 Notes, 4 TextEdit, 3 Reminders, 2 Calendar, 2 folders, 3 search);
+   `everyday_100` expectations for the 8 S23 commands.
+6. **Gate**: Notes example T_done p50 ≤ 1.0 s (running), cold reported with its launch time; `multi_step_known` ≥ 95 %;
+   `make check`; gate-reviewer; PHASE_11_S23.md; SESSION_LOG; CHANGES.
+Not in S23 (ADR-0026): the rest of the ~25-app list.
+
 ## Questions for the user (defaults used until answered)
 | # | Question | Default |
 |---|---|---|

@@ -37,15 +37,18 @@ class Preconditions(_Strict):
     # bench-native: "renamed" exposes unrelated AX identifiers (an app update; the self_heal suite, S14).
     ax_ids: Literal["stable", "renamed"] | None = None
     # bench "real" (Phase 11): which real macOS app the case runs in (evals/runner/voxos_evals/realapps.py).
-    app: Literal["calculator", "reminders", "notes", "system", "safari", "chrome"] | None = None
+    app: Literal["calculator", "reminders", "notes", "system", "safari", "chrome", "textedit", "finder"] | None = None
     # Phase 11 (S20): the checked app's starting state, and the app the task starts in when it isn't that app
     # (cross-app commands: "open Calculator and …" said while Finder is in front).
     app_state: Literal["window", "quit", "no_window"] | None = None
-    start_in: Literal["finder", "calculator", "reminders", "notes", "safari", "chrome"] | None = None
+    start_in: Literal["finder", "calculator", "reminders", "notes", "safari", "chrome", "textedit"] | None = None
+    # S23: other apps whose state the assertions read (and whose test data the checker cleans up).
+    checks: list[Literal["notes", "calendar", "textedit", "finder", "safari", "chrome"]] | None = None
     start_state: Literal["window", "quit", "no_window"] | None = None
 
     def reset_params(self) -> dict[str, Any]:
-        return {
+        extra: dict[str, Any] = {"checks": self.checks} if self.checks else {}
+        return extra | {
             "app": self.app,
             "app_state": self.app_state,
             "start_in": self.start_in,

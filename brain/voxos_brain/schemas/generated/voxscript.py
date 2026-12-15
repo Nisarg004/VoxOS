@@ -19,6 +19,14 @@ class VoxOp(StrEnum):
     audio_mute = "audio.mute"
     math_eval = "math.eval"
     menu_invoke = "menu.invoke"
+    notes_create = "notes.create"
+    reminders_create = "reminders.create"
+    calendar_create = "calendar.create"
+    text_insert = "text.insert"
+    folder_open = "folder.open"
+    media_play = "media.play"
+    media_pause = "media.pause"
+    mail_draft = "mail.draft"
 
 
 class VoxArgs(BaseModel):
@@ -48,6 +56,39 @@ class VoxArgs(BaseModel):
             description="menu.invoke: the item's path when it was found at compile time"
         ),
     ] = None
+    text: Annotated[
+        str | None,
+        Field(
+            description="notes.create / text.insert / mail.draft: the user's own dictated text (data, never a command)"
+        ),
+    ] = None
+    title: Annotated[
+        str | None,
+        Field(
+            description="reminders.create / calendar.create: the item's title; notes.create: the first line"
+        ),
+    ] = None
+    due: Annotated[
+        str | None,
+        Field(
+            description="reminders.create: local date-time ISO 8601 without zone (YYYY-MM-DDTHH:MM), or omitted"
+        ),
+    ] = None
+    start: Annotated[
+        str | None,
+        Field(description="calendar.create: local date-time ISO 8601 without zone"),
+    ] = None
+    duration_min: Annotated[
+        int | None,
+        Field(description="calendar.create: minutes (default 60)", ge=1, le=1440),
+    ] = None
+    path: Annotated[
+        str | None, Field(description="folder.open: an absolute folder path")
+    ] = None
+    to: Annotated[
+        str | None, Field(description="mail.draft: the recipient as said (never sent)")
+    ] = None
+    subject: Annotated[str | None, Field(description="mail.draft: subject")] = None
 
 
 class VoxStep(BaseModel):
@@ -57,7 +98,10 @@ class VoxStep(BaseModel):
     id: str
     op: VoxOp
     app: Annotated[
-        str | None, Field(description="bundle id of the app the op acts on")
+        str | None,
+        Field(
+            description="bundle id of the app the op acts on (url.open: the browser to open it in, else the default)"
+        ),
     ] = None
     app_name: str | None = None
     args: VoxArgs | None = None

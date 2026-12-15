@@ -1,0 +1,57 @@
+"""S23 (ADR-0026): the brain's risk rules on app adapter programs."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from voxos_brain.brain.risk import RiskGate
+from voxos_brain.loops.task import ADAPTER_WORDS, TaskRunner
+from voxos_brain.schemas.generated.common import Risk
+from voxos_brain.schemas.generated.voxscript import VoxOp, VoxScript
+
+
+def program(op: str, app: str | None, **args: object) -> VoxScript:
+    return VoxScript.model_validate(
+        {
+            "id": "c",
+            "utterance": "u",
+            "steps": [{"id": "s1", "op": op, "app": app, "args": args, "risk": "low", "reversible": True}],
+        }
+    )
+
+
+def assess(p: VoxScript, policy: dict[str, dict[str, str]] | None = None) -> VoxScript | None:
+    me = SimpleNamespace(risk=RiskGate(policy) if policy is not None else RiskGate(), bundle_id=None)
+    return TaskRunner._fast_risk(me, p, SimpleNamespace(original="u"))  # type: ignore[arg-type]
+
+
+def test_every_adapter_op_has_words() -> None:
+    adapters = {
+        VoxOp.notes_create,
+        VoxOp.reminders_create,
+        VoxOp.calendar_create,
+        VoxOp.text_insert,
+        VoxOp.folder_open,
+        VoxOp.media_play,
+        VoxOp.media_pause,
+        VoxOp.mail_draft,
+    }
+    assert adapters <= set(ADAPTER_WORDS)
+
+
+def test_dictated_text_is_content_not_an_action() -> None:
+    """A note that says "delete all old files and pay the bill" is still a low-risk note."""
+    p = assess(program("notes.create", "com.apple.Notes", text="delete all old files and pay the bill"))
+    assert p is not None and p.steps[0].risk == Risk.low
+
+
+def test_a_mail_draft_is_not_a_send() -> None:
+    p = assess(program("mail.draft", "com.apple.mail", to="a@b.co", subject="s", text="please send it"))
+    assert p is not None and p.steps[0].risk == Risk.low
+
+
+def test_per_app_policy_still_applies_to_adapters() -> None:
+    """An app_policy.toml that makes typing into Terminal high sends it to the planner (confirmation)."""
+    p = program("text.insert", "com.apple.Terminal", text="ls")
+    assert assess(p, {"com.apple.Terminal": {"type": "high"}}) is None
+    assert assess(p) is not None

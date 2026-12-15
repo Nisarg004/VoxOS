@@ -22,8 +22,12 @@ public struct FastCompiler: Sendable {
     /// `taskApp`: the app the command is said in (frontmost or pinned); math is left to Calculator there.
     public func compile(
         _ text: String, id: String, taskApp: String? = nil, resolved: [String: String] = [:],
-        menus: [String: [MenuItemInfo]] = [:], running: Set<String> = []
+        menus: [String: [MenuItemInfo]] = [:], running: Set<String> = [], now: Date = Date()
     ) -> Outcome {
+        // Adapter commands carry free text across commas ("…, ABC likho, kal lecture hai, save karo"): whole first.
+        if let adapted = adapterProgram(text, id: id, taskApp: taskApp, running: running, now: now) {
+            return adapted
+        }
         let clauses = Self.clauses(text)
         guard !clauses.isEmpty, clauses.count <= 4 else { return .pass("no clauses") }
         var steps: [VoxStep] = []
@@ -331,11 +335,14 @@ public enum MathEval {
 extension VoxArgs {
     init(
         url: String? = nil, expression: String? = nil, level: Int? = nil, delta: Int? = nil, muted: Bool? = nil,
-        command: String? = nil, menuTitles: [String]? = nil, menuPath: [String]? = nil
+        command: String? = nil, menuTitles: [String]? = nil, menuPath: [String]? = nil, text: String? = nil,
+        title: String? = nil, due: String? = nil, start: String? = nil, durationMin: Int? = nil, path: String? = nil,
+        to: String? = nil, subject: String? = nil
     ) {
         self.init(
-            command: command, delta: delta, expression: expression, level: level, menuPath: menuPath,
-            menuTitles: menuTitles, muted: muted, url: url)
+            command: command, delta: delta, due: due, durationMin: durationMin, expression: expression, level: level,
+            menuPath: menuPath, menuTitles: menuTitles, muted: muted, path: path, start: start, subject: subject,
+            text: text, title: title, to: to, url: url)
     }
 }
 

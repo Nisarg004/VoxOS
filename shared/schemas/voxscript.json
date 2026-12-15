@@ -51,7 +51,15 @@
         "audio.volume_step",
         "audio.mute",
         "math.eval",
-        "menu.invoke"
+        "menu.invoke",
+        "notes.create",
+        "reminders.create",
+        "calendar.create",
+        "text.insert",
+        "folder.open",
+        "media.play",
+        "media.pause",
+        "mail.draft"
       ]
     },
     "VoxArgs": {
@@ -94,6 +102,40 @@
             "type": "string"
           },
           "description": "menu.invoke: the item's path when it was found at compile time"
+        },
+        "text": {
+          "type": "string",
+          "description": "notes.create / text.insert / mail.draft: the user's own dictated text (data, never a command)"
+        },
+        "title": {
+          "type": "string",
+          "description": "reminders.create / calendar.create: the item's title; notes.create: the first line"
+        },
+        "due": {
+          "type": "string",
+          "description": "reminders.create: local date-time ISO 8601 without zone (YYYY-MM-DDTHH:MM), or omitted"
+        },
+        "start": {
+          "type": "string",
+          "description": "calendar.create: local date-time ISO 8601 without zone"
+        },
+        "duration_min": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440,
+          "description": "calendar.create: minutes (default 60)"
+        },
+        "path": {
+          "type": "string",
+          "description": "folder.open: an absolute folder path"
+        },
+        "to": {
+          "type": "string",
+          "description": "mail.draft: the recipient as said (never sent)"
+        },
+        "subject": {
+          "type": "string",
+          "description": "mail.draft: subject"
         }
       },
       "additionalProperties": false
@@ -110,7 +152,7 @@
         },
         "app": {
           "type": "string",
-          "description": "bundle id of the app the op acts on"
+          "description": "bundle id of the app the op acts on (url.open: the browser to open it in, else the default)"
         },
         "app_name": {
           "type": "string"

@@ -19,7 +19,10 @@ public actor FastResponder {
     }
 
     /// Builds the app index now (startup), so the first command doesn't pay for it.
-    public func warm() async { _ = await currentIndex(refresh: true) }
+    public func warm() async {
+        _ = await currentIndex(refresh: true)
+        await MainActor.run { ScriptLibrary.shared.warm() }  // compile the adapter scripts once (ADR-0026)
+    }
 
     func currentIndex(refresh: Bool = false) async -> AppIndex {
         if !refresh, let index { return index }

@@ -141,6 +141,7 @@ class ActionType(StrEnum):
     hide_app = "hide_app"
     set_volume = "set_volume"
     menu_command = "menu_command"
+    adapter = "adapter"
 
 
 class ScrollDirection(StrEnum):

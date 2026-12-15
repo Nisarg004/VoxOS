@@ -49,6 +49,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<string>VoxOS listens to your voice commands while you hold push-to-talk.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>VoxOS controls scriptable apps (like Finder or Mail) when you ask it to.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>VoxOS adds reminders when you ask it to, and reads back the one it added.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>VoxOS adds calendar events when you ask it to, and reads back the one it added.</string>
 	<key>VoxOSBrainDir</key>
 	<string>$REPO/brain</string>
 </dict>

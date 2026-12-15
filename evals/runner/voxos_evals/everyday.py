@@ -96,8 +96,27 @@ def signature(program: dict[str, Any]) -> list[str]:
             parts.append(f"expr={args.get('expression')}")
         elif op == "url.open":
             parts.append(f"url={args.get('url')}")
+        elif op in ("notes.create", "text.insert"):
+            parts.append("text=" + str(args.get("text")).replace("\n", " / "))
+        elif op == "reminders.create":
+            due = args.get("due")
+            parts += [f"title={args.get('title')}", f"due={due[-5:] if due else None}"]  # time only: the day moves
+        elif op == "calendar.create":
+            parts += [f"title={args.get('title')}", f"start={_rel_day(args.get('start'))}"]
+        elif op == "folder.open":
+            parts.append("path=" + str(args.get("path")).replace(str(Path.home()), "~"))
         out.append(" ".join(parts))
     return out
+
+
+def _rel_day(start: str | None) -> str | None:
+    """'2026-12-16T10:00' → '+1d 10:00' relative to today."""
+    import datetime as dt
+
+    if not start:
+        return None
+    d = dt.datetime.strptime(start, "%Y-%m-%dT%H:%M")
+    return f"+{(d.date() - dt.date.today()).days}d {d:%H:%M}"
 
 
 def title_ok(program: dict[str, Any]) -> tuple[bool, list[str]]:

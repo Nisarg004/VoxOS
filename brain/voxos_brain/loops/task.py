@@ -152,6 +152,20 @@ def extra_check(step: Step) -> Condition | None:
     return None  # a screen_changed step is checked again by the next round's view and the done gate
 
 
+# Fast adapter ops (ADR-0026) in words the risk rules read.
+ADAPTER_WORDS: dict[VoxOp, str] = {
+    VoxOp.notes_create: "create a new note in Notes",
+    VoxOp.reminders_create: "add a reminder",
+    VoxOp.calendar_create: "add a calendar event",
+    VoxOp.text_insert: "type text into {app}",
+    VoxOp.folder_open: "open a folder in Finder",
+    VoxOp.media_play: "play music in {app}",
+    VoxOp.media_pause: "pause music in {app}",
+    VoxOp.mail_draft: "create an email draft in Mail",
+    VoxOp.url_open: "open a web page",
+}
+
+
 class TaskRunner:
     def __init__(
         self,
@@ -689,6 +703,10 @@ class TaskRunner:
                 text = f"quit {s.app_name or s.app}"
             elif s.op == VoxOp.app_hide:
                 text = f"hide {s.app_name or s.app}"
+            elif s.op in ADAPTER_WORDS:
+                # What the op does, never the user's dictated text: a note that says "delete the old file" is
+                # content, not an action (ADR-0026). The per-app policy still applies through bundle_id.
+                text = ADAPTER_WORDS[s.op].format(app=s.app_name or s.app or "the app in front")
             else:
                 text = s.op.value
             a = self.risk.assess(

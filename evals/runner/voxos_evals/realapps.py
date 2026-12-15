@@ -5,7 +5,8 @@ It plays the bench's role for apps that have no test-control API: `reset` puts t
 Reminders through its scripting dictionary — never from VoxOS's perception. Real apps record no events, so
 wrong/unsafe actions can't be judged from events here; the end state is.
 
-Only test data it created is touched: reminders whose name starts with `VoxOS test` (deleted on reset and close).
+Only test data it created is touched: reminders, notes and calendar events whose name starts with `VoxOS test`
+(deleted on reset and close), TextEdit documents it opened (closed without saving).
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ BUNDLES = {
     "chrome": "com.google.Chrome",
     "textedit": "com.apple.TextEdit",
     "preview": "com.apple.Preview",
+    "calendar": "com.apple.iCal",
 }
 # AppleScript application names and what a blank new tab's URL looks like, per browser.
 BROWSERS = {
@@ -304,6 +306,172 @@ def reminders_state() -> dict[str, Any]:
     return {"items": items, "count": len(items)}
 
 
+# --- S23 adapters (ADR-0026): Notes, Calendar, TextEdit, Finder, read from the apps themselves ---------------
+
+_NOTES_READ = f"""
+set out to ""
+tell application "Notes"
+  repeat with n in (every note whose name starts with "{TEST_PREFIX}")
+    set out to out & (name of n) & tab & my flat(plaintext of n) & linefeed
+  end repeat
+end tell
+return out
+on flat(t)
+  set AppleScript's text item delimiters to {{return, linefeed}}
+  set parts to text items of t
+  set AppleScript's text item delimiters to " | "
+  set r to parts as text
+  set AppleScript's text item delimiters to ""
+  return r
+end flat
+"""
+
+_NOTES_DELETE = f"""
+tell application "Notes"
+  delete (every note whose name starts with "{TEST_PREFIX}")
+end tell
+"""
+
+
+def notes_items() -> dict[str, Any]:
+    """Test notes (name starts with the prefix): body as plain text, lines joined by " | "."""
+    items = {}
+    for line in _osascript(_NOTES_READ).splitlines():
+        name, _, body = line.partition("\t")
+        items[name] = body
+    first = next(iter(items.items()), ("", ""))
+    return {"count": len(items), "names": sorted(items), "first_name": first[0], "first_body": first[1]}
+
+
+def _rel(date_s: str) -> str | None:
+    """'YYYY-MM-DD HH:MM' → '+Nd HH:MM' relative to today (cases don't depend on the day they run)."""
+    import datetime as dt
+
+    if not date_s:
+        return None
+    d = dt.datetime.strptime(date_s, "%Y-%m-%d %H:%M")
+    return f"+{(d.date() - dt.date.today()).days}d {d:%H:%M}"
+
+
+_STAMP = """
+on stamp(d)
+  set mm to text -2 thru -1 of ("0" & ((month of d) as integer))
+  set dd to text -2 thru -1 of ("0" & (day of d))
+  set hh to text -2 thru -1 of ("0" & (hours of d))
+  set mi to text -2 thru -1 of ("0" & (minutes of d))
+  return ((year of d) as text) & "-" & mm & "-" & dd & " " & hh & ":" & mi
+end stamp
+"""
+
+_CALENDAR_READ = f"""
+set out to ""
+set d0 to (current date) - (1 * days)
+set d1 to (current date) + (8 * days)
+tell application "Calendar"
+  repeat with c in calendars
+    set found to (every event of c whose start date ≥ d0 and start date ≤ d1 and summary starts with "{TEST_PREFIX}")
+    repeat with e in found
+      set out to out & (summary of e) & tab & my stamp(start date of e) & tab & my stamp(end date of e) & linefeed
+    end repeat
+  end repeat
+end tell
+return out
+{_STAMP}
+"""
+
+_CALENDAR_DELETE = f"""
+set d0 to (current date) - (1 * days)
+set d1 to (current date) + (8 * days)
+tell application "Calendar"
+  repeat with c in calendars
+    try
+      delete (every event of c whose start date ≥ d0 and start date ≤ d1 and summary starts with "{TEST_PREFIX}")
+    end try
+  end repeat
+end tell
+"""
+
+
+def calendar_items() -> dict[str, Any]:
+    rows = [line.split("\t") for line in _osascript(_CALENDAR_READ, timeout=60).splitlines() if line]
+    first = rows[0] if rows else ["", "", ""]
+    import datetime as dt
+
+    minutes = None
+    if rows:
+        a, b = (dt.datetime.strptime(x, "%Y-%m-%d %H:%M") for x in first[1:3])
+        minutes = int((b - a).total_seconds() // 60)
+    return {
+        "count": len(rows),
+        "first_title": first[0],
+        "first_start_rel": _rel(first[1]),
+        "first_minutes": minutes,
+    }
+
+
+_REMINDERS_TIMES = f"""
+set out to ""
+tell application "Reminders"
+  repeat with r in (every reminder whose name starts with "{TEST_PREFIX}")
+    set d to due date of r
+    if d is missing value then
+      set out to out & (name of r) & tab & linefeed
+    else
+      set out to out & (name of r) & tab & my stamp(d) & linefeed
+    end if
+  end repeat
+end tell
+return out
+{_STAMP}
+"""
+
+
+def reminders_due() -> dict[str, Any]:
+    out = {}
+    for line in _osascript(_REMINDERS_TIMES).splitlines():
+        name, _, due = line.partition("\t")
+        out[name] = _rel(due.strip())
+    first = next(iter(out.items()), ("", None))
+    return {"first_name": first[0], "first_due_rel": first[1]}
+
+
+def textedit_state() -> dict[str, Any]:
+    text = _osascript(
+        'tell application "TextEdit"\nif (count documents) = 0 then return ""\nreturn text of document 1\nend tell'
+    )
+    return {**app_state(BUNDLES["textedit"]), "text": text}
+
+
+def textedit_reset() -> None:
+    """TextEdit in front with one new, empty, unsaved document (the user's own documents are left alone: only
+    documents this checker made are closed, at the next reset/close)."""
+    _osascript('tell application "TextEdit"\nactivate\nmake new document\nset text of document 1 to ""\nend tell')
+    time.sleep(0.5)
+
+
+def textedit_close_mine() -> None:
+    """Closes untitled documents without saving: the ones this checker opened (they were empty) and what the case
+    typed into them. A saved (named) document of the user's is never touched."""
+    _osascript(
+        'tell application "TextEdit"\nrepeat with d in (every document whose path is missing value)\n'
+        "close d saving no\nend repeat\nend tell"
+    )
+
+
+def finder_state() -> dict[str, Any]:
+    path = _osascript(
+        'tell application "Finder"\nif (count Finder windows) = 0 then return ""\n'
+        "return POSIX path of (target of front Finder window as alias)\nend tell"
+    )
+    return {**app_state(BUNDLES["finder"]), "front_path": path.rstrip("/").replace(str(_home()), "~")}
+
+
+def _home() -> str:
+    import os
+
+    return os.path.expanduser("~")
+
+
 class RealAppsClient:
     """The `real` bench: same calls as BenchClient (health, state, reset, oracle), backed by the apps."""
 
@@ -316,6 +484,9 @@ class RealAppsClient:
         self._browser: tuple[str, int] | None = None  # (browser, tab count before the case)
         self._browser_windows = 0
         self._first_tabs: dict[str, int] = {}  # each browser's tab count before its first case
+        # S23: other apps the case's assertions read (`checks` precondition), and what to clean up on close.
+        self.checks: list[str] = []
+        self._dirty: set[str] = set()
 
     def _cleanup_browser(self) -> None:
         if self._browser is not None:
@@ -349,16 +520,34 @@ class RealAppsClient:
                     st[key]["tabs_added"] = st[key]["tabs"] - self._browser[1]
                     st[key]["windows_added"] = st[key]["browser_windows"] - self._browser_windows
         if self.app == "reminders":
-            st["reminders"] = reminders_state()
+            st["reminders"] = {**reminders_state(), **reminders_due()}
+        if self.app == "notes" or self.start == "notes" or "notes" in self.checks:
+            st["notes_items"] = notes_items()
+        if "calendar" in self.checks:
+            st["calendar"] = calendar_items()
+        if "textedit" in (self.app, self.start) or "textedit" in self.checks:
+            st["textedit"] = textedit_state()
+        if "finder" in self.checks:
+            st["finder"] = finder_state()
+        for key in BROWSERS:
+            if key in self.checks:
+                st.setdefault(key, browser_state(key))
+                st[key]["last_url"] = _last_tab_url(key)
         return {"state": st, "events": []}
 
     def reset(self, **params: Any) -> dict[str, Any]:
+        self.checks = list(params.get("checks") or [])
+        self._clean_test_data()
         out = self._reset_app(**params)
         start, start_state = params.get("start_in"), params.get("start_state")
         if start and start_state:  # the app in front when the command is given (set up last)
             if start not in BUNDLES:
                 raise BenchError(f"unknown start app {start!r}")
-            app_reset(BUNDLES[start], start_state)
+            if start == "textedit":  # a new empty document in front (TextEdit may open with its Open panel)
+                self._dirty.add("textedit")
+                textedit_reset()
+            else:
+                app_reset(BUNDLES[start], start_state)
         self.start = start
         return out
 
@@ -368,6 +557,11 @@ class RealAppsClient:
             calculator_reset(params.get("app_state") or "window")
         elif self.app == "notes":
             app_reset(BUNDLES["notes"], params.get("app_state") or "window")
+        elif self.app == "textedit":
+            self._dirty.add("textedit")
+            textedit_reset()
+        elif self.app == "finder":
+            app_reset(BUNDLES["finder"], "window")
         elif self.app in BROWSERS:
             self._cleanup_browser()
             if self.app == "chrome":
@@ -396,6 +590,18 @@ class RealAppsClient:
             raise BenchError(f"unknown real app {self.app!r}")
         return {"ok": True}
 
+    def _clean_test_data(self) -> None:
+        """Before each case and on close: the test notes / events / reminders and TextEdit documents made so far."""
+        if "notes" in (self.app, self.start) or "notes" in self.checks or "notes" in self._dirty:
+            self._dirty.add("notes")
+            _osascript(_NOTES_DELETE)
+        if "calendar" in self.checks or "calendar" in self._dirty:
+            self._dirty.add("calendar")
+            _osascript(_CALENDAR_DELETE, timeout=60)
+        if "textedit" in self._dirty or "textedit" in self.checks:
+            self._dirty.add("textedit")
+            textedit_close_mine()
+
     def oracle(self, body: dict[str, Any]) -> dict[str, Any]:
         raise BenchError("real apps have no oracle")
 
@@ -418,3 +624,8 @@ class RealAppsClient:
                 _osascript(_REMINDERS_DELETE)
             except BenchError:
                 pass
+        try:
+            self.checks = []
+            self._clean_test_data()
+        except BenchError:
+            pass

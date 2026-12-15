@@ -69,7 +69,7 @@ commands:
 - {text: "close this window", front: safari, expect: ["menu.invoke com.apple.Safari close_window"]}
 - {text: "minimize", front: chrome, expect: ["menu.invoke com.google.Chrome minimize"]}
 - {text: "full screen", front: safari, expect: ["menu.invoke com.apple.Safari full_screen"]}
-- {text: "search google for weather in pune", front: chrome, expect: ["later:S23"]}
+- {text: "search google for weather in pune", front: chrome, expect: ["url.open com.google.Chrome url=https://www.google.com/search?q=weather%20in%20pune"]}
 # --- editing (TextEdit) (20)
 - {text: "undo", front: textedit, expect: ["menu.invoke com.apple.TextEdit undo"]}
 - {text: "redo", front: textedit, expect: ["menu.invoke com.apple.TextEdit redo"]}
@@ -89,8 +89,8 @@ commands:
 - {text: "paste karo", front: textedit, expect: ["menu.invoke com.apple.TextEdit paste"]}
 - {text: "close this window", front: textedit, expect: ["menu.invoke com.apple.TextEdit close_window"]}
 - {text: "minimize the window", front: textedit, expect: ["menu.invoke com.apple.TextEdit minimize"]}
-- {text: "type hello world", front: textedit, expect: ["later:S23"]}
-- {text: "TextEdit mein likho meeting at 5", front: finder, expect: ["later:S23"]}
+- {text: "type hello world", front: textedit, expect: ["text.insert com.apple.TextEdit text=hello world"]}
+- {text: "TextEdit mein likho meeting at 5", front: finder, expect: ["app.open com.apple.TextEdit", "text.insert com.apple.TextEdit text=meeting at 5"]}
 # --- Notes / Finder (12)
 - {text: "new note", front: notes, expect: ["menu.invoke com.apple.Notes new_note"]}
 - {text: "naya note kholo", front: notes, expect: ["menu.invoke com.apple.Notes new_note"]}
@@ -101,13 +101,13 @@ commands:
 - {text: "close window", front: finder, expect: ["menu.invoke com.apple.finder close_window"]}
 - {text: "go back", front: finder, expect: ["menu.invoke com.apple.finder back"]}
 - {text: "select all", front: finder, expect: ["menu.invoke com.apple.finder select_all"]}
-- {text: "Notes mein likho ABC, kal lecture hai", front: finder, expect: ["later:S23"]}
-- {text: "open downloads folder", front: finder, expect: ["later:S23"]}
-- {text: "show desktop", front: finder, expect: ["later:S23"]}
+- {text: "Notes mein likho ABC, kal lecture hai", front: finder, expect: ["app.open com.apple.Notes", "notes.create com.apple.Notes text=ABC / kal lecture hai"]}
+- {text: "open downloads folder", front: finder, expect: ["folder.open com.apple.finder path=~/Downloads"]}
+- {text: "show desktop", front: finder, expect: ["later:S24+"]}
 # --- other everyday (8)
-- {text: "remind me to call Ravi at 6", front: finder, expect: ["later:S23"]}
-- {text: "kal 10 baje meeting add karo calendar mein", front: finder, expect: ["later:S23"]}
-- {text: "play music", front: finder, expect: ["later:S23"]}
+- {text: "remind me to call Ravi at 6", front: finder, expect: ["reminders.create title=Call Ravi due=18:00"]}
+- {text: "kal 10 baje meeting add karo calendar mein", front: finder, expect: ["calendar.create title=Meeting start=+1d 10:00"]}
+- {text: "play music", front: finder, expect: ["media.play com.apple.Music"]}
 - {text: "open youtube.com", front: finder, expect: ["url.open url=https://youtube.com"]}
 - {text: "go to github.com", front: finder, expect: ["url.open url=https://github.com"]}
 - {text: "zoom out", front: textedit, expect: ["menu.invoke com.apple.TextEdit zoom_out"]}

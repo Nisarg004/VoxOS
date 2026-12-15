@@ -92,9 +92,24 @@ public actor FastExecutor {
                 error: ok ? nil : "asked to quit; it is still open (unsaved work may be waiting for you)")
         case .urlOpen:
             guard let url = step.args?.url else { return trace(false, "workspace", nil, error: "no url") }
-            let r = await act(step, Action.make(type: .actionTypeOpen, url: url))
+            guard let browser = step.app else {
+                let r = await act(step, Action.make(type: .actionTypeOpen, url: url))
+                return trace(
+                    r.ok, "workspace", r.ok ? "NSWorkspace.open returned true" : nil, value: url,
+                    error: r.error?.message)
+            }
+            // In a named browser: proven by that browser coming to the front (it opens the URL in a tab).
+            let alreadyFront = await MainActor.run { AppInstances.userIsFront(browser) }
+            let waiter = WorkspaceEvent(NSWorkspace.didActivateApplicationNotification, bundleID: browser)
+            let r = await act(step, Action.make(type: .actionTypeOpen, bundleID: browser, url: url))
+            guard r.ok else { return trace(false, "workspace", nil, value: url, error: r.error?.message) }
+            let ok = alreadyFront ? true : await waiter.wait(timeout: .seconds(8))
             return trace(
-                r.ok, "workspace", r.ok ? "NSWorkspace.open returned true" : nil, value: url, error: r.error?.message)
+                ok, "workspace", ok ? "opened in \(browser)" : nil, value: url,
+                error: ok ? nil : "the browser did not come to the front")
+        case .notesCreate, .remindersCreate, .calendarCreate, .textInsert, .folderOpen, .mediaPlay, .mediaPause,
+            .mailDraft:
+            return await runAdapter(step, trace: trace)
         case .menuInvoke:
             return await runMenu(step, trace: trace)
         case .audioVolumeSet, .audioVolumeStep, .audioMute:
@@ -163,6 +178,99 @@ public actor FastExecutor {
         return trace(
             true, r.method ?? "menu", event.map { "AX \($0)" } ?? "pressed; no visible change within 500 ms",
             path.joined(separator: " > "), nil)
+    }
+
+    /// An app adapter op (ADR-0026) through the guard, then verified by reading back what it made.
+    func runAdapter(
+        _ step: VoxStep, trace: (Bool, String, String?, String?, String?) -> FastStepTrace
+    ) async -> FastStepTrace {
+        let args = step.args.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) }
+        let waitFinder =
+            step.op == .folderOpen
+            ? WorkspaceEvent(NSWorkspace.didActivateApplicationNotification, bundleID: Self.finder) : nil
+        let r = await act(
+            step, Action.make(type: .adapter, bundleID: step.app, value: step.op.rawValue, script: args))
+        let channel = r.method ?? "adapter"
+        guard r.ok else { return trace(false, channel, nil, nil, r.error?.message) }
+        let value = r.value ?? ""
+        let a = step.args
+        switch step.op {
+        case .notesCreate:
+            let text = await MainActor.run { try? ScriptLibrary.shared.call("notes", "note_text", [value]) }
+            let first = (a?.text ?? "").split(separator: "\n").first.map(String.init) ?? ""
+            guard let text, Self.loose(text).contains(Self.loose(first)) else {
+                return trace(false, channel, nil, value, "the new note could not be read back")
+            }
+            _ = await MainActor.run { try? ScriptLibrary.shared.call("notes", "show_note", [value]) }
+            return trace(true, channel, "note \(value) read back", value, nil)
+        case .textInsert:
+            let ok = Self.loose(value).contains(Self.loose(a?.text ?? ""))
+            return trace(ok, channel, ok ? "text read back" : nil, nil, ok ? nil : "the text is not in the field")
+        case .mailDraft:
+            let yes = await MainActor.run { try? ScriptLibrary.shared.call("mail", "draft_exists", [value]) }
+            let ok = yes == "yes"
+            return trace(ok, channel, ok ? "draft \(value) exists (not sent)" : nil, value, ok ? nil : "no draft")
+        case .mediaPlay, .mediaPause:
+            let want = step.op == .mediaPlay ? "playing" : "paused"
+            let ok = value == want || (step.op == .mediaPause && value == "stopped")
+            return trace(ok, channel, ok ? "player state \(value)" : nil, value, ok ? nil : "player state is \(value)")
+        case .remindersCreate:
+            let found = await MainActor.run { EventKitAdapter.shared.reminder(value)?.title }
+            let ok = found == a?.title
+            return trace(ok, channel, ok ? "reminder read back" : nil, value, ok ? nil : "the reminder is not there")
+        case .calendarCreate:
+            let found = await MainActor.run { EventKitAdapter.shared.event(value)?.title }
+            let ok = found == a?.title
+            return trace(ok, channel, ok ? "event read back" : nil, value, ok ? nil : "the event is not there")
+        case .folderOpen:
+            let name = FileManager.default.displayName(atPath: value)
+            if let waitFinder { _ = await waitFinder.wait(timeout: .milliseconds(1500)) }
+            let pid = await MainActor.run { AppInstances.user(Self.finder).first?.processIdentifier }
+            guard let pid else { return trace(false, channel, nil, value, "Finder is not running") }
+            let ok = await Self.axWait(pid: pid, timeout: .milliseconds(1500)) {
+                Self.focusedWindowTitle(pid: pid) == name
+            }
+            return trace(
+                ok, channel, ok ? "Finder window \(name)" : nil, value, ok ? nil : "no Finder window for \(name)")
+        default:
+            return trace(false, channel, nil, nil, "not an adapter op")
+        }
+    }
+
+    static let finder = "com.apple.finder"
+
+    /// Case and space insensitive, for read-backs (Notes and fields may re-wrap or re-space text).
+    static func loose(_ s: String) -> String {
+        s.lowercased().components(separatedBy: .whitespacesAndNewlines).joined()
+    }
+
+    static func focusedWindowTitle(pid: pid_t) -> String? {
+        let app = AXUIElementCreateApplication(pid)
+        var w: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &w) == .success, let w,
+            CFGetTypeID(w) == AXUIElementGetTypeID()
+        else { return nil }
+        var t: CFTypeRef?
+        AXUIElementCopyAttributeValue(w as! AXUIElement, kAXTitleAttribute as CFString, &t)
+        return t as? String
+    }
+
+    /// True as soon as `check` holds: checked now, then after each AX notification of the app, until `timeout`.
+    static func axWait(pid: pid_t, timeout: Duration, _ check: @escaping @Sendable () -> Bool) async -> Bool {
+        if check() { return true }
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            let change = AXChange()
+            let token = AXEventHub.shared.listen(pid: pid) { change.fire($0) }
+            if check() {
+                AXEventHub.shared.cancel(token)
+                return true
+            }
+            _ = await change.wait(timeout: deadline - ContinuousClock.now)
+            AXEventHub.shared.cancel(token)
+            if check() { return true }
+        }
+        return false
     }
 
     /// Through the guard, like a brain-planned action: preview (0 ms while acting for low risk, 250 ms before for
@@ -323,9 +431,11 @@ final class WorkspaceEvent: @unchecked Sendable {
 }
 
 extension Action {
-    static func make(type: ActionType, bundleID: String? = nil, url: String? = nil, value: String? = nil) -> Action {
+    static func make(
+        type: ActionType, bundleID: String? = nil, url: String? = nil, value: String? = nil, script: String? = nil
+    ) -> Action {
         Action(
-            amount: nil, bundleID: bundleID, condition: nil, direction: nil, keys: nil, path: nil, script: nil,
+            amount: nil, bundleID: bundleID, condition: nil, direction: nil, keys: nil, path: nil, script: script,
             target: nil, timeoutMS: nil, type: type, url: url, value: value)
     }
 }

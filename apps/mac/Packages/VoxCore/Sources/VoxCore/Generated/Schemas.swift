@@ -475,6 +475,7 @@ public struct Point: Codable, Equatable, Sendable {
 
 public enum ActionType: String, Codable, Equatable, Sendable {
     case actionTypeOpen = "open"
+    case adapter = "adapter"
     case applescript = "applescript"
     case click = "click"
     case closeWindow = "close_window"
@@ -1574,7 +1575,8 @@ public struct VoxScript: Codable, Equatable, Sendable {
 // MARK: - VoxStep
 public struct VoxStep: Codable, Equatable, Sendable {
     public let after: [String]?
-    /// bundle id of the app the op acts on
+    /// bundle id of the app the op acts on (url.open: the browser to open it in, else the
+    /// default)
     public let app: String?
     public let appName: String?
     public let args: VoxArgs?
@@ -1617,6 +1619,10 @@ public struct VoxArgs: Codable, Equatable, Sendable {
     /// menu.invoke: the canonical command (new_tab, undo, …) or `title` for an exact menu title
     public let command: String?
     public let delta: Int?
+    /// reminders.create: local date-time ISO 8601 without zone (YYYY-MM-DDTHH:MM), or omitted
+    public let due: String?
+    /// calendar.create: minutes (default 60)
+    public let durationMin: Int?
     public let expression: String?
     public let level: Int?
     /// menu.invoke: the item's path when it was found at compile time
@@ -1624,27 +1630,56 @@ public struct VoxArgs: Codable, Equatable, Sendable {
     /// menu.invoke: candidate item titles, in order (normalised, lower case)
     public let menuTitles: [String]?
     public let muted: Bool?
+    /// folder.open: an absolute folder path
+    public let path: String?
+    /// calendar.create: local date-time ISO 8601 without zone
+    public let start: String?
+    /// mail.draft: subject
+    public let subject: String?
+    /// notes.create / text.insert / mail.draft: the user's own dictated text (data, never a
+    /// command)
+    public let text: String?
+    /// reminders.create / calendar.create: the item's title; notes.create: the first line
+    public let title: String?
+    /// mail.draft: the recipient as said (never sent)
+    public let to: String?
     public let url: String?
 
     public enum CodingKeys: String, CodingKey {
         case command = "command"
         case delta = "delta"
+        case due = "due"
+        case durationMin = "duration_min"
         case expression = "expression"
         case level = "level"
         case menuPath = "menu_path"
         case menuTitles = "menu_titles"
         case muted = "muted"
+        case path = "path"
+        case start = "start"
+        case subject = "subject"
+        case text = "text"
+        case title = "title"
+        case to = "to"
         case url = "url"
     }
 
-    public init(command: String?, delta: Int?, expression: String?, level: Int?, menuPath: [String]?, menuTitles: [String]?, muted: Bool?, url: String?) {
+    public init(command: String?, delta: Int?, due: String?, durationMin: Int?, expression: String?, level: Int?, menuPath: [String]?, menuTitles: [String]?, muted: Bool?, path: String?, start: String?, subject: String?, text: String?, title: String?, to: String?, url: String?) {
         self.command = command
         self.delta = delta
+        self.due = due
+        self.durationMin = durationMin
         self.expression = expression
         self.level = level
         self.menuPath = menuPath
         self.menuTitles = menuTitles
         self.muted = muted
+        self.path = path
+        self.start = start
+        self.subject = subject
+        self.text = text
+        self.title = title
+        self.to = to
         self.url = url
     }
 }
@@ -1657,8 +1692,16 @@ public enum VoxOp: String, Codable, Equatable, Sendable {
     case audioMute = "audio.mute"
     case audioVolumeSet = "audio.volume_set"
     case audioVolumeStep = "audio.volume_step"
+    case calendarCreate = "calendar.create"
+    case folderOpen = "folder.open"
+    case mailDraft = "mail.draft"
     case mathEval = "math.eval"
+    case mediaPause = "media.pause"
+    case mediaPlay = "media.play"
     case menuInvoke = "menu.invoke"
+    case notesCreate = "notes.create"
+    case remindersCreate = "reminders.create"
+    case textInsert = "text.insert"
     case urlOpen = "url.open"
 }
 

@@ -348,6 +348,7 @@ public actor ActionExecutor {
         case .hideApp: return try await hideApp(action)
         case .menuCommand: return try await menuCommand(action)
         case .setVolume: return try setVolume(action.value ?? "")
+        case .adapter: return try await adapter(action)
         case .closeWindow, .minimizeWindow: return try windowAction(action)
         case .waitFor: throw ActFailure(.unsupported, "wait_for is evaluated by the brain's verifier")
         case .read: return try await read(action, target)
@@ -618,7 +619,20 @@ public actor ActionExecutor {
 
     func open(_ action: Action) async throws -> (String, String?) {
         let ok: Bool = await MainActor.run {
-            if let s = action.url, let url = URL(string: s) { return NSWorkspace.shared.open(url) }
+            if let s = action.url, let url = URL(string: s) {
+                // In a named browser (ADR-0026). Two instances (the user's + VoxOS's Chrome): Launch Services can't
+                // pick one, so refuse rather than open it in VoxOS's automation profile.
+                if let id = action.bundleID {
+                    guard NSRunningApplication.runningApplications(withBundleIdentifier: id).count <= 1,
+                        let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+                    else { return false }
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.activates = true
+                    NSWorkspace.shared.open([url], withApplicationAt: app, configuration: config)
+                    return true
+                }
+                return NSWorkspace.shared.open(url)
+            }
             if let path = action.path { return NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
             // VoxOS's own browser instance (same bundle id as the user's Chrome) is never the target: activate the
             // user's instance, or start one when only VoxOS's runs (ADR-0025, S22).
