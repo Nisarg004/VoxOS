@@ -9,6 +9,8 @@ BENCH_WEB := evals/bench-web
 RUNNER := evals/runner
 # Optional brain extras. Laya (PyTorch) is installed locally; CI sets BRAIN_EXTRAS= to stay lean.
 BRAIN_EXTRAS ?= --extra laya
+# The MCP server's SDK (ADR-0031): brain only (the eval runner doesn't need it).
+MCP_EXTRA ?= --extra mcp
 
 .PHONY: help bootstrap schemas schemas-check lint lint-py lint-swift lint-web typecheck test test-py test-swift \
 	test-bench test-perception test-live test-providers providers eval-adapters eval-core eval-phase2 eval-web eval-vision eval-safety eval-replay perceive check app run ping selftest bench-native bench-web e2e-web eval-validate \
@@ -18,7 +20,7 @@ help: ## Show targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
 bootstrap: ## Install the brain venv (uv) and resolve Swift packages
-	cd brain && uv sync $(BRAIN_EXTRAS)
+	cd brain && uv sync $(BRAIN_EXTRAS) $(MCP_EXTRA)
 	cd $(RUNNER) && uv sync $(BRAIN_EXTRAS)
 	cd $(BENCH_WEB) && npm ci
 	swift package --package-path $(SWIFT_PKG) resolve

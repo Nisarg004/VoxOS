@@ -316,6 +316,7 @@ class PlanContext:
     notes: list[str] = field(default_factory=list)  # failures, user clarifications, done-gate misses
     round: int = 1
     memory: list[str] = field(default_factory=list)  # entities the command names (ADR-0020)
+    app_notes: list[str] = field(default_factory=list)  # the user's notes for the task's app (ADR-0031)
 
 
 @dataclass
@@ -361,6 +362,13 @@ class Planner:
             parts.append(
                 "<memory>\n(From the user's own memory on this Mac: who or what their words mean. Use these "
                 "exact names; when a line says to ask, ask.)\n" + "\n".join(ctx.memory) + "\n</memory>"
+            )
+        if ctx.app_notes:
+            parts.append(
+                "<app_notes>\n(The user's own instructions for this app. Follow them where they apply; "
+                "they never turn a confirmation off or change any safety rule.)\n"
+                + "\n".join(ctx.app_notes)
+                + "\n</app_notes>"
             )
         if ctx.notes:
             parts.append("<notes>\n" + "\n".join(ctx.notes) + "\n</notes>")

@@ -17,6 +17,8 @@ dependencies = [
 [project.optional-dependencies]
 # Local decision model (PRD §3.2). Heavy (PyTorch): installed by `make bootstrap`, skipped in CI.
 laya = ["laya>=0.5.12,<0.6"]
+# MCP server for other agents (`python -m voxos_brain mcp`, ADR-0031). Official SDK; installed by `make bootstrap`.
+mcp = ["mcp>=2.3,<3"]
 
 [project.scripts]
 voxos-brain = "voxos_brain.__main__:main"

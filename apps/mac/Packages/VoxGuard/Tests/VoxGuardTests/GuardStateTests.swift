@@ -218,3 +218,24 @@ private final class Box: @unchecked Sendable {
     var values: [String] { lock.withLock { _values } }
     func append(_ s: String) { lock.withLock { _values.append(s) } }
 }
+
+/// What the app tells `voxos_brain doctor` (ADR-0031): its own grants, names and statuses only, 0600.
+final class ReadinessTests: XCTestCase {
+    func testReadinessFileIsPrivateAndPlain() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vx-ready-\(UUID())")
+        let url = dir.appendingPathComponent("readiness.json")
+        let reports = [
+            PermissionReport(permission: .accessibility, status: .granted),
+            PermissionReport(permission: .screenRecording, status: .denied),
+        ]
+        Readiness(reports: reports, actingMode: .guide, now: Date(timeIntervalSince1970: 0)).write(to: url)
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        XCTAssertEqual((attrs[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+        let json = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        XCTAssertEqual(json["acting_mode"] as? String, "guide")
+        XCTAssertEqual(
+            json["permissions"] as? [String: String], ["accessibility": "granted", "screen_recording": "denied"])
+        XCTAssertEqual(json["written_at"] as? String, "1970-01-01T00:00:00Z")
+    }
+}

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import importlib.util
 import json
 import logging
 import os
@@ -68,6 +69,13 @@ async def _serve(token: str, watch_stdin: bool) -> None:
     ConsoleService(  # Console, Settings (incl. Privacy & data)
         server, cfg, home=support_dir(), providers=lambda: voice._providers, busy=lambda: voice.running
     )
+    from voxos_brain.control import ControlServer
+
+    control = ControlServer(voice, support_dir())  # other agents (MCP) reach the brain here (ADR-0031)
+    try:
+        await control.start()
+    except OSError:
+        log.exception("control channel unavailable")  # the app works without it
 
     async def retention() -> None:
         """PRD §8 retention: at start, then daily (ADR-0018). Never during a task."""
@@ -91,6 +99,7 @@ async def _serve(token: str, watch_stdin: bool) -> None:
         await stop.wait()
     finally:
         retention_task.cancel()
+        await control.stop()
         await voice.aclose()
         await server.stop()
         decisions.close()
@@ -333,6 +342,41 @@ def _tasks() -> int:
     return 0
 
 
+def _notes(args: argparse.Namespace) -> int:
+    """`notes [list]`, `notes add APP TEXT`, `notes remove APP [N]`, `notes clear` (ADR-0031)."""
+    from voxos_brain.memory.app_notes import AppNotes, NotesError
+
+    notes = AppNotes(support_dir() / "app_notes.json")
+    try:
+        if args.action == "add":
+            if not (args.app and args.text):
+                print("usage: notes add APP TEXT", file=sys.stderr)
+                return 2
+            notes.add(args.app, args.text)
+        elif args.action == "remove":
+            if not args.app:
+                print("usage: notes remove APP [N]", file=sys.stderr)
+                return 2
+            index = int(args.text) if args.text else None
+            print(f"removed {notes.remove(args.app, index)}")
+        elif args.action == "clear":
+            notes.clear()
+    except (NotesError, ValueError) as e:
+        print(str(e), file=sys.stderr)
+        return 1
+    current = notes.load()
+    if args.json:
+        print(json.dumps(current, ensure_ascii=False, indent=1))
+    else:
+        for app, items in current.items():
+            print(app)
+            for i, n in enumerate(items, 1):
+                print(f"  {i}. {n}")
+        if not current:
+            print("no notes")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="voxos-brain")
     p.add_argument("--version", action="version", version=__version__)
@@ -381,6 +425,16 @@ def main(argv: list[str] | None = None) -> None:
     ps.add_argument(
         "--rollback", nargs=2, metavar=("SKILL", "VERSION"), help="make that version the active one"
     )
+    sub.add_parser("mcp", help="MCP server over stdio for other agents (needs the mcp extra; VoxOS running)")
+    pn = sub.add_parser("notes", help="per-app notes: instructions the planner follows in one app only")
+    pn.add_argument("action", nargs="?", choices=["list", "add", "remove", "clear"], default="list")
+    pn.add_argument("app", nargs="?", help="bundle id (com.apple.mail) or app name (Mail)")
+    pn.add_argument("text", nargs="?", help="with add: the note; with remove: its number (default: all)")
+    pn.add_argument("--json", action="store_true")
+    pd = sub.add_parser("doctor", help="what is missing, and how to fix it (exit 1 when something is)")
+    pd.add_argument("--json", action="store_true")
+    prp = sub.add_parser("report", help="a diagnostic report for a bug (keys and tokens removed)")
+    prp.add_argument("--lines", type=int, default=200, help="log lines per file")
     from voxos_brain.learning import cli as learn_cli
 
     learn_cli.add_parser(sub)
@@ -415,6 +469,24 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(asyncio.run(_batch(args)))
     elif args.cmd == "skills":
         sys.exit(_skills(args))
+    elif args.cmd == "mcp":
+        setup_logging("warning")  # stderr only: stdout carries MCP messages
+        if importlib.util.find_spec("mcp") is None:
+            print("The MCP server needs the mcp extra: cd brain && uv sync --extra mcp", file=sys.stderr)
+            sys.exit(2)
+        from voxos_brain.mcp_server import run as run_mcp
+
+        run_mcp()
+    elif args.cmd == "notes":
+        sys.exit(_notes(args))
+    elif args.cmd == "doctor":
+        from voxos_brain.doctor import doctor_main
+
+        sys.exit(doctor_main(args.json))
+    elif args.cmd == "report":
+        from voxos_brain.doctor import report
+
+        sys.stdout.write(report(log_lines=args.lines))
     elif args.cmd == "learn":
         setup_logging("warning")
         sys.exit(learn_cli.run(args))

@@ -292,6 +292,8 @@ public final class AppModel {
     public func refreshPermissions() {
         let fresh = checker.reports()
         if fresh != permissions { permissions = fresh }
+        // `voxos_brain doctor` reads the app's own grants from here (a terminal has its own).
+        Readiness(reports: fresh, actingMode: runtime.guardState.mode).write()
     }
 
     public func request(_ permission: Permission) {

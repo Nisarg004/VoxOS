@@ -127,6 +127,7 @@ public final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDeleg
         let g = model.runtime.guardState
         let now = g.setMode(m)
         ModeSettings(mode: now, driveAllowed: g.driveAllowed).save()
+        model.refreshPermissions()  // readiness.json carries the mode for `doctor`
     }
 
     @objc func toggleDrive() {
@@ -135,6 +136,7 @@ public final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDeleg
         // Taking the opt-in back while in Drive falls back to Background.
         let now = g.setMode(g.mode, driveAllowed: allowed)
         ModeSettings(mode: now, driveAllowed: allowed).save()
+        model.refreshPermissions()
     }
 
     @objc func startListening() { model.runtime.voice.tapToTalk() }

@@ -228,6 +228,8 @@ class VoiceService:
         self._session_cm: contextlib.AbstractAsyncContextManager[TaskSession] | None = None
         self.task: asyncio.Task[TaskResult] | None = None
         self.task_id: str | None = None
+        # The running task's id when the caller chose it (the control channel, ADR-0031); else None.
+        self.current_task_id: str | None = None
         self.paused_task: str | None = None
         self._stop_requested = False
         self.results: list[TaskResult] = []
@@ -344,6 +346,8 @@ class VoiceService:
         bundle_id: str | None = None,
         issued_at: float | None = None,
         utterance: Utterance | None = None,
+        task_id: str | None = None,
+        actor: str | None = None,
     ) -> bool:
         if self.running:
             await self.speaker.say("I'm still working on the last task. Say stop first.", force=True)
@@ -357,8 +361,17 @@ class VoiceService:
         else:
             session.runner._set_app_none()  # each command acts on the app in front at that moment
         self._stop_requested = False
+        self.current_task_id = task_id
         self.task = asyncio.create_task(
-            self._run(session, text, spoken=spoken, issued_at=issued_at, utterance=utterance)
+            self._run(
+                session,
+                text,
+                spoken=spoken,
+                issued_at=issued_at,
+                utterance=utterance,
+                task_id=task_id,
+                actor=actor,
+            )
         )
         return True
 
@@ -445,12 +458,16 @@ class VoiceService:
         spoken: bool = True,
         issued_at: float | None = None,
         utterance: Utterance | None = None,
+        task_id: str | None = None,
+        actor: str | None = None,
     ) -> TaskResult:
         await asyncio.sleep(0)  # self.task is set: listening sees a running task
         await self._listen_for_run()
         try:
             # The command's moment is push-to-talk down: a stop while speaking still blocks it (ADR-0025).
-            res = await session.runner.run(text, spoken=spoken, issued_at=issued_at)
+            res = await session.runner.run(
+                text, spoken=spoken, issued_at=issued_at, task_id=task_id, actor=actor
+            )
         finally:
             await self.loop.listen("off")
         if utterance is not None and utterance.ended_at is not None:

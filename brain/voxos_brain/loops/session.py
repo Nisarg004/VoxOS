@@ -24,6 +24,7 @@ from voxos_brain.ipc.server import BrainServer
 from voxos_brain.learning.decision_log import DecisionLog
 from voxos_brain.loops.conversation import Conversation
 from voxos_brain.loops.task import TaskRunner
+from voxos_brain.memory.app_notes import AppNotes
 from voxos_brain.memory.entities import MemoryStore
 from voxos_brain.memory.tasks import TaskStore
 from voxos_brain.memory.tiers import TierMemory
@@ -186,6 +187,7 @@ async def task_session(
         recorder=recorder,
         memory=memory,
         shadow=providers.shadow,
+        app_notes=AppNotes(home / "app_notes.json"),
     )
     runner.gate.background.spawn(providers.warm(), "warm cloud clients")  # ADR-0022
     try:

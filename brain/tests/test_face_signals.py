@@ -128,7 +128,15 @@ class FakeRunner:
         self.calls.append(("interrupt", reason))
         self.gate.set()
 
-    async def run(self, text: str, *, spoken: bool = False, issued_at: float | None = None) -> TaskResult:
+    async def run(
+        self,
+        text: str,
+        *,
+        spoken: bool = False,
+        issued_at: float | None = None,
+        task_id: str | None = None,
+        actor: str | None = None,
+    ) -> TaskResult:
         self.calls.append(("run", (text, spoken)))
         await self.gate.wait()
         return TaskResult("t-1", TaskStatus.paused, "paused", "Paused.")

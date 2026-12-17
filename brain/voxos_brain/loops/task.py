@@ -42,6 +42,7 @@ from voxos_brain.ipc.server import BrainServer, NoClientError
 from voxos_brain.learning.decision_log import DecisionLog
 from voxos_brain.loops.action import ActionLoop, Outcome, StepResult
 from voxos_brain.loops.conversation import AuditedConversation, Conversation
+from voxos_brain.memory.app_notes import AppNotes
 from voxos_brain.memory.entities import MemoryStore, memory_lines
 from voxos_brain.memory.tasks import TaskStore
 from voxos_brain.providers.base import Selector
@@ -192,6 +193,7 @@ class TaskRunner:
         recorder: RunRecorder | None = None,
         memory: MemoryStore | None = None,
         shadow: Selector | None = None,
+        app_notes: AppNotes | None = None,
     ) -> None:
         self.server = server
         self.audit = audit
@@ -200,6 +202,8 @@ class TaskRunner:
         self._recording: str | None = None
         # Contacts, clients and learned phrases (ADR-0020): matched in the command, learned from choices.
         self.memory = memory
+        # The user's per-app notes (ADR-0031): sent with the plan only while that app is the task's app.
+        self.app_notes = app_notes
         self._actor = "typed"
         self.skills = skills
         self.senses = senses or Senses(server)
@@ -363,12 +367,19 @@ class TaskRunner:
 
     # ------------------------------------------------------------------ entry points
     async def run(
-        self, text: str, *, task_id: str | None = None, spoken: bool = False, issued_at: float | None = None
+        self,
+        text: str,
+        *,
+        task_id: str | None = None,
+        spoken: bool = False,
+        issued_at: float | None = None,
+        actor: str | None = None,
     ) -> TaskResult:
         """`issued_at` (time.monotonic): when the user gave the command (push-to-talk down for voice); a stop
-        after it is never cleared by the fast path (ADR-0025). Default: now."""
+        after it is never cleared by the fast path (ADR-0025). Default: now. `actor` names who asked in the
+        audit log (default voice / typed; `mcp` for another agent, ADR-0031)."""
         task_id = task_id or f"t-{uuid.uuid4().hex[:12]}"
-        self._actor = "voice" if spoken else "typed"
+        self._actor = actor or ("voice" if spoken else "typed")
         t_total = time.perf_counter()
         self._t_command = issued_at if issued_at is not None else time.monotonic()
         try:
@@ -1070,6 +1081,7 @@ class TaskRunner:
             notes=list(data.get("notes", [])),
             round=data["round"],
             memory=list(data.get("memory", [])),
+            app_notes=self._notes_for(view),
         )
         last: ProviderError | None = None
         for attempt in (1, 2):
@@ -1658,6 +1670,16 @@ class TaskRunner:
                 {"phrase": phrase, "entity": learned.entity.name, "picks": learned.picks},
             )
             log.info("memory learned a phrase", extra={"picks": learned.picks})
+
+    def _notes_for(self, view: ScreenView) -> list[str]:
+        if self.app_notes is None:
+            return []
+        app = view.perception.app
+        try:
+            return self.app_notes.for_app(self.bundle_id or app.bundle_id, app.name)
+        except Exception:
+            log.exception("app notes unreadable")  # notes help; they never stop a task
+            return []
 
     # ------------------------------------------------------------------ show-only modes (ADR-0030)
     def _show_mode(self) -> ActingMode | None:
