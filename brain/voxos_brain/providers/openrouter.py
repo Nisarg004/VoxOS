@@ -165,7 +165,7 @@ class OpenRouterLLM:
             self._key = self._secrets.get(OPENROUTER)
         if not self._key:
             raise ProviderError(
-                NAME, ErrorKind.missing_key, "OPENROUTER_API_KEY is not set (.env at the repo root)"
+                NAME, ErrorKind.missing_key, "OPENROUTER_API_KEY is not set (VoxOS Settings, or .env)"
             )
         return {"Authorization": f"Bearer {self._key}"}
 

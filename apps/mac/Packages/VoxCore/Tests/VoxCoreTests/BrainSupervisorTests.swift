@@ -208,6 +208,21 @@ final class BrainSupervisorTests: XCTestCase {
         XCTAssertNil(BrainSupervisor.parseReadyLine(#"{"port": 1, "pid": 1}"#))
     }
 
+    /// A release build carries its own brain: it wins over a development path, and runs isolated.
+    func testStandardConfigPrefersTheBundledBrain() throws {
+        let app = tempDir.appendingPathComponent("T.app")
+        let python = app.appendingPathComponent("Contents/Resources/brain/bin/python3.12")
+        let plist: NSDictionary = ["CFBundleIdentifier": "com.voxos.tests.bundled", "VoxOSBrainDir": "/dev/brain"]
+        try FileManager.default.createDirectory(
+            at: python.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try plist.write(to: app.appendingPathComponent("Contents/Info.plist"))
+        FileManager.default.createFile(
+            atPath: python.path, contents: Data(), attributes: [.posixPermissions: 0o755])
+        let config = try BrainLaunchConfig.standard(environment: [:], bundle: try XCTUnwrap(Bundle(url: app)))
+        XCTAssertEqual(config.executable.standardizedFileURL.path, python.standardizedFileURL.path)
+        XCTAssertEqual(config.arguments, ["-I", "-B", "-u", "-m", "voxos_brain", "serve"])
+    }
+
     func testStandardConfigFromEnvironment() throws {
         let config = try BrainLaunchConfig.standard(
             environment: ["VOXOS_BRAIN_PYTHON": "/opt/brain/.venv/bin/python"], bundle: Bundle(for: Self.self))

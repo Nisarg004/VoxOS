@@ -62,6 +62,8 @@ cd evals/runner && uv run voxos-eval audio gen | audio wer [--stream] [--languag
 VOXOS_LIVE_VOICE=1 uv run --extra laya pytest -q -s tests/test_voice_live.py                # (brain/) spoken command → real app → bench, no mic
 cd brain && uv run python -m voxos_brain models [--refresh] [--use ID]                                      # OpenRouter models that can plan / switch the planner (ADR-0033)
 scripts/bakeoff.sh BASELINE_ID ID...        # planner bake-off → model_picks.json (prints the plan; BAKEOFF_PAID_OK=1 spends credit; hands off)
+make release         # M7: build/release/ VoxOS.app with its own brain + DMG + SBOM + SHA256SUMS (not notarized; docs/RELEASE.md)
+make verify-release  # the DMG as a new user gets it (temp folder, empty env): signature, no build paths, brain, IPC
 make providers       # provider health + one live call each (Sonnet 5.5, Jev Router, Laya); needs .env
 make test-providers  # live provider contract tests (opt-in, spends a few cents of OpenRouter credit)
 make perceive ARGS='--bundle-id com.voxos.bench --goal "Save" --settle'   # one perceive.result via the built app
@@ -111,6 +113,7 @@ Two processes on one Mac (PRD §2). **The brain decides; the app senses and exec
 - Inject Esc only into the bench, never via HID: it would hit the user's frontmost app (tests use F19 via `VOXOS_KILL_KEYCODE`).
 - swift-format ≥ 6.4 (Xcode 27) requires `orderedImports.shouldGroupImports` in `.swift-format`.
 - Stock SwiftUI text fields ignore AX value writes. Expect `set_value` to need the safe-paste fallback there.
+- Release builds (ADR-0034): the app runs `Resources/brain/bin/python3.12 -I -B -u` when present, ignoring `VoxOSBrainDir`. Anything that writes into the brain at run time (caches, .pyc) breaks the signature: write to the support dir. `verify_release.sh` fails on any build-machine path.
 - Laya is optional (`providers.selector = auto`): `ProviderSet.selector` can be None. Tests that need it set `Providers(selector="laya")`; run the brain tests without the extra too (ADR-0033).
 - Random hex ids can look like phone numbers to the redaction: the audit log exempts only its own `sha256` / `run_id` / `file` shapes (`_OWN_IDS`). A new id stored in audit data that must match later needs an entry there.
 - Laya needs `USE_TF=0` (import hang if TensorFlow is installed) — PRD §3.2.

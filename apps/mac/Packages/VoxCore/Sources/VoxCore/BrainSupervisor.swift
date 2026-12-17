@@ -26,7 +26,11 @@ public struct BrainLaunchConfig: Sendable, Equatable {
         }
     }
 
-    /// `$VOXOS_BRAIN_PYTHON`, else `<Info.plist VoxOSBrainDir>/.venv/bin/python`; args `-m voxos_brain serve`.
+    /// The Python inside a release build (scripts/build_release.sh), relative to the app's Resources.
+    static let bundledPython = "brain/bin/python3.12"
+
+    /// `$VOXOS_BRAIN_PYTHON`, else the brain inside the app (release), else
+    /// `<Info.plist VoxOSBrainDir>/.venv/bin/python` (development); args `-m voxos_brain serve`.
     public static func standard(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         bundle: Bundle = .main
@@ -40,6 +44,13 @@ public struct BrainLaunchConfig: Sendable, Equatable {
             if FileManager.default.fileExists(atPath: brainDir.appendingPathComponent("voxos_brain").path) {
                 workingDirectory = brainDir
             }
+        } else if let bundled = bundle.resourceURL?.appendingPathComponent(bundledPython),
+            FileManager.default.isExecutableFile(atPath: bundled.path)
+        {
+            // -I: nothing from the user's Python setup (PYTHONPATH, user site, working directory) gets in.
+            // -B: never write .pyc files into the signed app. -u: the READY line must not wait in a buffer.
+            return BrainLaunchConfig(
+                executable: bundled, arguments: ["-I", "-B", "-u", "-m", "voxos_brain", "serve"])
         } else if let brainDir = bundle.object(forInfoDictionaryKey: "VoxOSBrainDir") as? String, !brainDir.isEmpty {
             let dir = URL(fileURLWithPath: brainDir, isDirectory: true)
             python = dir.appendingPathComponent(".venv/bin/python")

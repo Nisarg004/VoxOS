@@ -3,8 +3,8 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last session:** M2 (any model, optional Laya, ADR-0033; built, paid bake-off pending). Next: M7 (parts without
-  an Apple ID), then M8. Before it M1 (streamed planner, ADR-0032; built, off by default, paid gate pending), M6 (MCP +
+- **Last session:** M7 (release build with its own brain, ADR-0034; built, gate needs the user). Next: M8 (website).
+  Before it M2 (any model, optional Laya, ADR-0033; built, paid bake-off pending). Before it M1 (streamed planner, ADR-0032; built, off by default, paid gate pending), M6 (MCP +
   control socket, notes, doctor/report, ADR-0031; review fixes in `d76c789`). Before that
   M4 (acting modes, ADR-0030; review fixes in `400cd49`). M5 (Rust core) waits: the Rust toolchain install was
   blocked by the permission check, the user has to allow it. Plan now: docs/MIGRATE.md M-stages, free
@@ -943,3 +943,21 @@ Details: docs/phase-reports/PHASE_M2.md.
 
 **Not verified (carried forward):** bake-off, safety and accuracy without Laya; Keychain hand-over in the running app;
 direct vendor keys (not built); everything carried from M1.
+
+---
+
+## M7 — 2026-12-18 — Packaging (ADR-0034)
+**Done:** `build_release.sh` (standalone Python + hash-locked brain in the app, compiled, stripped of build paths,
+signed inside out with the hardened runtime, DMG, CycloneDX SBOM, SHA256SUMS), `verify_release.sh`, `install.sh`,
+the app prefers its bundled brain (`-I -B -u`), `release.yml` (draft on tag), `security.yml`, CI actions pinned.
+
+**Results (free):** verify 8/8 checks with "VoxOS Dev" and ad hoc signing; install.sh installs and refuses a wrong
+checksum; zizmor clean; pip-audit clean. Details: docs/phase-reports/PHASE_M7.md.
+
+**Lessons / gotchas**
+- A build leaks the builder's paths in many places (see ADR-0034 §2): keep `verify_release.sh` strict.
+- `codesign -dv` prints no Authority: use `-dvv`.
+- The permission check refuses `rm -rf "$VAR"/…`: write `"${VAR:?}"`.
+
+**Not verified (carried forward):** fresh-user install, notarization, Sparkle, the workflows on GitHub (not pushed),
+the app's Keychain hand-over live, everything carried from M2.

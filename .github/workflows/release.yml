@@ -1,0 +1,33 @@
+name: release
+# A tag v1.2.3 builds the DMG, checks it like a new user would, and makes a DRAFT release with the DMG, the SBOM and
+# SHA256SUMS. A person publishes it. Not notarized until the Developer ID secrets exist (docs/RELEASE.md).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: false
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.4.1.app
+      - name: Build
+        run: VERSION="${GITHUB_REF_NAME#v}" scripts/build_release.sh
+      - name: Check it as a new user would get it
+        run: scripts/verify_release.sh
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --title "VoxOS $GITHUB_REF_NAME" --notes "Not notarized yet." build/release/*.dmg build/release/*.cdx.json build/release/SHA256SUMS

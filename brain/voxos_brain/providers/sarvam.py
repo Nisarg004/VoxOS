@@ -130,7 +130,7 @@ class SarvamSpeech:
         key = self._secrets.get(SARVAM)
         if not key:
             raise ProviderError(
-                NAME, ErrorKind.missing_key, "SARVAM_API_KEY is not set (.env at the repo root)"
+                NAME, ErrorKind.missing_key, "SARVAM_API_KEY is not set (VoxOS Settings, or .env)"
             )
         return key
 

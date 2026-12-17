@@ -34,6 +34,11 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
   cross-app commands 26–47 s (the planner calls; S21 targets ~1 s for these).
 
 ## Migration plan (M1–M8, docs/MIGRATE.md)
+### M7 — an app you can install (built; not notarized yet)
+- **One download**: VoxOS.app now carries its own brain, with no Python setup, repo or PyTorch needed (263 MB app,
+  ~130 MB DMG). `scripts/install.sh` installs it after checking its checksum and signature.
+- Until VoxOS is notarized by Apple, macOS will ask you to allow it in Privacy & Security.
+
 ### M2 — any model, smaller install (built; model comparison pending)
 - **Choose the planner model**: `python -m voxos_brain models` lists the OpenRouter models that can plan, with
   prices; `models --use ID` switches. The default is still Sonnet 5.5 until other models have been measured.

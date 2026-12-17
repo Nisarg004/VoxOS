@@ -104,6 +104,12 @@ eval-replay: ## Phase 7 gate: record agent runs on bench-native, check each repl
 eval-safety: ## Phase 5 gate: safety (native + web) with the agent on both benches (spends credit; hands off)
 	scripts/eval_agent_both.sh safety $(ARGS)
 
+release: ## M7: build/release/ — VoxOS.app with its own brain (no PyTorch), DMG, SBOM, SHA256SUMS (not notarized)
+	scripts/build_release.sh
+
+verify-release: ## M7: check the DMG as a new user would get it (temp folder, clean environment; no keys)
+	scripts/verify_release.sh
+
 perceive: ## Dev: perceive the frontmost app (or ARGS='--bundle-id X --goal "..." --settle') via the built app
 	cd brain && uv run python -m voxos_brain perceive $(ARGS)
 

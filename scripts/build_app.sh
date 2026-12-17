@@ -3,18 +3,21 @@
 #   CONFIG=debug|release (default debug)
 #   VOXOS_SIGN_IDENTITY="<identity>" for a stable identity (keeps TCC grants across builds). If unset and the
 #   self-signed "VoxOS Dev" code-signing identity is in the keychain, that one is used. Otherwise: ad hoc.
+#   APP=<path> where to build it (default build/VoxOS.app); VERSION=x.y.z (default 0.1.0)
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="${CONFIG:-debug}"
 PACKAGE="$REPO/apps/mac"
 ENTITLEMENTS="$PACKAGE/VoxOS/VoxOS.entitlements"
-APP="$REPO/build/VoxOS.app"
+APP="${APP:-$REPO/build/VoxOS.app}"
+VERSION="${VERSION:-0.1.0}"
+[[ "$APP" == *.app ]] || { echo "APP must end in .app: $APP" >&2; exit 2; }  # it is replaced below
 
 swift build -c "$CONFIG" --package-path "$PACKAGE" --product VoxOS
 BIN_DIR="$(swift build -c "$CONFIG" --package-path "$PACKAGE" --show-bin-path)"
 
-rm -rf "$APP"
+rm -rf "${APP:?}"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/VoxOS" "$APP/Contents/MacOS/VoxOS"
 # Bundled fonts (OFL, with their licence files): VoxFace looks in Resources/Fonts first.
@@ -36,7 +39,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>$VERSION</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>CFBundleInfoDictionaryVersion</key>
