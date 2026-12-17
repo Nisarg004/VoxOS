@@ -130,9 +130,7 @@ public enum WindowVision {
             throw VisionError("vision.permission_missing", "Accessibility is needed to find password fields to hide")
         }
         let secure = SecureMask.find(pid: pid)
-        if secure.focusedUnknown {
-            throw VisionError("vision.secure_focus", "a password field has focus and can't be located: no frame made")
-        }
+        if let why = SecureMask.refusal(secure) { throw VisionError("vision.secure_focus", why) }
         let rects = SecureMask.pixelRects(
             secure.frames, windowFrame: front.frame, imageWidth: raw.width, imageHeight: raw.height)
         guard let image = SecureMask.apply(raw, pixelRects: rects) else {

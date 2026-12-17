@@ -1,6 +1,7 @@
 # ADR-0030: Acting modes, password-masked vision frames, layout-aware keys, one acting VoxOS
 
-- Status: Accepted (M4, 2026-12-18). Built and unit/live tested; paid gates pending (MIGRATE.md §6).
+- Status: Proposed (M4, 2026-12-18): built and tested with free tests; accepted when the user reviews it and the paid
+  gates pass (MIGRATE.md §6). §4 changes the M4 gate (pointer put back, not never moved): the user's call.
 - Source: [MIGRATE.md](../MIGRATE.md) §3 A7–A9, A13 and §4 P0 (modes), after the Freefall review (ADR-0029).
 
 ## Context
@@ -16,11 +17,14 @@ could act on one screen at once.
      `acting.driveAllowed`). `VOXOS_ACTING_MODE` overrides it for evals and live tests (`drive` then counts as allowed).
    - **Drive needs an opt-in** ("Allow Drive mode"); without it Drive falls back to Background.
    - `ActionExecutor.admit` (so also the fast path, skills, batch, and `act.authorize` for the browser tier):
-     **Guide** refuses every action with an effect (`mode_refused`); **Dry-run** runs every check (preview, pause,
-     hold) and then performs nothing (`dry_run`); reading has no effect and is allowed in every mode.
+     **Guide** refuses every action with an effect (`mode_refused`); **Dry-run** runs the guard's admission checks
+     (hold, pause, preview shown long enough) and then performs nothing (`dry_run`). It does not resolve the target
+     or run the stale-state, secure-field, bundle-id, lock or rate-limit checks, which belong to acting. Reading has
+     no effect and is allowed in every mode.
      `FastResponder` refuses to run a program in Dry-run and Guide.
-   - Show-only modes never arm takeover detection (the user is meant to move the mouse). Switching into one during
-     a run stops the run.
+   - Show-only modes never arm takeover detection, from a preview or from `task.update` (`GuardState.taskRunning`):
+     the user is meant to move the mouse. Switching from an acting mode into a show-only one during a run stops it.
+   - The menu says what Background really does: "acts through Accessibility; a needed click puts your pointer back".
    - New IPC message **`mode.state`** (app → brain, on connect and on every change): `{mode, drive_allowed}`.
      `BrainServer.acting_mode`.
 2. **Show-only runs in the brain** (Dry-run, Guide): the fast path is compiled and described, never run; taught
@@ -41,13 +45,20 @@ could act on one screen at once.
    `localEventsSuppressionInterval = 0`.
 5. **Password fields blacked out of vision frames** (`VoxEyes/SecureMask.swift`) before OCR, hashing, JPEG or the
    VLM: every secure text field the AX walk finds; **the focused element fails closed** (secure and unlocatable →
-   no frame, `vision.secure_focus`). No Accessibility → no frame.
+   no frame, `vision.secure_focus`). No Accessibility → no frame. Limits: a focused element AX can't read at all,
+   or a secure field the 400 ms / 3000-node walk misses, is not masked; AX is read after the capture, so a field
+   that moves in between is mis-masked. Not yet tested live on a browser password field.
 6. **Layout-aware keys** (`VoxHands/KeyboardLayout.swift`): one-character keys map to the key that types that
    character on the current layout (`UCKeyTranslate`, Shift added when needed, keypad skipped); named keys and
-   characters the layout lacks keep ANSI positions.
+   characters the layout lacks keep ANSI positions (on AZERTY that key types another character: known gap). The
+   table is built without Cmd, so "⌘-QWERTY" layouts (e.g. Dvorak – QWERTY ⌘) pick the wrong key for shortcuts.
+   Tested with a synthetic AZERTY table; the real `UCKeyTranslate` path only by a smoke test.
 7. **One acting VoxOS per Mac** (`VoxGuard/ActingLock.swift`): an exclusive `flock` on
    `~/Library/Application Support/VoxOS/acting.lock` (fixed path, whatever `VOXOS_HOME` says), claimed by each
-   action with an effect and released after 10 s idle; another copy gets `busy`. The kernel drops it on exit.
+   action with an effect and released once 10 s pass with no action running (re-checked every 2 s, so a long action
+   can't keep it forever); another copy gets `busy`. **Fails closed**: if the lock file can't be opened, acting is
+   refused. The kernel drops the lock on exit. Known gap (before M4): the fast path activates the target app before
+   `admit`, so an activation skips the lock and the pause check.
 
 ## Consequences
 - Schema: `ActingMode`, `mode.state` (+ fixture), `ActErrorCode` `dry_run`, `mode_refused`, `busy`.

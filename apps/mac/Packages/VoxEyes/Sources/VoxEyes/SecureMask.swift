@@ -34,6 +34,11 @@ public enum SecureMask {
         return Found(frames: frames, focusedUnknown: focusedUnknown)
     }
 
+    /// Nil when a frame may be made from what `find` returned; else why not (fail closed, ADR-0030).
+    public static func refusal(_ found: Found) -> String? {
+        found.focusedUnknown ? "a password field has focus and can't be located: no frame made" : nil
+    }
+
     static func collect(_ node: AXNode, into frames: inout [CGRect]) {
         if node.isSecure, let f = node.frame, f.width > 0, f.height > 0, !frames.contains(f) { frames.append(f) }
         for c in node.children { collect(c, into: &frames) }

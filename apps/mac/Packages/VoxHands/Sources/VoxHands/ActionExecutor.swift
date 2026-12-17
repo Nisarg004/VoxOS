@@ -251,7 +251,15 @@ public actor ActionExecutor {
     }
 
     private func releaseActingIfIdle() {
-        guard let touched = lockTouched, ContinuousClock.now - touched >= Self.lockIdle, current == nil else { return }
+        guard let touched = lockTouched else { return }
+        guard ContinuousClock.now - touched >= Self.lockIdle, current == nil else {
+            // Still acting (a long action) or touched again: look again later, so the lock is never kept forever.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                await self?.releaseActingIfIdle()
+            }
+            return
+        }
         actingLock?.release()
         lockTouched = nil
     }

@@ -37,6 +37,13 @@ final class SecureMaskTests: XCTestCase {
         XCTAssertEqual(at(5, 2), 255, "left of it: untouched")
     }
 
+    func testAFocusedPasswordFieldWithNoFrameRefusesTheFrame() {
+        XCTAssertNotNil(SecureMask.refusal(SecureMask.Found(frames: [], focusedUnknown: true)))
+        XCTAssertNil(
+            SecureMask.refusal(
+                SecureMask.Found(frames: [CGRect(x: 0, y: 0, width: 9, height: 9)], focusedUnknown: false)))
+    }
+
     func testNoRectsKeepsTheImage() throws {
         let image = try XCTUnwrap(Self.solid(width: 4, height: 4, gray: 128))
         XCTAssertTrue(SecureMask.apply(image, pixelRects: []) === image)

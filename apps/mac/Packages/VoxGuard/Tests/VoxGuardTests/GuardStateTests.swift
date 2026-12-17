@@ -163,6 +163,31 @@ final class ModeStateTests: XCTestCase {
         XCTAssertNil(idle.paused, "nothing running: nothing to stop")
     }
 
+    func testARunningTaskNeverArmsTakeoverInShowOnlyModes() {
+        for mode in [ActingMode.dryRun, .guide] {
+            let g = GuardState(mode: mode)
+            g.taskRunning()
+            XCTAssertFalse(g.isArmed(), "\(mode): moving the mouse while being shown is not a takeover")
+        }
+        let g = GuardState(mode: .background)
+        g.trip(.esc)
+        g.taskRunning()
+        XCTAssertTrue(g.isArmed())
+        XCTAssertNil(g.paused, "a running task clears an old pause")
+    }
+
+    func testSwitchingBetweenShowOnlyModesStopsNothing() {
+        let g = GuardState(mode: .dryRun)
+        g.arm()  // e.g. a read during the show
+        g.setMode(.guide)
+        XCTAssertNil(g.paused)
+    }
+
+    func testActingLockFailsClosedWithoutItsFile() {
+        let lock = ActingLock(path: URL(fileURLWithPath: "/dev/null/voxos/acting.lock"))
+        XCTAssertFalse(lock.tryClaim(), "no lock file: can't know whether another copy acts")
+    }
+
     func testSettingsRoundTripAndEnvOverride() {
         let d = UserDefaults(suiteName: "voxos.test.\(UUID())")!
         XCTAssertEqual(ModeSettings.load(d, env: [:]), ModeSettings())

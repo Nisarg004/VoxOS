@@ -295,7 +295,7 @@ class SkillReplayer:
                     max_candidates=1,
                     task_id=task_id,
                     step_id=step.id,
-                    reveal=True,
+                    reveal=not getattr(self.server, "show_only", False),  # never scroll in show-only modes
                 )
             except PerceptionFailed:
                 return False

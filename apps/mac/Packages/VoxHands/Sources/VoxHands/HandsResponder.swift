@@ -66,8 +66,7 @@ public actor HandsResponder {
                 guard let update = try? env.decodePayload(as: TaskUpdate.self) else { continue }
                 switch update.status {
                 case .running, .planning:
-                    guardState.resume()
-                    guardState.armUntilDisarmed()
+                    guardState.taskRunning()
                 case .done, .failed, .cancelled:
                     guardState.disarm()
                 case .paused, .waitingUser:

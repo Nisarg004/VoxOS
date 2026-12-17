@@ -30,7 +30,8 @@ public final class ActingLock: @unchecked Sendable {
             try? FileManager.default.createDirectory(
                 at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
             let f = open(path.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
-            guard f >= 0 else { return true }  // no lock file possible: don't block acting on it
+            // Fail closed: without the lock file VoxOS can't know whether another copy is acting.
+            guard f >= 0 else { return false }
             guard flock(f, LOCK_EX | LOCK_NB) == 0 else {
                 close(f)
                 return false

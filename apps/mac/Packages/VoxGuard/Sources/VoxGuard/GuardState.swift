@@ -76,16 +76,18 @@ public final class GuardState: @unchecked Sendable {
     /// mid-run also stops the run, so nothing in flight keeps acting.
     @discardableResult
     public func setMode(_ m: ActingMode, driveAllowed: Bool? = nil) -> ActingMode {
-        let (now, allowed, changed, callbacks): (ActingMode, Bool, Bool, [@Sendable (ActingMode, Bool) -> Void]) =
-            lock.withLock {
+        let (now, was, allowed, changed, callbacks):
+            (ActingMode, ActingMode, Bool, Bool, [@Sendable (ActingMode, Bool) -> Void]) = lock.withLock {
                 if let driveAllowed { _driveAllowed = driveAllowed }
+                let was = _mode
                 let next = Self.effective(m, driveAllowed: _driveAllowed)
                 let changed = next != _mode || driveAllowed != nil
                 _mode = next
-                return (next, _driveAllowed, changed, modeObservers)
+                return (next, was, _driveAllowed, changed, modeObservers)
             }
         if changed {
-            if Self.isShowOnly(now), isArmed() { trip(.stopButton) }
+            // Only a run that may act is stopped; switching between Dry-run and Guide stops nothing.
+            if Self.isShowOnly(now), !Self.isShowOnly(was), isArmed() { trip(.stopButton) }
             for cb in callbacks { cb(now, allowed) }
         }
         return now
@@ -109,6 +111,13 @@ public final class GuardState: @unchecked Sendable {
 
     /// A task is running (`task.update` running/planning): armed until `disarm()`.
     public func armUntilDisarmed() { lock.withLock { _armedUntil = .now + .seconds(86_400) } }
+
+    /// The brain says a task is running or planning: clear a pause and arm takeover detection, except in
+    /// Dry-run and Guide (ADR-0030), where the user moves the mouse while being shown.
+    public func taskRunning() {
+        resume()
+        if !showOnly { armUntilDisarmed() }
+    }
 
     public func disarm() {
         lock.withLock {
