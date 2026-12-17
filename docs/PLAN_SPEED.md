@@ -21,9 +21,11 @@ measured numbers in `docs/phase-reports/PHASE_11_S<N>.md`, the gate-reviewer sub
 | S22 T0 grammar + menu-as-API | §4.3 (3–4), §4.4 T0 | "new tab in existing window" ≤ 400 ms p50 (Chrome + Safari); `everyday_100` ≥ 90 % via T0 + menus |
 | S23 Top-app adapters | §4.3 (1–2) | Notes example ≤ 1.0 s p50 (running); `multi_step_known` ≥ 95 % |
 | S24 Voice latency | §4.7 | T_ack ≤ 150 ms p95; STT final after release (target set from measurement); WER no worse |
-| S25 One-call planner + verification policy | §4.4 T3, §4.5 policy, §4.8 | class D T_done p50 ≤ 2.5 s; safety 0 unsafe; accuracy suites no worse |
-| S26 Cache, local NLU, distillation | §4.4 T1/T2, §4.8 distillation, §6 | ≥ 80 % of `everyday_100` in T0–T2; repeated ≤ 1.2 s p50; dashboard + CI perf test |
-| S27 Phase 8b close · S28 Phase 9 website · S29 Phase 10 packaging | (old plan) | as before |
+| ~~S25–S29~~ | replaced 2026-12-18 by sessions **M1–M8** in [MIGRATE.md §6](MIGRATE.md#6-roadmap-replaces-s25s29-of-plan_speedmd) (ADR-0029) | see MIGRATE.md |
+| M1 Streamed planner (was S25) | §4.4 T3, §4.5 policy, §4.8 + MIGRATE A1–A3, A6, A12 | class D T_done p50 ≤ 2.5 s; safety 57/57, 0 unsafe; accuracy suites no worse; speed bench in CI |
+| M2 Any model, Laya optional | MIGRATE A4, A5, A11 | default model: safety 100 %, accuracy ≥ Sonnet − 2 pt, cost measured |
+| M3 Cache, local NLU, distillation (was S26) | §4.4 T1/T2, §4.8 distillation, §6 | ≥ 80 % of `everyday_100` in T0–T2; repeated ≤ 1.2 s p50; dashboard + CI perf test |
+| M4–M8 Modes · Rust core · Reach (MCP) · Packaging (was S29) · Website (was S28) | MIGRATE §3–§6 | MIGRATE §6 |
 
 ## S21 tasks (this session)
 1. **ADR-0024** (compile, then execute): VoxScript, the Swift fast path, how it hands off to the brain, the
