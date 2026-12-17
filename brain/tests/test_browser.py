@@ -218,7 +218,10 @@ async def session(tmp_path: Path) -> AsyncIterator[BrowserSession]:
     cfg = Browser(chrome_path=CHROMIUM, bundle_id="org.chromium.test")
     prof = tmp_path / "profile"
     prof.mkdir()
-    ep = await asyncio.to_thread(profile.launch, cfg, prof, "about:blank", ("--headless=new",))
+    # The test Chromium never touches the login keychain: without these flags macOS asks for "Chromium Safe
+    # Storage" on every launch (the user saw a prompt per test).
+    test_flags = ("--headless=new", "--use-mock-keychain", "--password-store=basic")
+    ep = await asyncio.to_thread(profile.launch, cfg, prof, "about:blank", test_flags)
     s = BrowserSession(ep, bundle_id=cfg.bundle_id)
     await s.connect()
     page = tmp_path / "page.html"
