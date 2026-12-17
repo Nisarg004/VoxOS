@@ -3,7 +3,8 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last session:** M6 (MCP + control socket, per-app notes, doctor/report, ADR-0031; built, gate pending). Before it
+- **Last session:** M1 (streamed planner, ADR-0032; built, off by default, paid gate pending). Before it M6 (MCP +
+  control socket, notes, doctor/report, ADR-0031; review fixes in `d76c789`). Before that
   M4 (acting modes, ADR-0030; review fixes in `400cd49`). M5 (Rust core) waits: the Rust toolchain install was
   blocked by the permission check, the user has to allow it. Plan now: docs/MIGRATE.md M-stages, free
   stages back to back (M4 → M5 → M6 → M1 → M2 → M7 → M8), paid gates when credit arrives (user, 2026-12-18).
@@ -905,3 +906,21 @@ docs/phase-reports/PHASE_M6.md.
 
 **Not verified (carried forward):** a real MCP client end to end; History clocks (A14); notes UI; "Copy a report"
 in the app; Apple speech fallback (needs the user's OK); M5 blocked on the Rust toolchain; all paid gates.
+
+---
+
+## M1 — 2026-12-18 — Streamed planner (ADR-0032)
+**Done:** M6 gate review → fixes (`d76c789`: control socket off by default, the user allows each agent task in the
+app, bundle_id required, own tasks only, audit, live-socket guard, start race, notes scope/sanitizer, doctor
+without Keychain values). M1: `ReplyStream`, `OpenRouterLLM.stream_json` (OpenRouter SSE checked in its docs),
+`Planner.plan(on_first_step=)`, early start of step 0 in `TaskRunner` (non-press, low risk, typed, acting mode,
+not the last step), consumption/settling so a step never runs twice; flag `[flags] streamed_planner` (off).
+
+**Results (free only):** offline bench (stand-in model): first action 4489 → 2806 ms p50, done unchanged.
+`make check` exit 0. Details: docs/phase-reports/PHASE_M1.md.
+
+**Lessons:** streaming the strict JSON plan helps the first visible action, not the total; total time needs shorter
+plans or faster models (M2). The test selector fake `laya_picks(x)` disagrees with any other target: use
+`laya_agrees()` for multi-target plans.
+
+**Not verified (carried forward):** everything paid (latency, safety, accuracy with the flag on); CI bench wiring.

@@ -34,6 +34,11 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
   cross-app commands 26–47 s (the planner calls; S21 targets ~1 s for these).
 
 ## Migration plan (M1–M8, docs/MIGRATE.md)
+### M1 — streamed planner (built; off until its paid checks pass)
+- For typed commands that start with filling something in, the first step can start while the plan is still
+  being written. In an offline test the first action came about 1.7 s sooner; the whole task did not finish sooner.
+  Off by default (`[flags] streamed_planner`) until it is measured with the real model.
+
 ### M6 — other agents, per-app notes, doctor (built; checks with a real MCP client pending)
 - **VoxOS as an MCP server**: Claude Code, Codex or Cursor can ask VoxOS to do things on your Mac
   (`claude mcp add voxos -- …/brain/.venv/bin/python -m voxos_brain mcp`). Their tasks follow your safety rules
