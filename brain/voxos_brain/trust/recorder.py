@@ -33,6 +33,7 @@ from voxos_brain.schemas.generated.ipc.record_control import RecordAction, Recor
 from voxos_brain.schemas.generated.ipc.record_status import RecordState, RecordStatus
 from voxos_brain.schemas.generated.ipc.runs_result import RunRecording, TimelineEvent
 from voxos_brain.trust.audit import AuditLog, AuditRecord
+from voxos_brain.trust.redaction import redact_text
 
 log = logging.getLogger("voxos.trust.recorder")
 
@@ -229,9 +230,13 @@ def run_recording(
         return None
     intact: bool | None = None
     if check:
-        audited = [r for r in records if r.kind == "recording" and r.data.get("file") == rec.movie.name]
+        # Audit records written before 2026-12-18 may hold the name and digest as redaction left them.
+        name = rec.movie.name
+        names = (name, redact_text(name))
+        audited = [r for r in records if r.kind == "recording" and r.data.get("file") in names]
         if audited:
-            intact = sha256_file(rec.movie) == audited[-1].data.get("sha256")
+            digest = sha256_file(rec.movie)
+            intact = audited[-1].data.get("sha256") in (digest, redact_text(digest))
         else:
             intact = False
     s = rec.status

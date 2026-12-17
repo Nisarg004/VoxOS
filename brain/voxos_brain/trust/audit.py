@@ -24,6 +24,7 @@ import getpass
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -70,6 +71,17 @@ _NO_ANCHOR_DELETE = (
     "CREATE TRIGGER IF NOT EXISTS anchor_no_delete BEFORE DELETE ON anchor "
     "BEGIN SELECT RAISE(ABORT, 'audit anchor cannot be deleted'); END"
 )
+
+
+# Values VoxOS makes itself: random hex, not personal data. Some contain digits that look like a phone or
+# account number (about 1 in 18 digests); redacting them broke the link between a run, its recording and the
+# digest, so an untouched recording looked tampered with. Only these keys,
+# and only when the whole value has the shape.
+_OWN_IDS = {
+    "sha256": re.compile(r"[0-9a-f]{64}"),
+    "run_id": re.compile(r"[bt]-[0-9a-f]{12}"),
+    "file": re.compile(r"[bt]-[0-9a-f]{12}(-r[0-9]+)?\.mov"),
+}
 
 
 def canonical(obj: Any) -> str:
@@ -168,6 +180,10 @@ class AuditLog:
         """Append one redacted record and extend the chain. `actor` says who acted: the user (voice, typed,
         cli), VoxOS itself, or a skill/batch run; the OS user is recorded in every record's data."""
         payload = redact(dict(data or {}))
+        for key, shape in _OWN_IDS.items():
+            value = (data or {}).get(key)
+            if isinstance(value, str) and shape.fullmatch(value):
+                payload[key] = value
         payload.setdefault("user", self.user)
         payload = json.loads(canonical(payload))  # what is stored is exactly what is hashed
         with self._lock:

@@ -10,7 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from voxos_brain.trust.audit import AuditLog, chain_hash
+from voxos_brain.trust import recorder
+from voxos_brain.trust.audit import AuditLog, AuditRecord, chain_hash
+from voxos_brain.trust.redaction import redact_text
 
 
 @pytest.fixture
@@ -153,3 +155,41 @@ def test_two_processes_share_one_chain(tmp_path: Path) -> None:
 def test_file_modes(audit: AuditLog) -> None:
     assert audit.path.stat().st_mode & 0o777 == 0o600
     assert audit.head_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_own_ids_are_kept_whole_and_nothing_else_is(audit: AuditLog) -> None:
+    """A real digest and batch id from failed runs: their digits look like phone numbers."""
+    digest = "0f52bd9085186167adf2383dd71a03481e1fb0ba6a469e06a40cd1d829147fed"
+    assert redact_text(digest) != digest
+    assert audit.append("recording", {"sha256": digest}).data["sha256"] == digest
+    assert "9085186167" not in str(audit.append("x", {"sha256": "call 9085186167"}).data)
+    assert "9085186167" not in str(audit.append("x", {"note": digest}).data)
+    for key, own in (
+        ("file", "b-8611619575b2.mov"),
+        ("file", "t-8611619575b2-r1.mov"),
+        ("run_id", "t-8611619575b2"),
+    ):
+        assert redact_text(own) != own
+        assert audit.append("x", {key: own}).data[key] == own
+        assert "8611619575" not in str(audit.append("x", {"text": own}).data)
+    for mine in ("8611619575.csv", "b-8611619575b2.mov 9085186167", "Asha 8611619575"):
+        assert "8611619575" not in str(audit.append("x", {"file": mine}).data)
+    assert audit.verify().ok
+
+
+@pytest.mark.parametrize("stored", ["digest", "redacted", "other"])
+def test_recording_intact_check_accepts_the_digest_old_records_hold(tmp_path: Path, stored: str) -> None:
+    run = "b-8611619575b2"
+    movie = recorder.movie_path(tmp_path, run)
+    movie.parent.mkdir(parents=True)
+    movie.write_bytes(b"fake movie b-11767a711976")
+    movie.with_suffix(".json").write_text(
+        json.dumps({"run_id": run, "state": "stopped", "path": str(movie), "started_ms": 1})
+    )
+    digest = recorder.sha256_file(movie)
+    assert redact_text(digest) != digest  # this movie's digest is one that redaction changes
+    value = {"digest": digest, "redacted": redact_text(digest), "other": "0" * 64}[stored]
+    name = redact_text(movie.name) if stored == "redacted" else movie.name
+    rec = AuditRecord(1, 1, run, "recording", "voxos", {"file": name, "sha256": value}, "", "")
+    got = recorder.run_recording(tmp_path, run, [rec], check=True)
+    assert got is not None and got.intact is (stored != "other")
