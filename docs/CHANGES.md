@@ -34,6 +34,15 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
   cross-app commands 26–47 s (the planner calls; S21 targets ~1 s for these).
 
 ## Migration plan (M1–M8, docs/MIGRATE.md)
+### M2 — any model, smaller install (built; model comparison pending)
+- **Choose the planner model**: `python -m voxos_brain models` lists the OpenRouter models that can plan, with
+  prices; `models --use ID` switches. The default is still Sonnet 5.5 until other models have been measured.
+- **Laya is optional**: VoxOS now works without the local decision model (and PyTorch). Plain typing into a clearly
+  named field needs no extra check by a model; everything else gets a cloud second opinion, or asks you.
+- **Keys saved in Settings** are passed to the brain by the app itself, so macOS should no longer ask whether
+  `security` may read them.
+- **Fixed:** about 1 in 18 run recordings was shown as changed although nobody had touched it.
+
 ### M1 — streamed planner (built; off until its paid checks pass)
 - For typed commands that start with filling something in, the first step can start while the plan is still
   being written. In an offline test the first action came about 1.7 s sooner; the whole task did not finish sooner.

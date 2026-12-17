@@ -4,6 +4,16 @@ import XCTest
 @testable import VoxCore
 
 final class KeychainTests: XCTestCase {
+    func testKeyHandoverPassesStoredKeysOnly() throws {
+        let keychain = Keychain(service: "com.voxos.tests.\(UUID().uuidString)")
+        defer { try? keychain.delete("openrouter_api_key") }
+        XCTAssertEqual(KeyHandover.environment(keychain: keychain), ["VOXOS_KEYS_FROM_APP": "1"])
+        try keychain.set("k-1", for: "openrouter_api_key")
+        XCTAssertEqual(
+            KeyHandover.environment(keychain: keychain),
+            ["VOXOS_KEYS_FROM_APP": "1", "VOXOS_KEYCHAIN_OPENROUTER_API_KEY": "k-1"])
+    }
+
     func testSetGetDelete() throws {
         let keychain = Keychain(service: "com.voxos.tests.\(UUID().uuidString)")
         let account = "anthropic_api_key"

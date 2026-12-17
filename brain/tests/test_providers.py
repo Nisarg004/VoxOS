@@ -13,7 +13,7 @@ import httpx
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from voxos_brain.config import Config
+from voxos_brain.config import Config, Providers
 from voxos_brain.providers import laya_selector
 from voxos_brain.providers.base import (
     Decision,
@@ -590,13 +590,14 @@ async def test_laya_model_errors_become_provider_errors(monkeypatch: pytest.Monk
 
 async def test_registry_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_laya(monkeypatch)
-    ps = build_providers(Config(), SECRETS)
+    ps = build_providers(Config(providers=Providers(selector="laya")), SECRETS)
     assert isinstance(ps.planner, OpenRouterLLM) and ps.planner.model == "anthropic/claude-sonnet-5.5"
     assert ps.vlm is ps.planner  # same model id ⇒ one client
     # The active decision-model version (ADR-0021): without a registry, the shipped checkpoint, same name.
     inner = getattr(ps.selector, "inner", None)
     assert isinstance(inner, LayaSelector) and inner.checkpoint == "convaiinnovations/laya-multilingual"
-    assert ps.selector.name == "laya:convaiinnovations/laya-multilingual" and ps.shadow is None
+    assert ps.selector is not None and ps.shadow is None
+    assert ps.selector.name == "laya:convaiinnovations/laya-multilingual"
     assert isinstance(ps.second_opinion, LLMSelector)
     await ps.aclose()
 
@@ -614,7 +615,9 @@ async def test_registry_second_opinion_is_jev_router() -> None:
 
 async def test_registry_status_message(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_laya(monkeypatch)
-    ps = build_providers(Config(), MemorySecrets())  # no keys: cloud parts unhealthy, Laya healthy
+    ps = build_providers(
+        Config(providers=Providers(selector="laya")), MemorySecrets()
+    )  # no keys: cloud parts unhealthy, Laya healthy
     status = await ps.status("hybrid")
     by = {c.component: c for c in status.components}
     assert set(by) == {

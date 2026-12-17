@@ -128,6 +128,13 @@ class AgentExecutor:
         self._stack = contextlib.AsyncExitStack()
         self.web = WebTier()
         self._server, self._providers = self._loop.run(self._start(app_binary, app_env))
+        # Recorded in the report: which models made these results (the bake-off checks it, ADR-0033).
+        self.models = {
+            "planner": self.cfg.models.planner,
+            "vlm": self.cfg.models.vlm,
+            "second_opinion": self.cfg.models.second_opinion,
+            "selector": getattr(self._providers.selector, "name", "none"),
+        }
         self.total_cost = 0.0
         self._task_id = ""
 

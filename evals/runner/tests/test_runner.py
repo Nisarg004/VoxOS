@@ -224,10 +224,25 @@ def test_report_files(tmp_path: Path) -> None:
         gate=gate("core_actions", m),
         repo=REPO,
         benches={"web": {"ok": True}},
+        suite_cases=96,
+        models={"planner": "x/y"},
     )
     data = json.loads((out / "report.json").read_text())
+    # The bake-off (`voxos_brain picks`) relies on these two (ADR-0033).
+    assert data["meta"]["suite_cases"] == 96 and data["meta"]["models"] == {"planner": "x/y"}
     assert data["metrics"]["passed"] == 1 and data["gate"]["ok"]
     assert "n/a" in (out / "report.md").read_text()
+
+
+def test_eval_planner_override_is_for_this_run_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from voxos_evals.executors.scripted import eval_config
+
+    monkeypatch.setenv("VOXOS_HOME", str(tmp_path))
+    default = eval_config().models.planner
+    monkeypatch.setenv("VOXOS_EVAL_PLANNER", "x/y")
+    assert eval_config().models.planner == "x/y"
+    monkeypatch.delenv("VOXOS_EVAL_PLANNER")
+    assert eval_config().models.planner == default
 
 
 def test_repo_suites_are_valid() -> None:

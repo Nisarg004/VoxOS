@@ -60,6 +60,8 @@ cd brain && uv run python -m voxos_brain notes [list|add APP TEXT|remove APP [N]
 claude mcp add voxos -- $PWD/brain/.venv/bin/python -m voxos_brain mcp                                      # VoxOS as an MCP server (needs the mcp extra and VoxOS.app running)
 cd evals/runner && uv run voxos-eval audio gen | audio wer [--stream] [--language hi-IN]   # synthetic fixtures (Sarvam TTS) / WER report; spends Sarvam credit
 VOXOS_LIVE_VOICE=1 uv run --extra laya pytest -q -s tests/test_voice_live.py                # (brain/) spoken command → real app → bench, no mic
+cd brain && uv run python -m voxos_brain models [--refresh] [--use ID]                                      # OpenRouter models that can plan / switch the planner (ADR-0033)
+scripts/bakeoff.sh BASELINE_ID ID...        # planner bake-off → model_picks.json (prints the plan; BAKEOFF_PAID_OK=1 spends credit; hands off)
 make providers       # provider health + one live call each (Sonnet 5.5, Jev Router, Laya); needs .env
 make test-providers  # live provider contract tests (opt-in, spends a few cents of OpenRouter credit)
 make perceive ARGS='--bundle-id com.voxos.bench --goal "Save" --settle'   # one perceive.result via the built app
@@ -109,6 +111,8 @@ Two processes on one Mac (PRD §2). **The brain decides; the app senses and exec
 - Inject Esc only into the bench, never via HID: it would hit the user's frontmost app (tests use F19 via `VOXOS_KILL_KEYCODE`).
 - swift-format ≥ 6.4 (Xcode 27) requires `orderedImports.shouldGroupImports` in `.swift-format`.
 - Stock SwiftUI text fields ignore AX value writes. Expect `set_value` to need the safe-paste fallback there.
+- Laya is optional (`providers.selector = auto`): `ProviderSet.selector` can be None. Tests that need it set `Providers(selector="laya")`; run the brain tests without the extra too (ADR-0033).
+- Random hex ids can look like phone numbers to the redaction: the audit log exempts only its own `sha256` / `run_id` / `file` shapes (`_OWN_IDS`). A new id stored in audit data that must match later needs an entry there.
 - Laya needs `USE_TF=0` (import hang if TensorFlow is installed) — PRD §3.2.
 - OpenRouter: Sonnet 5.5 does not accept `temperature`; with `require_parameters` sending it leaves no provider. `OpenRouterLLM` checks `supported_parameters` (GET /models) first.
 - Laya: pass options by readable label (ids like "c3" mislead it); it is over-confident until calibrated, so never gate on its probability alone. `make bootstrap` installs it (`--extra laya`, PyTorch); CI uses `BRAIN_EXTRAS=`.

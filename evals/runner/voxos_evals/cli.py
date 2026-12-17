@@ -90,6 +90,8 @@ def _run(args: argparse.Namespace) -> int:
             gate=g,
             repo=REPO,
             benches=info,
+            suite_cases=len(suite.cases),
+            models=getattr(executor, "models", None),
         )
         for c in benches.values():
             c.close()

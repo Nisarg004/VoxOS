@@ -62,10 +62,10 @@ exclude = ["voxos_brain/schemas/generated/"]
 module = "voxos_brain.schemas.generated.*"
 ignore_errors = true
 
-# Laya is an optional extra (installed locally, not in CI) and ships no type information: the same rule must
+# Laya is an optional extra (installed locally, not in CI; numpy comes with it) without type information: the rule must
 # hold whether it is installed or not.
 [[tool.mypy.overrides]]
-module = ["laya", "laya.*"]
+module = ["laya", "laya.*", "numpy", "numpy.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

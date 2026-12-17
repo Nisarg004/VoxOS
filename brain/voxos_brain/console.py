@@ -83,7 +83,8 @@ SPECS: tuple[Spec, ...] = (
         "mode",
         "Brain",
         "Brain mode",
-        "Hybrid (recommended): cloud planner, local Laya decisions with a cloud second opinion. "
+        "Hybrid (recommended): cloud planner, local Laya decisions when installed, "
+        "with a cloud second opinion. "
         "Cloud: cloud for every component. Local-only is not available (ADR-0007).",
         restart=True,
     ),
@@ -633,10 +634,12 @@ class ConsoleService:
             comps.append(
                 _status(
                     ProviderComponent.selector,
-                    getattr(sel, "name", "laya"),
+                    getattr(sel, "name", "laya") if sel is not None else "none",
                     "local",
                     True,
-                    "loaded" if loaded else "loads on the first command",
+                    "not installed: the second opinion decides"
+                    if sel is None
+                    else ("loaded" if loaded else "loads on the first command"),
                 )
             )
         finally:

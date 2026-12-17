@@ -119,6 +119,8 @@ public actor BrainSupervisor {
 
     private let config: BrainLaunchConfig
     private let policy: Policy
+    /// Read again at every launch, so a key saved in Settings applies after a restart.
+    private let keys: @Sendable () -> [String: String]
     private let log: Log
     private let brainLog: Log
     private let broadcaster = Broadcaster<BrainState>()
@@ -143,9 +145,13 @@ public actor BrainSupervisor {
     /// Total launches since init (diagnostics/tests).
     public private(set) var launchCount = 0
 
-    public init(config: BrainLaunchConfig, log: Log, policy: Policy = Policy()) {
+    public init(
+        config: BrainLaunchConfig, log: Log, policy: Policy = Policy(),
+        keys: @escaping @Sendable () -> [String: String] = { [:] }
+    ) {
         self.config = config
         self.policy = policy
+        self.keys = keys
         self.log = log.child("supervisor")
         brainLog = log.child("brain")
         // Writing the token to a brain that already died must fail with EPIPE, not kill the app.
@@ -237,6 +243,7 @@ public actor BrainSupervisor {
         process.executableURL = config.executable
         process.arguments = config.arguments
         process.environment = ProcessInfo.processInfo.environment.merging(config.environment) { _, new in new }
+            .merging(keys()) { _, new in new }
         if let workingDirectory = config.workingDirectory { process.currentDirectoryURL = workingDirectory }
         let stdinPipe = Pipe()
         let stdoutPipe = Pipe()

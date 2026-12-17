@@ -11,6 +11,8 @@ among the ≤15 candidates of a fresh perception for the step's goal, with the p
 - Laya disagrees with the planner → second opinion agrees with the planner → act verified.
 - Top two within 0.05 on a medium/high-risk step → ask the user.
 - Selector unavailable → second opinion as the selector: agrees → act verified.
+- No local selector at all (ADR-0033): one plain line into a uniquely named, non-secure text field at low
+  risk needs no model (`fast_allow`) → act verified; everything else goes to the second opinion as above.
 - Anything else → ask the user.
 
 High risk additionally always needs the user's confirmation (the task loop asks after this gate).
@@ -33,7 +35,7 @@ from voxos_brain.learning.decision_log import Decision as LoggedDecision
 from voxos_brain.learning.decision_log import DecisionLog
 from voxos_brain.providers.base import Decision, Option, Question, Selector, Usage
 from voxos_brain.providers.errors import ProviderError
-from voxos_brain.schemas.generated.common import Risk
+from voxos_brain.schemas.generated.common import Action, ActionType, Risk
 from voxos_brain.schemas.generated.ipc.perceive_result import Candidate, PerceiveResult
 
 log = logging.getLogger("voxos.brain.gates")
@@ -61,6 +63,10 @@ class GateResult:
     decision_ids: list[int] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)  # cloud usage (second opinion)
     latency_ms: dict[str, float] = field(default_factory=dict)
+
+
+FAST_ALLOW_ACTIONS = {ActionType.set_value, ActionType.type_text, ActionType.focus}
+TEXT_ENTRY_ROLES = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"}
 
 
 def _has_text(c: Candidate) -> bool:
@@ -206,6 +212,31 @@ class DecisionGate:
         )
         return Risk(RISK_LEVELS[d.score]) if d.score is not None else None
 
+    def fast_allow(
+        self, action: Action | None, risk: Risk, planned_id: str, cands: list[Candidate]
+    ) -> str | None:
+        """Gate tier 2 (ADR-0033, Freefall's `fast_allow`): no decision model at all for plain low-risk text
+        entry into a uniquely named, non-secure text field, when there is no local selector (the alternative
+        is a cloud call per small step). Presses, shortcuts, text with a line break or other control character
+        (it could submit a form or send a message) and anything not low risk never qualify. `cands` must be
+        everything perceived, not the pruned decision options: the name has to be unique on the screen."""
+        if self.selector is not None or risk != Risk.low or action is None:
+            return None
+        if action.type not in FAST_ALLOW_ACTIONS or not (action.value or "").isprintable():
+            return None
+        planned = next((c for c in cands if c.id == planned_id), None)
+        if planned is None or planned.role not in TEXT_ENTRY_ROLES or planned.value_redacted:
+            return None
+        if planned.subrole == "AXSecureTextField" or planned.role == "AXSecureTextField":
+            return None
+        name = (planned.title or planned.label or planned.placeholder or "").strip().lower()
+        if not name:
+            return None
+        same = [c for c in cands if (c.title or c.label or c.placeholder or "").strip().lower() == name]
+        if len(same) != 1:
+            return None
+        return f"fast allow: low-risk {action.type.value} into the only field named {name!r}"
+
     async def decide(
         self,
         *,
@@ -216,6 +247,7 @@ class DecisionGate:
         risk: Risk,
         task_id: str | None = None,
         step_id: str | None = None,
+        action: Action | None = None,
     ) -> GateResult:
         # Elements with no readable text give a decision model nothing to decide on (measured in S6: Laya
         # preferred an unnamed "Button"); they are offered only when the planner chose one.
@@ -232,6 +264,10 @@ class DecisionGate:
             res.reasons.append("single candidate")
             if risk == Risk.medium:
                 res.verdict = Verdict.act_verified
+            return res
+        if (why := self.fast_allow(action, risk, planned_id, perception.candidates)) is not None:
+            res.verdict = Verdict.act_verified  # still the extra check on the field's value
+            res.reasons.append(why)
             return res
         q = target_question(step_goal, cands)
         rq = risk_question(step_goal)

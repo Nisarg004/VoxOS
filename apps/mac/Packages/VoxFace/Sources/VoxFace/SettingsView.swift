@@ -240,11 +240,12 @@ struct ProvidersCard: View {
 
     private func save(_ value: String, _ account: String) {
         do {
-            try model.saveKey(value, account: account)
-            saved = L10n.t("settings.key_saved")
+            guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            // The check runs again by itself when the restarted brain connects (`task(id:)` above).
+            let restarted = try model.saveKey(value, account: account)
+            saved = L10n.t(restarted ? "settings.key_saved" : "settings.key_saved_later")
             openrouter = ""
             sarvam = ""
-            Task { await check() }
         } catch {
             self.error = "\(error)"
         }

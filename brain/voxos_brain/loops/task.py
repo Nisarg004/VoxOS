@@ -440,7 +440,7 @@ class TaskRunner:
                 "mode": self.cfg.mode,
                 "planner": self.cfg.models.planner,
                 "second_opinion": self.cfg.models.second_opinion,
-                "selector": self.cfg.providers.selector,
+                "selector": getattr(self.gate.selector, "name", "none"),
                 "app": self.bundle_id,
             },
             actor=self._actor,
@@ -1378,6 +1378,7 @@ class TaskRunner:
                 risk=pre.risk,
                 task_id=st.task_id,
                 step_id=step.id,
+                action=step.action,
             )
             self._account_cloud(res, gate)
             # The decision model's risk rating is logged in shadow mode, not used (ADR-0008: the shipped

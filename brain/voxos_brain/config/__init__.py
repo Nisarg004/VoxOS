@@ -48,7 +48,9 @@ class Providers(_Section):
     tts: Literal["sarvam", "avspeech"] = "sarvam"
     planner: Literal["openrouter"] = "openrouter"
     vlm: Literal["openrouter"] = "openrouter"
-    selector: Literal["laya"] = "laya"
+    # The local decision model (ADR-0033): `auto` = Laya when its extra is installed, else none (the cloud
+    # second opinion decides; the gate's fast path skips models for plain low-risk text entry).
+    selector: Literal["auto", "laya", "none"] = "auto"
     # Second opinion on medium-risk choices until Laya is calibrated (PRD §5.4): an OpenRouter model used
     # as a constrained selector (models.second_opinion; Jev Router by default, user decision S5).
     second_opinion: Literal["openrouter"] = "openrouter"

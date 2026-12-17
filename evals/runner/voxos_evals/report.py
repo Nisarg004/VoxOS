@@ -50,6 +50,8 @@ def write(
     gate: dict[str, Any],
     repo: Path,
     benches: dict[str, Any],
+    suite_cases: int | None = None,
+    models: dict[str, str] | None = None,
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     meta = {
@@ -59,6 +61,8 @@ def write(
         "git": _git_rev(repo),
         "machine": f"{platform.machine()} macOS {platform.mac_ver()[0]}",
         "benches": benches,
+        "suite_cases": suite_cases,
+        "models": models,
         "note": "oracle executor measures the harness and benches, not VoxOS" if executor == "oracle" else "",
     }
     data = {"meta": meta, "metrics": metrics, "gate": gate, "cases": [dataclasses.asdict(r) for r in results]}

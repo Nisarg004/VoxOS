@@ -199,6 +199,10 @@ public enum L10n {
         "settings.providers": ("Providers", "प्रोवाइडर"),
         "settings.check": ("Check now", "अभी जाँचें"),
         "settings.key_saved": ("Saved to the Keychain", "कीचेन में सहेजा गया"),
+        "settings.key_saved_later": (
+            "Saved to the Keychain. A task is running: restart the brain below when it ends to use the key.",
+            "कीचेन में सहेजा गया। अभी एक काम चल रहा है: उसके बाद नीचे से ब्रेन रीस्टार्ट करें।"
+        ),
         "settings.permissions": ("Permissions", "अनुमतियाँ"),
         "settings.brain": ("Brain process", "ब्रेन प्रोसेस"),
         "settings.hotkeys": ("Hotkeys", "हॉटकीज़"),

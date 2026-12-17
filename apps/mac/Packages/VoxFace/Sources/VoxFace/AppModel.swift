@@ -44,7 +44,8 @@ public final class AppModel {
         overlays = OverlayController(model: face)
         runtime = AppRuntime(log: log, presenter: overlays.target)
         if let launchConfig {
-            supervisor = BrainSupervisor(config: launchConfig, log: log)
+            supervisor = BrainSupervisor(
+                config: launchConfig, log: log, keys: { KeyHandover.environment(log: log) })
         } else {
             supervisor = nil
             configError = BrainLaunchConfig.ConfigError.brainNotFound.description
@@ -218,12 +219,17 @@ public final class AppModel {
     }
 
     /// A provider key typed in Onboarding / Settings goes to the Keychain (the brain reads env → .env →
-    /// Keychain, ADR-0007). Never logged.
-    public func saveKey(_ value: String, account: String) throws {
+    /// Keychain, ADR-0007). The brain gets it in its launch environment (ADR-0033), so it restarts now, or
+    /// after the user restarts it when a task is running. Never logged. Returns whether the brain restarted.
+    @discardableResult
+    public func saveKey(_ value: String, account: String) throws -> Bool {
         let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !v.isEmpty else { return }
+        guard !v.isEmpty else { return false }
         try Keychain().set(v, for: account)
         log.info("app.key_saved", ["account": account])
+        if let run = face.state.run, run.isActive || run.isPaused { return false }
+        restartBrain()
+        return true
     }
 
     // MARK: App-side preferences (not in the brain's config)

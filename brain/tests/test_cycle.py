@@ -83,7 +83,7 @@ def test_build_selectors_follows_the_registry(tmp_path: Path) -> None:
     pytest.importorskip("laya")  # LayaSelector is lazy: nothing is loaded here
     cfg = Config()
     active, shadow = build_selectors(cfg, tmp_path)
-    assert shadow is None and active.name == f"laya:{CK}"
+    assert active is not None and shadow is None and active.name == f"laya:{CK}"
     reg = ModelRegistry.at(tmp_path, CK)
     reg.add(Version("ft-1", "/models/ft-1", "command_now", "finetune"))
     reg.start_shadow("ft-1")

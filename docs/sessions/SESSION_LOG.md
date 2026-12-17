@@ -3,7 +3,8 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last session:** M1 (streamed planner, ADR-0032; built, off by default, paid gate pending). Before it M6 (MCP +
+- **Last session:** M2 (any model, optional Laya, ADR-0033; built, paid bake-off pending). Next: M7 (parts without
+  an Apple ID), then M8. Before it M1 (streamed planner, ADR-0032; built, off by default, paid gate pending), M6 (MCP +
   control socket, notes, doctor/report, ADR-0031; review fixes in `d76c789`). Before that
   M4 (acting modes, ADR-0030; review fixes in `400cd49`). M5 (Rust core) waits: the Rust toolchain install was
   blocked by the permission check, the user has to allow it. Plan now: docs/MIGRATE.md M-stages, free
@@ -924,3 +925,21 @@ plans or faster models (M2). The test selector fake `laya_picks(x)` disagrees wi
 `laya_agrees()` for multi-target plans.
 
 **Not verified (carried forward):** everything paid (latency, safety, accuracy with the flag on); CI bench wiring.
+
+---
+
+## M2 — 2026-12-18 — Any model, optional Laya (ADR-0033)
+**Done:** model catalog + `models [--use]`, bake-off script and `picks` rules, reports record models and suite size;
+`providers.selector = auto|laya|none`, `fast_allow` in the gate; Keychain keys handed over at launch
+(`KeyHandover.swift` → `adopt_handed_keys`); audit log keeps VoxOS's own ids whole (`b5e1f28`).
+
+**Results (free only):** brain 763 passed with Laya, 759 without; everything else in `make check` passed. No paid run.
+Details: docs/phase-reports/PHASE_M2.md.
+
+**Lessons / gotchas**
+- An intermittent failure was a real bug: random hex ids can look like phone numbers to the redaction.
+- OpenRouter's list has `:batch` entries (asynchronous) and `~` aliases (floating): neither can be a planner.
+- The steps of `make check` don't depend on each other: run them at the same time (about 25 s in all).
+
+**Not verified (carried forward):** bake-off, safety and accuracy without Laya; Keychain hand-over in the running app;
+direct vendor keys (not built); everything carried from M1.

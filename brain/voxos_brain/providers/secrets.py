@@ -3,7 +3,9 @@
 Lookup order for each key:
 1. the process environment (`OPENROUTER_API_KEY`, ...), for CI and one-off runs;
 2. the `.env` file: `$VOXOS_ENV_FILE`, else `<repo>/.env` (git-ignored; created with mode 0600);
-3. the macOS Keychain (service `com.voxos.app`, account e.g. `openrouter_api_key`), still honoured.
+3. the macOS Keychain (service `com.voxos.app`, account e.g. `openrouter_api_key`). In the app's brain the app
+   reads its own items and hands them over in the launch environment (ADR-0033); `serve` takes them out of
+   `os.environ` at once, so child processes (Chrome) don't inherit them. Any other process asks `security`.
 
 The `.env` file is parsed here and never loaded into `os.environ`, so child processes do not inherit the
 keys. Values are never logged and never put in exceptions.
@@ -14,6 +16,7 @@ from __future__ import annotations
 import os
 import stat
 import subprocess
+from collections.abc import MutableMapping
 from pathlib import Path
 from typing import Protocol
 
@@ -139,6 +142,23 @@ class ProcessEnvSecrets:
         return os.environ.get(ENV_NAMES.get(account, account.upper())) or None
 
 
+# The app's hand-over (Swift `KeyHandover`): the marker says "the app looked in the Keychain", so the brain
+# never runs `security` itself (macOS would ask the user to let that tool read the app's items).
+HANDED_MARKER = "VOXOS_KEYS_FROM_APP"
+HANDED_PREFIX = "VOXOS_KEYCHAIN_"
+_handed: MemorySecrets | None = None
+
+
+def adopt_handed_keys(environ: MutableMapping[str, str] | None = None) -> bool:
+    """Take the app's Keychain keys out of the environment into memory. Called first in `serve`."""
+    global _handed
+    env = os.environ if environ is None else environ
+    marked = env.pop(HANDED_MARKER, None) == "1"
+    values = {a: v for a, name in ENV_NAMES.items() if (v := env.pop(HANDED_PREFIX + name, None))}
+    _handed = MemorySecrets(values) if marked else None
+    return marked
+
+
 class ChainSecrets:
     """First store that has the key wins."""
 
@@ -157,4 +177,5 @@ class ChainSecrets:
 
 
 def default_secrets() -> SecretStore:
-    return ChainSecrets(ProcessEnvSecrets(), EnvFileSecrets(), KeychainSecrets())
+    keychain: SecretStore = _handed if _handed is not None else KeychainSecrets()
+    return ChainSecrets(ProcessEnvSecrets(), EnvFileSecrets(), keychain)

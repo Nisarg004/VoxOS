@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import os
 
 @testable import VoxCore
 
@@ -44,6 +45,28 @@ final class BrainSupervisorTests: XCTestCase {
 
     private func lines(_ url: URL) -> [String] {
         ((try? String(contentsOf: url, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+
+    /// Keys from the app reach the brain's environment, and a restart picks up the current ones (ADR-0033).
+    func testKeysAreReadAtEveryLaunch() async throws {
+        let out = tempDir.appendingPathComponent("keys.txt")
+        let script = #"read tok; echo "$VOXOS_KEYCHAIN_T" >> "$OUT"; "# + Self.readyLine + "; cat > /dev/null"
+        let n = OSAllocatedUnfairLock(initialState: 0)
+        let supervisor = BrainSupervisor(
+            config: fakeBrain(script, out: out), log: testLog,
+            keys: {
+                let launch = n.withLock { count in
+                    count += 1
+                    return count
+                }
+                return ["VOXOS_KEYCHAIN_T": "k\(launch)"]
+            })
+        await supervisor.start()
+        _ = try await waitFor(supervisor) { if case .running = $0 { true } else { false } }
+        await supervisor.restart()
+        _ = try await waitFor(supervisor) { if case .running = $0 { true } else { false } }
+        await supervisor.stop()
+        XCTAssertEqual(lines(out), ["k1", "k2"])
     }
 
     // (c) token arrives on stdin line 1, and (d) READY is parsed into the running state.

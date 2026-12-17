@@ -56,6 +56,13 @@ Rule (PRD §0.4.2, §13): versions and model names are pinned here only after ch
 - Errors `{"error": {"code", "message", "metadata"}}`: 401 auth, 402 credits, 403 guardrail/budget (`metadata.limit_source`), 408, 429 (honour `Retry-After`), 502/503/524/529 provider/edge failures.
 - `GET /key` → `data.limit_remaining`, `usage`, … (used for health; spends nothing). `GET /models` (public) → `supported_parameters`.
 
+### OpenRouter model list (checked live 2026-12-18, M2)
+- `GET /models` needs no key: 473 entries. `anthropic/claude-sonnet-5.5` still listed at $2 / $10 per M tokens;
+  `anthropic/claude-haiku-5.5` $0.10 / $0.50, `openai/gpt-6-luna` $0.10 / $0.50, `google/gemini-3.1-flash-lite`
+  $0.25 / $1.50: all list structured outputs and images. Candidates for the bake-off, none measured yet.
+- `:batch` entries are "served by the Batch API" (docs: guides/routing/model-variants), which is asynchronous (docs:
+  batch-quickstart). `~vendor/x-latest` "always redirects to the latest model" (their own description).
+
 ### Laya facts used (PyPI README 0.5.12, HF model cards, measured on this Mac)
 - `laya.load("<repo>")` (classic) or `laya.load()` (vega). `agent.predict(state, {qid: {"type": "choice"|"score"|"noul", "instructions", "criteria"}})` → `answers[qid]` with `choice`, `probabilities` (keyed by option label), `answer_confidence`; score → `probabilities` keyed `"0".."n"` (its `score` is an expected value); noul → `noul`. vega adds `prediction_set`, `abstain`, `unbound`, `route`.
 - Keep ≤ ~20 options (shared 256-token option budget). Device auto: CUDA → MPS → CPU. `USE_TF=0`.

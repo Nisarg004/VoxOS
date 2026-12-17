@@ -37,12 +37,13 @@ def test_partial_override_merges(voxos_home: Path) -> None:
     assert cfg.openrouter.data_collection == "deny"
 
 
-def test_provider_defaults_adr_0007() -> None:
+def test_provider_defaults_adr_0007_0033() -> None:
     cfg = Config()
+    # ADR-0033: Laya is an optional extra; `auto` uses it when installed.
     assert (cfg.providers.planner, cfg.providers.vlm, cfg.providers.selector) == (
         "openrouter",
         "openrouter",
-        "laya",
+        "auto",
     )
     assert cfg.providers.second_opinion == "openrouter" and cfg.models.second_opinion == "typesafe/jev-router"
     assert cfg.models.planner == "anthropic/claude-sonnet-5.5"

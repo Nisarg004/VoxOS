@@ -28,7 +28,7 @@ from voxos_brain.schemas.generated.ipc.provider_status import (
 class ProviderSet:
     planner: StructuredLLM
     vlm: StructuredLLM
-    selector: Selector
+    selector: Selector | None  # None: no local decision model (Laya not installed or turned off)
     second_opinion: Selector
     # A decision-model version in shadow mode (ADR-0021): answers the same questions, logged, never acted on.
     shadow: Selector | None = None
@@ -37,9 +37,10 @@ class ProviderSet:
         comps: dict[ProviderComponent, StructuredLLM | Selector] = {
             ProviderComponent.planner: self.planner,
             ProviderComponent.vlm: self.vlm,
-            ProviderComponent.selector: self.selector,
             ProviderComponent.second_opinion: self.second_opinion,
         }
+        if self.selector is not None:
+            comps[ProviderComponent.selector] = self.selector
         results = await asyncio.gather(*(c.health() for c in comps.values()))
         return dict(zip(comps, results, strict=True))
 
@@ -78,7 +79,9 @@ class ProviderSet:
 
     async def aclose(self) -> None:
         seen: set[int] = set()
-        closers: list[StructuredLLM | Selector] = [self.planner, self.vlm, self.selector, self.second_opinion]
+        closers: list[StructuredLLM | Selector] = [self.planner, self.vlm, self.second_opinion]
+        if self.selector is not None:
+            closers.append(self.selector)
         if self.shadow is not None:
             closers.append(self.shadow)
         if isinstance(self.second_opinion, LLMSelector):
@@ -103,9 +106,19 @@ def build_vlm(cfg: Config, secrets: SecretStore | None = None) -> OpenRouterLLM:
     )
 
 
-def build_selectors(cfg: Config, home: Path | None = None) -> tuple[Selector, Selector | None]:
+def laya_installed() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("laya") is not None
+
+
+def build_selectors(cfg: Config, home: Path | None = None) -> tuple[Selector | None, Selector | None]:
     """The active decision-model version and the one in shadow, from `<home>/learning/models.json` (ADR-0021);
-    without a registry, the shipped checkpoint with the original wording."""
+    without a registry, the shipped checkpoint with the original wording. (None, None) when there is no local
+    decision model: `selector = "none"`, or `auto` without the laya extra (ADR-0033)."""
+    choice = cfg.providers.selector
+    if choice == "none" or (choice == "auto" and not laya_installed()):
+        return None, None
     from voxos_brain.config import support_dir
     from voxos_brain.learning.models import ModelRegistry, VersionSelector
 

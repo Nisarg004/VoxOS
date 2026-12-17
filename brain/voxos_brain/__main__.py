@@ -22,7 +22,7 @@ import signal
 import sys
 
 from voxos_brain import __version__
-from voxos_brain.config import config_path, load_config, logs_dir, support_dir
+from voxos_brain.config import config_path, load_config, logs_dir, save_config, support_dir
 from voxos_brain.telemetry.logging import setup_logging
 from voxos_brain.telemetry.tracing import setup_tracing
 
@@ -430,6 +430,21 @@ def main(argv: list[str] | None = None) -> None:
         "--rollback", nargs=2, metavar=("SKILL", "VERSION"), help="make that version the active one"
     )
     sub.add_parser("mcp", help="MCP server over stdio for other agents (needs the mcp extra; VoxOS running)")
+    pm = sub.add_parser("models", help="OpenRouter models that can plan (structured outputs + images)")
+    pm.add_argument("--refresh", action="store_true")
+    pm.add_argument("--all", action="store_true", help="also models that can't plan")
+    pm.add_argument("--use", metavar="ID", help="plan with this model (checked against the live list)")
+    pk = sub.add_parser("picks", help="choose the default planner from bake-off eval reports")
+    pk.add_argument("--baseline", required=True, help="the current default planner model id")
+    pk.add_argument(
+        "--model",
+        nargs="+",
+        action="append",
+        required=True,
+        metavar="ID_THEN_REPORTS",
+        help="a model id followed by its report folders (repeat per model)",
+    )
+    pk.add_argument("--out", default="model_picks.json")
     pn = sub.add_parser("notes", help="per-app notes: instructions the planner follows in one app only")
     pn.add_argument("action", nargs="?", choices=["list", "add", "remove", "clear"], default="list")
     pn.add_argument("app", nargs="?", help="bundle id (com.apple.mail) or app name (Mail)")
@@ -445,6 +460,9 @@ def main(argv: list[str] | None = None) -> None:
     args = p.parse_args(argv)
 
     if args.cmd == "serve":
+        from voxos_brain.providers.secrets import adopt_handed_keys
+
+        adopt_handed_keys()  # before anything can start a child process
         cfg = load_config()
         setup_logging(cfg.logging.level, logs_dir() / "brain.jsonl" if cfg.logging.to_file else None)
         setup_tracing(cfg.logging.otel_exporter)
@@ -481,6 +499,45 @@ def main(argv: list[str] | None = None) -> None:
         from voxos_brain.mcp_server import run as run_mcp
 
         run_mcp()
+    elif args.cmd == "models":
+        from voxos_brain.providers.catalog import load as load_catalog
+
+        models, source = load_catalog(
+            support_dir(), base_url=load_config().openrouter.base_url, refresh=args.refresh
+        )
+        if args.use:
+            chosen = next((m for m in models if m.id == args.use), None)
+            why = "is not in the model list" if chosen is None else chosen.why_not
+            if chosen is None or why is not None:
+                sys.exit(f"{args.use} {why}; nothing changed")
+            cfg = load_config()
+            cfg.models.planner = chosen.id
+            save_config(cfg)
+            print(f"planner: {chosen.id} (restart VoxOS to use it)")
+            return
+        shown = [m for m in models if args.all or m.can_plan]
+        for m in sorted(
+            shown, key=lambda m: (m.prompt_usd_per_mtok is None, m.prompt_usd_per_mtok or 0, m.id)
+        ):
+            price = (
+                f"${m.prompt_usd_per_mtok}/{m.completion_usd_per_mtok} per Mtok"
+                if m.prompt_usd_per_mtok is not None
+                else "price varies"
+            )
+            print(f"{m.id:55} {price}")
+        print(f"{len(shown)} of {len(models)} models ({source})", file=sys.stderr)
+    elif args.cmd == "picks":
+        from pathlib import Path
+
+        from voxos_brain.providers.picks import ModelScore, PicksError, SuiteRun, pick, write
+
+        try:
+            scores = [ModelScore(g[0], [SuiteRun.load(Path(d)) for d in g[1:]]) for g in args.model]
+            result = pick(scores, args.baseline)
+        except (PicksError, OSError, ValueError) as e:
+            sys.exit(f"no pick: {e}")
+        write(result, args.baseline, Path(args.out))
+        print(f"{result.model}: {result.why}")
     elif args.cmd == "notes":
         sys.exit(_notes(args))
     elif args.cmd == "doctor":

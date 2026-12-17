@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from voxos_brain.config import Config, load_config
+from voxos_brain.config import Config, Providers, load_config
 from voxos_brain.console import SPECS, ConsoleService, SettingsError, apply_changes, query_runs, settings
 from voxos_brain.memory.tasks import TaskStore
 from voxos_brain.schemas.generated.ipc.config_set import ConfigChange, ConfigSet
@@ -134,11 +134,18 @@ async def test_service_replies_with_reply_to(tmp_path: Path) -> None:
     assert "can't be changed" in got["payload"]["error"] and cfg.thresholds.ambiguity_gap == 0.05
 
 
-async def test_provider_check_without_keys_reports_missing_and_never_loads_laya(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("selector", "detail"),
+    [("laya", "loads on the first command"), ("none", "not installed: the second opinion decides")],
+)
+async def test_provider_check_without_keys_reports_missing_and_never_loads_laya(
+    tmp_path: Path, selector: Any, detail: str
+) -> None:
     srv = Srv()
-    svc = ConsoleService(srv, Config(), home=tmp_path, cfg_path=tmp_path / "c.toml")  # type: ignore[arg-type]
+    cfg = Config(providers=Providers(selector=selector))
+    svc = ConsoleService(srv, cfg, home=tmp_path, cfg_path=tmp_path / "c.toml")  # type: ignore[arg-type]
     st = await svc.check_providers()
     by = {c.component.value: c for c in st.components}
     assert set(by) == {"planner", "second_opinion", "selector", "stt", "tts"}
     assert not by["planner"].healthy and "missing_key" in (by["planner"].detail or "")
-    assert not by["stt"].healthy and by["selector"].detail == "loads on the first command"
+    assert not by["stt"].healthy and by["selector"].detail == detail

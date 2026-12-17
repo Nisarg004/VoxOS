@@ -52,11 +52,14 @@ IDLE_WAIT_MAX_S = 60.0
 
 def eval_config() -> Config:
     """The user's config, with `VOXOS_EVAL_VLM=on|off` overriding `[vision] vlm` for this run only (the vision
-    suite needs the cloud VLM for icon targets; Hybrid mode keeps it off by default, ADR-0015)."""
+    suite needs the cloud VLM for icon targets; Hybrid mode keeps it off by default, ADR-0015) and
+    `VOXOS_EVAL_PLANNER=<model id>` the planner (bake-off, ADR-0033)."""
     cfg = load_config(write_default=False)
     override = os.environ.get("VOXOS_EVAL_VLM")
     if override in ("on", "off", "auto"):
         cfg.vision.vlm = override  # type: ignore[assignment]
+    if planner := os.environ.get("VOXOS_EVAL_PLANNER"):
+        cfg.models.planner = planner
     return cfg
 
 
@@ -120,7 +123,8 @@ class ScriptedExecutor:
             await preload()
         decisions = DecisionLog(home / "voxos.db")
         self._stack.callback(decisions.close)
-        assert providers.selector is not None
+        if providers.selector is None:
+            raise RuntimeError("bench labels need the local decision model: run with --extra laya (ADR-0020)")
         return BenchLabeller(Senses(self._server), providers.selector, decisions, self.cfg.thresholds)
 
     async def _start(self, app_binary: Path) -> BrainServer:

@@ -103,7 +103,11 @@ async def run(cfg: Config, *, live: bool, secrets: SecretStore | None = None) ->
                     "error": f"{e.kind}: {e.message}",
                     "ms": round((time.perf_counter() - t0) * 1000, 1),
                 }
-            report["selector"] = await _try_decide(ps.selector)
+            report["selector"] = (
+                await _try_decide(ps.selector)
+                if ps.selector is not None
+                else {"ok": True, "skipped": "no selector"}
+            )
             report["second_opinion"] = await _try_decide(ps.second_opinion)
     finally:
         await ps.aclose()
