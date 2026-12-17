@@ -420,6 +420,47 @@ class ActionLoop:
         assert isinstance(reply.payload, ActResult)
         return await self._handle_result(reply.payload, res, step, task_id)
 
+    # How long each step stays on screen in a show-only run (ADR-0030): long enough to read the label.
+    SHOW_MS = 1800
+
+    async def show(self, step: Step, index: int, count: int, task_id: str | None, *, label: str) -> bool:
+        """Dry-run and Guide (ADR-0030): find the step's target on the current screen and preview it with
+        `label`. Never sends act.execute, and never scrolls a page to reveal the target (that is acting).
+        True when the target was found (or the step has none)."""
+        action = step.action
+        frame: Rect | None = None
+        found = action.target is None
+        if action.target is not None:
+            try:
+                r = await self.senses.perceive(
+                    goal=step.goal,
+                    bundle_id=self.bundle_id,
+                    settle=True,
+                    locate=[_target_query(action.target)],
+                    task_id=task_id,
+                    step_id=step.id,
+                )
+                cid = r.located[0].candidate_id if r.located else None
+                if cid is not None:
+                    frame = next(c.frame for c in r.candidates if c.id == cid)
+                    found = True
+            except (PerceptionFailed, TimeoutError, NoClientError):
+                found = False
+        if self.interrupted.is_set():
+            return found
+        preview = ActPreview(
+            action_id=f"{step.id}-show-{uuid.uuid4().hex[:8]}",
+            label=label,
+            target_frame=frame,
+            step_index=index,
+            step_count=count,
+            preview_ms=self.SHOW_MS,
+            risk=step.risk,
+        )
+        await self.server.broadcast("act.preview", preview, task_id=task_id, step_id=step.id)
+        await asyncio.sleep(self.SHOW_MS / 1000)
+        return found
+
     async def _verify(self, step: Step, timeout_s: float, baseline: str | None = None) -> list[Check]:
         conds: list[Condition] = [step.postcondition, *(step.extra_postconditions or [])]
         return [await self.verifier.wait_until(c, timeout_s, baseline=baseline) for c in conds]
@@ -555,6 +596,14 @@ class ActionLoop:
             return False, True
         if code in (ActErrorCode.cancelled, ActErrorCode.paused):
             res.outcome = Outcome.cancelled
+            return False, True
+        if code in (ActErrorCode.mode_refused, ActErrorCode.dry_run, ActErrorCode.busy):
+            # The app's acting mode, or another VoxOS acting (ADR-0030): re-planning can't help. Stop, and say
+            # why in the app's own words.
+            res.outcome = Outcome.cancelled
+            res.error = (
+                result.error.message if result.error and result.error.message else None
+            ) or code.value
             return False, True
         if code not in RETRYABLE:
             return False, True

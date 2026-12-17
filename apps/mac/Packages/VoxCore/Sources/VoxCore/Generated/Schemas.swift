@@ -1045,9 +1045,12 @@ public struct ActError: Codable, Equatable, Sendable {
 }
 
 public enum ActErrorCode: String, Codable, Equatable, Sendable {
+    case busy = "busy"
     case cancelled = "cancelled"
+    case dryRun = "dry_run"
     case failed = "failed"
     case handoffRequiredSecureField = "handoff_required_secure_field"
+    case modeRefused = "mode_refused"
     case noPreview = "no_preview"
     case notFound = "not_found"
     case paused = "paused"
@@ -2042,6 +2045,42 @@ public struct MemoryPhrase: Codable, Equatable, Sendable {
         self.phrase = phrase
         self.picks = picks
     }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONValue, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// App -> brain (ADR-0030): the acting mode the app enforces, sent on connect and on every
+/// change. The brain plans show-only runs in dry_run and guide; the app refuses actions the
+/// mode forbids whatever the brain sends.
+// MARK: - ModeState
+public struct ModeState: Codable, Equatable, Sendable {
+    /// the user allowed Drive mode in Settings
+    public let driveAllowed: Bool
+    public let mode: ActingMode
+
+    public enum CodingKeys: String, CodingKey {
+        case driveAllowed = "drive_allowed"
+        case mode = "mode"
+    }
+
+    public init(driveAllowed: Bool, mode: ActingMode) {
+        self.driveAllowed = driveAllowed
+        self.mode = mode
+    }
+}
+
+/// How VoxOS may act (ADR-0030), chosen by the user in the app and enforced by the app:
+/// dry_run = show each step, act on nothing; background = act, the real pointer never moves
+/// (default); drive = real mouse and keyboard (opt-in); guide = explain and point, never act.
+public enum ActingMode: String, Codable, Equatable, Sendable {
+    case background = "background"
+    case drive = "drive"
+    case dryRun = "dry_run"
+    case guide = "guide"
 }
 
 //

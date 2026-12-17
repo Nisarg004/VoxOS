@@ -25,6 +25,7 @@ public enum MessageType: String, CaseIterable, Sendable {
     case memoryForget = "memory.forget"
     case memoryQuery = "memory.query"
     case memoryResult = "memory.result"
+    case modeState = "mode.state"
     case perceiveRequest = "perceive.request"
     case perceiveResult = "perceive.result"
     case privacyDelete = "privacy.delete"
@@ -82,6 +83,7 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .memoryForget: return MemoryForget.self
         case .memoryQuery: return MemoryQuery.self
         case .memoryResult: return MemoryResult.self
+        case .modeState: return ModeState.self
         case .perceiveRequest: return PerceiveRequest.self
         case .perceiveResult: return PerceiveResult.self
         case .privacyDelete: return PrivacyDelete.self
@@ -140,6 +142,7 @@ public enum MessageType: String, CaseIterable, Sendable {
         case .memoryForget: return "app->brain"
         case .memoryQuery: return "app->brain"
         case .memoryResult: return "brain->app"
+        case .modeState: return "app->brain"
         case .perceiveRequest: return "brain->app"
         case .perceiveResult: return "app->brain"
         case .privacyDelete: return "app->brain"

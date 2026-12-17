@@ -123,8 +123,21 @@ public enum WindowVision {
         config.width = Int(front.frame.width * scale)
         config.height = Int(front.frame.height * scale)
         config.showsCursor = false
-        let image = try await SCScreenshotManager.captureImage(
+        let raw = try await SCScreenshotManager.captureImage(
             contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: config)
+        // Password fields are blacked out before OCR, hashing or encoding (ADR-0030): nothing below sees them.
+        guard AXIsProcessTrusted() else {
+            throw VisionError("vision.permission_missing", "Accessibility is needed to find password fields to hide")
+        }
+        let secure = SecureMask.find(pid: pid)
+        if secure.focusedUnknown {
+            throw VisionError("vision.secure_focus", "a password field has focus and can't be located: no frame made")
+        }
+        let rects = SecureMask.pixelRects(
+            secure.frames, windowFrame: front.frame, imageWidth: raw.width, imageHeight: raw.height)
+        guard let image = SecureMask.apply(raw, pixelRects: rects) else {
+            throw VisionError("vision.secure_mask", "couldn't hide the password fields: no frame made")
+        }
         let captureMs = (ContinuousClock.now - t0).milliseconds
 
         var texts: [VoxCore.OcrText] = []

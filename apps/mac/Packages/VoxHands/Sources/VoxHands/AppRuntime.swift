@@ -8,7 +8,7 @@ import VoxGuard
 /// takeover, screen lock). One instance per app; `serve(client:)` runs until the client's stream ends.
 @MainActor
 public final class AppRuntime {
-    public let guardState = GuardState()
+    public let guardState: GuardState
     public let store = SnapshotStore()
     public let inputGuard: InputGuard
     /// Kept alive here: the executor holds it weakly.
@@ -23,7 +23,9 @@ public final class AppRuntime {
     /// The fast path (ADR-0024): T0 compiler + executor for `fast.run`.
     public let fast: FastResponder
 
-    public init(log: Log, presenter: (any PreviewPresenter)? = nil) {
+    public init(log: Log, presenter: (any PreviewPresenter)? = nil, modes: ModeSettings = .load()) {
+        // The user's acting mode (ADR-0030); VOXOS_ACTING_MODE overrides it for evals and live tests.
+        guardState = GuardState(mode: modes.mode, driveAllowed: modes.driveAllowed)
         self.presenter = presenter
         // Kill key: Esc by default (PRD §4.5, configurable). VOXOS_KILL_KEYCODE overrides it (tests use F19 so
         // an injected key can't disturb the user's own frontmost app).
@@ -31,7 +33,8 @@ public final class AppRuntime {
         inputGuard = InputGuard(state: guardState, killKeyCode: killKey ?? InputGuard.escKeyCode)
         perception = PerceptionResponder(store: store, log: log)
         let executor = ActionExecutor(
-            guardState: guardState, store: store, log: log, presenter: presenter, vision: perception.vision)
+            guardState: guardState, store: store, log: log, presenter: presenter, vision: perception.vision,
+            actingLock: ActingLock())
         hands = HandsResponder(executor: executor, guardState: guardState, log: log)
         fast = FastResponder(hands: executor, log: log)
         voice = VoiceResponder(log: log)

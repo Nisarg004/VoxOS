@@ -63,6 +63,11 @@ class ScreenApp:
     # The fast path (ADR-0024): every fast.run received, and how to answer it (None = "pass").
     fast_runs: list[dict[str, Any]] = field(default_factory=list)
     fast: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None
+    # Acting modes (ADR-0030): the mode this app reports on connect (None = sends no mode.state), every
+    # act.preview it was shown, and an error code it answers every act.execute with (like the real guard).
+    mode: str | None = None
+    previews: list[dict[str, Any]] = field(default_factory=list)
+    refuse_code: str | None = None
 
     def elements(self) -> list[El]:
         return self.screens[self.screen]
@@ -142,6 +147,12 @@ class ScreenApp:
 
     def act(self, p: dict[str, Any]) -> dict[str, Any]:
         self.acts.append(p)
+        if self.refuse_code:
+            return {
+                "action_id": p["action_id"],
+                "ok": False,
+                "error": {"code": self.refuse_code, "message": f"refused by the app ({self.refuse_code})"},
+            }
         if self.fail_acts:
             self.fail_acts -= 1
             return {"action_id": p["action_id"], "ok": False, "error": {"code": "failed", "message": "fake"}}
@@ -164,10 +175,14 @@ class ScreenApp:
 
     async def run(self) -> None:
         assert self.ws is not None
+        if self.mode is not None:
+            await self.ws.send(encode("mode.state", {"mode": self.mode, "drive_allowed": False}))
         async for raw in self.ws:
             env = json.loads(raw)
             t = env["type"]
-            if t == "perceive.request":
+            if t == "act.preview":
+                self.previews.append(env["payload"])
+            elif t == "perceive.request":
                 await self.ws.send(
                     encode("perceive.result", self.perceive(env["payload"]), reply_to=env["id"])
                 )

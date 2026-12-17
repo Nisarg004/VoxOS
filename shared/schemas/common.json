@@ -58,6 +58,17 @@
         "cloud"
       ]
     },
+    "ActingMode": {
+      "title": "ActingMode",
+      "type": "string",
+      "description": "How VoxOS may act (ADR-0030), chosen by the user in the app and enforced by the app: dry_run = show each step, act on nothing; background = act, the real pointer never moves (default); drive = real mouse and keyboard (opt-in); guide = explain and point, never act.",
+      "enum": [
+        "dry_run",
+        "background",
+        "drive",
+        "guide"
+      ]
+    },
     "Language": {
       "title": "Language",
       "type": "string",

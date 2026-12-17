@@ -265,6 +265,11 @@
       "schema": "fast_result.json",
       "title": "FastResult",
       "direction": "app->brain"
+    },
+    "mode.state": {
+      "schema": "mode_state.json",
+      "title": "ModeState",
+      "direction": "app->brain"
     }
   }
 }

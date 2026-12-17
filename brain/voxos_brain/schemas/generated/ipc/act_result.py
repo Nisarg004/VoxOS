@@ -19,6 +19,9 @@ class ActErrorCode(StrEnum):
     no_preview = "no_preview"
     paused = "paused"
     unsupported = "unsupported"
+    dry_run = "dry_run"
+    mode_refused = "mode_refused"
+    busy = "busy"
 
 
 class ActError(BaseModel):

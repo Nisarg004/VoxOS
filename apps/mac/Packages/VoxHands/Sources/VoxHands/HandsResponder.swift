@@ -30,6 +30,12 @@ public actor HandsResponder {
                 try? await client.send(env)
             }
         }
+        // The acting mode (ADR-0030): the brain hears it now and after every change, so it plans show-only runs
+        // in Dry-run and Guide. The app enforces the mode either way.
+        guardState.onModeChange { mode, allowed in
+            Task { await Self.sendMode(client, mode: mode, driveAllowed: allowed) }
+        }
+        await Self.sendMode(client, mode: guardState.mode, driveAllowed: guardState.driveAllowed)
         for await env in messages {
             switch env.messageType {
             case .actPreview:
@@ -71,5 +77,11 @@ public actor HandsResponder {
                 continue
             }
         }
+    }
+
+    static func sendMode(_ client: IPCClient, mode: ActingMode, driveAllowed: Bool) async {
+        guard let env = try? Envelope.make(.modeState, payload: ModeState(driveAllowed: driveAllowed, mode: mode))
+        else { return }
+        try? await client.send(env)
     }
 }

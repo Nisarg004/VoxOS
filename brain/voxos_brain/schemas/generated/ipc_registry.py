@@ -23,6 +23,7 @@ from .ipc.health_pong import HealthPong
 from .ipc.memory_forget import MemoryForget
 from .ipc.memory_query import MemoryQuery
 from .ipc.memory_result import MemoryResult
+from .ipc.mode_state import ModeState
 from .ipc.perceive_request import PerceiveRequest
 from .ipc.perceive_result import PerceiveResult
 from .ipc.privacy_delete import PrivacyDelete
@@ -77,6 +78,7 @@ PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "memory.forget": MemoryForget,
     "memory.query": MemoryQuery,
     "memory.result": MemoryResult,
+    "mode.state": ModeState,
     "perceive.request": PerceiveRequest,
     "perceive.result": PerceiveResult,
     "privacy.delete": PrivacyDelete,
@@ -133,6 +135,7 @@ DIRECTIONS: dict[str, str] = {
     "memory.forget": "app->brain",
     "memory.query": "app->brain",
     "memory.result": "brain->app",
+    "mode.state": "app->brain",
     "perceive.request": "brain->app",
     "perceive.result": "app->brain",
     "privacy.delete": "app->brain",

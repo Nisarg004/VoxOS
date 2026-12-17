@@ -148,6 +148,45 @@ final class GuardLiveTests: XCTestCase {
         XCTAssertNil(read.value)
     }
 
+    // MARK: Background mode: a real click puts the pointer back (ADR-0030)
+
+    /// Like the executor's pointer fallback: the app is brought forward, the click goes through the HID stream and
+    /// the pointer is put straight back where it was. Hands off the Mac while this runs (it reads the pointer).
+    func testBackgroundClickPutsThePointerBack() async throws {
+        try await reset("form")
+        let perceiver = Perceiver(ownBundleID: "com.voxos.app")
+        let snap = try await perceiver.perceive(
+            PerceiveRequest(
+                scope: .window, bundleID: "com.voxos.bench", locate: [ElementQuery(identifier: "form_save")]),
+            screens: Screens.frames())
+        let id = try XCTUnwrap(snap.result.located?.first?.candidateID)
+        let frame = try XCTUnwrap(snap.candidates[id]?.node.frame)
+        let pid = pid_t(try XCTUnwrap(snap.result.app.pid))
+        let previous = NSWorkspace.shared.frontmostApplication
+        defer { previous?.activate() }
+        _ = NSRunningApplication(processIdentifier: pid)?.activate()
+        try await Task.sleep(for: .milliseconds(400))
+        let home = try XCTUnwrap(EventSynth.pointer())
+        let saves = try await saveCount()
+
+        EventSynth.click(at: CGPoint(x: frame.midX, y: frame.midY), route: .returning)
+        let back = try XCTUnwrap(EventSynth.pointer())
+        let after = try await saveCount(waitingFor: saves + 1)
+        XCTAssertEqual(after, saves + 1, "the click reached the bench's Save button")
+        XCTAssertEqual(back.x, home.x, accuracy: 1, "the pointer is back where it was")
+        XCTAssertEqual(back.y, home.y, accuracy: 1, "the pointer is back where it was")
+    }
+
+    func saveCount(waitingFor target: Int? = nil) async throws -> Int {
+        var n = try await events().filter { ($0["id"] as? String) == "form_save" }.count
+        guard let target else { return n }
+        for _ in 0..<20 where n < target {
+            try await Task.sleep(for: .milliseconds(100))
+            n = try await events().filter { ($0["id"] as? String) == "form_save" }.count
+        }
+        return n
+    }
+
     // MARK: Safe paste restores the clipboard
 
     func testSafePasteRestoresTheClipboard() async throws {

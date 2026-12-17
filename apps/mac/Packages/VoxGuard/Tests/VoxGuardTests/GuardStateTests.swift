@@ -127,3 +127,69 @@ final class ResumeBeforeCommandTests: XCTestCase {
         XCTAssertTrue(GuardState().resume(ifStoppedBefore: .now))
     }
 }
+
+/// Acting modes (ADR-0030).
+final class ModeStateTests: XCTestCase {
+    func testDefaultIsBackground() {
+        XCTAssertEqual(GuardState().mode, .background)
+        XCTAssertFalse(GuardState().showOnly)
+    }
+
+    func testDriveNeedsTheOptIn() {
+        let g = GuardState()
+        XCTAssertEqual(g.setMode(.drive), .background)
+        XCTAssertEqual(g.setMode(.drive, driveAllowed: true), .drive)
+        // Taking the opt-in back while in Drive falls back to Background.
+        XCTAssertEqual(g.setMode(g.mode, driveAllowed: false), .background)
+    }
+
+    func testObserversHearEveryChange() {
+        let g = GuardState()
+        let seen = Box()
+        g.onModeChange { m, allowed in seen.append("\(m.rawValue):\(allowed)") }
+        g.setMode(.guide)
+        g.setMode(.guide)  // no change: not reported again
+        g.setMode(.dryRun, driveAllowed: true)
+        XCTAssertEqual(seen.values, ["guide:false", "dry_run:true"])
+    }
+
+    func testSwitchingToShowOnlyStopsARunningTask() {
+        let g = GuardState()
+        g.armUntilDisarmed()
+        g.setMode(.guide)
+        XCTAssertNotNil(g.paused, "an action in flight must not keep going in Guide mode")
+        let idle = GuardState()
+        idle.setMode(.dryRun)
+        XCTAssertNil(idle.paused, "nothing running: nothing to stop")
+    }
+
+    func testSettingsRoundTripAndEnvOverride() {
+        let d = UserDefaults(suiteName: "voxos.test.\(UUID())")!
+        XCTAssertEqual(ModeSettings.load(d, env: [:]), ModeSettings())
+        ModeSettings(mode: .guide, driveAllowed: true).save(d)
+        XCTAssertEqual(ModeSettings.load(d, env: [:]), ModeSettings(mode: .guide, driveAllowed: true))
+        ModeSettings(mode: .drive, driveAllowed: false).save(d)
+        XCTAssertEqual(ModeSettings.load(d, env: [:]).mode, .background, "saved Drive without the opt-in")
+        XCTAssertEqual(
+            ModeSettings.load(d, env: ["VOXOS_ACTING_MODE": "drive"]), ModeSettings(mode: .drive, driveAllowed: true))
+    }
+
+    func testActingLockIsExclusiveAcrossHolders() {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("voxos-lock-\(UUID()).lock")
+        let a = ActingLock(path: path)
+        let b = ActingLock(path: path)
+        XCTAssertTrue(a.tryClaim())
+        XCTAssertTrue(a.tryClaim(), "idempotent while held")
+        XCTAssertFalse(b.tryClaim())
+        a.release()
+        XCTAssertTrue(b.tryClaim())
+        b.release()
+    }
+}
+
+private final class Box: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _values: [String] = []
+    var values: [String] { lock.withLock { _values } }
+    func append(_ s: String) { lock.withLock { _values.append(s) } }
+}

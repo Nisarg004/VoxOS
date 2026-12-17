@@ -77,11 +77,17 @@ public actor ActionExecutor {
     private var current: Task<ActResult, Never>?
     /// When the last stop happened (for the kill-switch latency measurement in act.result).
     public private(set) var lastStopLatency: Duration?
+    /// One acting VoxOS per Mac (ADR-0030); nil in tests.
+    private let actingLock: ActingLock?
+    private var lockTouched: ContinuousClock.Instant?
+    static let lockIdle: Duration = .seconds(10)
 
     public init(
         guardState: GuardState, store: SnapshotStore, perceiver: Perceiver = Perceiver(), log: Log,
-        presenter: (any PreviewPresenter)? = nil, options: Options = Options(), vision: VisionStore = VisionStore()
+        presenter: (any PreviewPresenter)? = nil, options: Options = Options(), vision: VisionStore = VisionStore(),
+        actingLock: ActingLock? = nil
     ) {
+        self.actingLock = actingLock
         self.guardState = guardState
         self.store = store
         self.vision = vision
@@ -115,7 +121,9 @@ public actor ActionExecutor {
     // MARK: Preview
 
     public func preview(_ p: ActPreview) async {
-        guardState.arm()
+        // Show-only modes (ADR-0030): the user is meant to move the mouse while being shown, so a preview there
+        // never arms takeover detection.
+        if !guardState.showOnly { guardState.arm() }
         previews[p.actionID] = Preview(received: .now, previewMs: p.previewMS, risk: p.risk)
         if previews.count > 64, let oldest = previews.min(by: { $0.value.received < $1.value.received })?.key {
             previews.removeValue(forKey: oldest)
@@ -198,8 +206,14 @@ public actor ActionExecutor {
         if let stop = guardState.paused {
             return ActFailure(.paused, "run is paused (\(stop.reason.rawValue)); waiting for the brain to resume")
         }
-        guardState.arm()
-        guard Self.hasSideEffect(request.action.type) else { return nil }
+        // The acting mode (ADR-0030), checked here in the app whatever the brain sends.
+        let mode = guardState.mode
+        let effect = Self.hasSideEffect(request.action.type)
+        if mode == .guide, effect {
+            return ActFailure(.modeRefused, "Guide mode: VoxOS shows the steps and never acts")
+        }
+        if !GuardState.isShowOnly(mode) { guardState.arm() }
+        guard effect else { return nil }
         guard let p = previews.removeValue(forKey: request.actionID) else {
             return ActFailure(.noPreview, "no act.preview for \(request.actionID)")
         }
@@ -211,10 +225,35 @@ public actor ActionExecutor {
         if shown + options.previewTolerance < .milliseconds(p.previewMs) {
             return ActFailure(.noPreview, "executed \(shown.milliseconds) ms after a \(p.previewMs) ms preview")
         }
+        if mode == .dryRun {
+            // Every check passed, and nothing happens: the step was shown, not done.
+            return ActFailure(.dryRun, "Dry-run mode: shown, not done")
+        }
+        guard claimActing() else {
+            return ActFailure(.busy, "another VoxOS is acting on this Mac; try again when it has finished")
+        }
         guard limiter.allow() else {
             return ActFailure(.rateLimited, "more than \(options.rateLimit) actions per second")
         }
         return nil
+    }
+
+    /// Claims the acting lock for this action and gives it up after `lockIdle` without actions.
+    private func claimActing() -> Bool {
+        guard let actingLock else { return true }
+        guard actingLock.tryClaim() else { return false }
+        lockTouched = .now
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.lockIdle + .milliseconds(100))
+            await self?.releaseActingIfIdle()
+        }
+        return true
+    }
+
+    private func releaseActingIfIdle() {
+        guard let touched = lockTouched, ContinuousClock.now - touched >= Self.lockIdle, current == nil else { return }
+        actingLock?.release()
+        lockTouched = nil
     }
 
     // MARK: Authorize (T3, ADR-0014)
@@ -420,8 +459,9 @@ public actor ActionExecutor {
             throw ActFailure(.failed, "no live frame to click")
         }
         try Task.checkCancellation()
-        EventSynth.click(at: CGPoint(x: frame.midX, y: frame.midY))
-        return ("cgevent_click", nil)
+        let route = mouseRoute(t.pid)
+        EventSynth.click(at: CGPoint(x: frame.midX, y: frame.midY), route: route)
+        return ("cgevent_click" + route.methodSuffix, nil)
     }
 
     func pointerClick(_ target: Target?, button: CGMouseButton, count: Int) async throws -> (String, String?) {
@@ -431,8 +471,15 @@ public actor ActionExecutor {
             throw ActFailure(.failed, "no live frame to click")
         }
         try Task.checkCancellation()
-        EventSynth.click(at: CGPoint(x: frame.midX, y: frame.midY), button: button, count: count)
-        return ("cgevent_click", nil)
+        let route = mouseRoute(t.pid)
+        EventSynth.click(at: CGPoint(x: frame.midX, y: frame.midY), button: button, count: count, route: route)
+        return ("cgevent_click" + route.methodSuffix, nil)
+    }
+
+    /// What a real click does to the user's pointer in the current mode (ADR-0030): Drive leaves it at the target;
+    /// every other mode puts it straight back.
+    func mouseRoute(_ pid: pid_t) -> EventSynth.MouseRoute {
+        guardState.mode == .drive ? .stays : .returning
     }
 
     func setValue(_ value: String, _ target: Target?, pid: pid_t) async throws -> (String, String?) {
@@ -597,7 +644,7 @@ public actor ActionExecutor {
     }
 
     func scroll(_ action: Action, _ target: Target?) throws -> (String, String?) {
-        guard let frame = target?.node.frame else { throw ActFailure(.notFound, "scroll needs a target") }
+        guard let t = target, let frame = t.node.frame else { throw ActFailure(.notFound, "scroll needs a target") }
         let lines = Int32(max(1, action.amount ?? 3))
         let (dy, dx): (Int32, Int32) =
             switch action.direction ?? .down {
@@ -606,8 +653,9 @@ public actor ActionExecutor {
             case .scrollDirectionLeft: (0, lines)
             case .scrollDirectionRight: (0, -lines)
             }
-        EventSynth.scroll(at: CGPoint(x: frame.midX, y: frame.midY), dy: dy, dx: dx)
-        return ("cgevent_scroll", nil)
+        let route = mouseRoute(t.pid)
+        EventSynth.scroll(at: CGPoint(x: frame.midX, y: frame.midY), dy: dy, dx: dx, route: route)
+        return ("cgevent_scroll" + route.methodSuffix, nil)
     }
 
     func read(_ action: Action, _ target: Target?) async throws -> (String, String?) {

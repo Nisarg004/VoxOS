@@ -49,20 +49,22 @@ extension ActionExecutor {
             throw ActFailure(.staleState, String(format: "the screen at the point changed (Δ %.1f)", diff))
         }
         try Task.checkCancellation()
+        let route = mouseRoute(snap.pid)
+        let suffix = route.methodSuffix
         switch action.type {
         case .doubleClick:
-            EventSynth.click(at: point, count: 2)
-            return ("vision_double_click", nil)
+            EventSynth.click(at: point, count: 2, route: route)
+            return ("vision_double_click" + suffix, nil)
         case .rightClick:
-            EventSynth.click(at: point, button: .right)
-            return ("vision_right_click", nil)
+            EventSynth.click(at: point, button: .right, route: route)
+            return ("vision_right_click" + suffix, nil)
         case .click, .focus:
-            EventSynth.click(at: point)
-            return ("vision_click", nil)
+            EventSynth.click(at: point, route: route)
+            return ("vision_click" + suffix, nil)
         default: break
         }
         // Text entry: click to focus, then refuse if the focus landed in a secure field (when AX tells).
-        EventSynth.click(at: point)
+        EventSynth.click(at: point, route: route)
         try await Task.sleep(for: .milliseconds(120))
         try secureGuard(action, target: nil, pid: snap.pid)
         try Task.checkCancellation()

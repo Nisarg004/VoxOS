@@ -48,7 +48,53 @@ public final class GuardState: @unchecked Sendable {
     private var observers: [@Sendable (Stop) -> Void] = []
     public static let armWindow: Duration = .seconds(10)
 
-    public init() {}
+    public init(mode: ActingMode = .background, driveAllowed: Bool = false) {
+        _driveAllowed = driveAllowed
+        _mode = Self.effective(mode, driveAllowed: driveAllowed)
+    }
+
+    // MARK: Acting mode (ADR-0030)
+
+    private var _mode: ActingMode
+    private var _driveAllowed: Bool
+    private var modeObservers: [@Sendable (ActingMode, Bool) -> Void] = []
+
+    /// How VoxOS may act now. The executor enforces it on every action, whatever the brain sends.
+    public var mode: ActingMode { lock.withLock { _mode } }
+    public var driveAllowed: Bool { lock.withLock { _driveAllowed } }
+
+    /// Dry-run and Guide show steps and never act.
+    public var showOnly: Bool { Self.isShowOnly(mode) }
+    public static func isShowOnly(_ m: ActingMode) -> Bool { m == .dryRun || m == .guide }
+
+    /// Drive needs the user's opt-in; without it Drive falls back to Background.
+    static func effective(_ m: ActingMode, driveAllowed: Bool) -> ActingMode {
+        m == .drive && !driveAllowed ? .background : m
+    }
+
+    /// Sets the mode (and the Drive opt-in). Returns the mode now in force. Switching into a show-only mode
+    /// mid-run also stops the run, so nothing in flight keeps acting.
+    @discardableResult
+    public func setMode(_ m: ActingMode, driveAllowed: Bool? = nil) -> ActingMode {
+        let (now, allowed, changed, callbacks): (ActingMode, Bool, Bool, [@Sendable (ActingMode, Bool) -> Void]) =
+            lock.withLock {
+                if let driveAllowed { _driveAllowed = driveAllowed }
+                let next = Self.effective(m, driveAllowed: _driveAllowed)
+                let changed = next != _mode || driveAllowed != nil
+                _mode = next
+                return (next, _driveAllowed, changed, modeObservers)
+            }
+        if changed {
+            if Self.isShowOnly(now), isArmed() { trip(.stopButton) }
+            for cb in callbacks { cb(now, allowed) }
+        }
+        return now
+    }
+
+    /// Called (on the setting thread) after every mode or Drive opt-in change.
+    public func onModeChange(_ observer: @escaping @Sendable (ActingMode, Bool) -> Void) {
+        lock.withLock { modeObservers.append(observer) }
+    }
 
     public var paused: Stop? { lock.withLock { _paused } }
 

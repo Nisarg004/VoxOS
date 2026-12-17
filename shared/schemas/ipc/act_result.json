@@ -27,7 +27,10 @@
             "permission_missing",
             "no_preview",
             "paused",
-            "unsupported"
+            "unsupported",
+            "dry_run",
+            "mode_refused",
+            "busy"
           ],
           "title": "ActErrorCode"
         },

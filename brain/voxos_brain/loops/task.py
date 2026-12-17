@@ -48,6 +48,7 @@ from voxos_brain.providers.base import Selector
 from voxos_brain.providers.errors import ErrorKind, ProviderError
 from voxos_brain.schemas import Step, TaskState
 from voxos_brain.schemas.generated.common import (
+    ActingMode,
     ActionTarget,
     ActionType,
     BrainMode,
@@ -437,7 +438,7 @@ class TaskRunner:
                 return fast
         await self._bind_app()
         await self._start_recording(task_id, task_id)
-        if self.skills is not None:
+        if self.skills is not None and self._show_mode() is None:
             ran = await self._try_skill(cmd, res, task_id)
             if ran is not None:
                 return ran
@@ -673,6 +674,11 @@ class TaskRunner:
                 return None
             if r.compile_ms is not None:
                 res.lat("fast_compile", r.compile_ms)  # compiled by the dry run
+            if (mode := self._show_mode()) is not None:
+                # Dry-run / Guide (ADR-0030): say what the command would do; nothing runs.
+                return await self._finish_early(
+                    res, TaskStatus.done, _show_outcome(mode), _describe_program(r.program, mode)
+                )
             program = self._fast_risk(r.program, cmd)
             if program is None:
                 return None  # high risk: the planner path, which asks the user first
@@ -877,6 +883,8 @@ class TaskRunner:
             await self._publish(st, TaskStatus.running, res)
             while True:
                 self._check_budget(st, res)
+                if st.plan and (mode := self._show_mode()) is not None:
+                    await self._show_plan(st, res, mode)  # raises _Stop: one screen, shown, never acted on
                 if st.plan:
                     if st.current_step < len(st.plan) and not await self._run_steps(st, res):
                         continue  # a step failed: re-plan
@@ -974,7 +982,7 @@ class TaskRunner:
                 return True
             return False
         # act / handoff
-        if plan.steps and not data.get("requests_checked"):
+        if plan.steps and not data.get("requests_checked") and self._show_mode() is None:
             data["requests_checked"] = True
             await self._check_requests(st, res, reply.requests, plan.steps)
         st.plan = plan.steps
@@ -1651,6 +1659,41 @@ class TaskRunner:
             )
             log.info("memory learned a phrase", extra={"picks": learned.picks})
 
+    # ------------------------------------------------------------------ show-only modes (ADR-0030)
+    def _show_mode(self) -> ActingMode | None:
+        """Dry-run or Guide when the app says so (its latest mode.state); None when VoxOS may act."""
+        mode = getattr(self.server, "acting_mode", ActingMode.background)
+        return mode if mode in (ActingMode.dry_run, ActingMode.guide) else None
+
+    async def _show_plan(self, st: TaskState, res: TaskResult, mode: ActingMode) -> None:
+        """Show this screen's planned steps one by one (target outlined, labelled) and stop. Nothing is
+        executed: later screens depend on results that never happen, so only the first screen's steps are
+        shown."""
+        count = len(st.plan)
+        lines: list[str] = []
+        for i, step in enumerate(st.plan):
+            if self.interrupted.is_set():
+                raise _Stop(TaskStatus.cancelled, "cancelled", "Stopped. Nothing was changed.")
+            label = f"Would: {step.goal}" if mode == ActingMode.dry_run else f"Step {i + 1}: {step.goal}"
+            found = await self.loop.show(step, i, count, st.task_id, label=label)
+            lines.append(f"{i + 1}. {step.goal}" + ("" if found else " (not on this screen yet)"))
+            self._audit(
+                "step",
+                st.task_id,
+                {"id": step.id, "goal": step.goal, "action": step.action.type.value, "outcome": "shown"},
+            )
+        more = (
+            ""
+            if self._cp(st).get("finished_after_steps")
+            else " After that the screen changes, so I'd plan the rest then."
+        )
+        head = (
+            "Dry run, nothing was done. I would:"
+            if mode == ActingMode.dry_run
+            else "Here's how to do it (I didn't touch anything):"
+        )
+        raise _Stop(TaskStatus.done, _show_outcome(mode), " ".join([head, *lines]) + more)
+
     async def _finish_early(
         self, res: TaskResult, status: TaskStatus, outcome: str, message: str
     ) -> TaskResult:
@@ -1798,6 +1841,29 @@ def _unsupported(intent: Intent) -> str:
             "(a taught skill + a CSV or Excel file). I haven't done anything."
         )
     return "Teach mode arrives in a later version. I haven't done anything."
+
+
+def _show_outcome(mode: ActingMode) -> str:
+    return "dry_run" if mode == ActingMode.dry_run else "guided"
+
+
+def _describe_program(program: VoxScript, mode: ActingMode) -> str:
+    """A fast-path program in words, for Dry-run and Guide (ADR-0030)."""
+    parts: list[str] = []
+    for step in program.steps:
+        what = step.op.value.replace(".", " ").replace("_", " ")
+        app = step.app_name or step.app
+        detail = None
+        if step.args is not None:
+            a = step.args
+            detail = a.title or a.text or a.url or a.expression or a.command
+        parts.append(
+            " ".join(x for x in (what, f"in {app}" if app else None, f'"{detail}"' if detail else None) if x)
+        )
+    steps = "; then ".join(parts)
+    if mode == ActingMode.dry_run:
+        return f"Dry run, nothing was done. I would {steps}."
+    return f"Here's what that does (I didn't do it): {steps}."
 
 
 def _now_ms() -> int:

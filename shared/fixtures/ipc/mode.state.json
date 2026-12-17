@@ -1,0 +1,9 @@
+{
+  "id": "00000000-0000-4000-8000-000000000203",
+  "type": "mode.state",
+  "ts": 1764745200203,
+  "payload": {
+    "mode": "guide",
+    "drive_allowed": false
+  }
+}

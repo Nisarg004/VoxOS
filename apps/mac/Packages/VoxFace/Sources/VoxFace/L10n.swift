@@ -303,5 +303,11 @@ public enum L10n {
         "menu.resume": ("Resume", "फिर शुरू"),
         "menu.stop": ("Stop", "बंद करें"),
         "menu.quit": ("Quit VoxOS", "VoxOS बंद करें"),
+        "menu.mode": ("Mode", "मोड"),
+        "mode.dry_run": ("Dry run — show, don't act", "ड्राई रन — दिखाएँ, करें नहीं"),
+        "mode.background": ("Background — your pointer stays put", "बैकग्राउंड — आपका पॉइंटर नहीं हिलेगा"),
+        "mode.drive": ("Drive — uses your mouse and keyboard", "ड्राइव — आपका माउस और कीबोर्ड"),
+        "mode.guide": ("Guide — shows you how, never acts", "गाइड — तरीका दिखाए, खुद न करे"),
+        "mode.allow_drive": ("Allow Drive mode (moves your pointer)", "ड्राइव मोड की अनुमति (पॉइंटर हिलेगा)"),
     ]
 }

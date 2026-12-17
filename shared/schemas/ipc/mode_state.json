@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ipc/mode_state.json",
+  "title": "ModeState",
+  "description": "App -> brain (ADR-0030): the acting mode the app enforces, sent on connect and on every change. The brain plans show-only runs in dry_run and guide; the app refuses actions the mode forbids whatever the brain sends.",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "$ref": "../common.json#/$defs/ActingMode"
+    },
+    "drive_allowed": {
+      "type": "boolean",
+      "description": "the user allowed Drive mode in Settings"
+    }
+  },
+  "required": [
+    "mode",
+    "drive_allowed"
+  ],
+  "additionalProperties": false
+}

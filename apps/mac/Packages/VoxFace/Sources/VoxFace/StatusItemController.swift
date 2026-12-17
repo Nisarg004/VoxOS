@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import VoxCore
+import VoxGuard
 
 /// The menu bar item (PRD §11.2): Pulse glyph + mode badge, and the quick menu (Start listening, Type a
 /// command, Teach, Console, Pause all / Resume, Stop, Quit).
@@ -72,6 +73,7 @@ public final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDeleg
         } else {
             menu.addItem(item(L10n.t("menu.teach"), #selector(teachStart), enabled: connected))
         }
+        menu.addItem(modeItem())
         menu.addItem(item(L10n.t("menu.console"), #selector(openConsole), key: ","))
         menu.addItem(item(L10n.t("menu.setup"), #selector(openOnboarding)))
         menu.addItem(.separator())
@@ -92,6 +94,47 @@ public final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDeleg
         menu.addItem(.separator())
         menu.addItem(
             NSMenuItem(title: L10n.t("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    // MARK: Acting mode (ADR-0030)
+
+    /// The Mode submenu: the four modes (checked = in force) and the Drive opt-in. The app enforces the mode.
+    func modeItem() -> NSMenuItem {
+        let guardState = model.runtime.guardState
+        let current = guardState.mode
+        let sub = NSMenu()
+        for m in ModeChoice.all {
+            let i = NSMenuItem(title: L10n.t(m.key), action: #selector(pickMode(_:)), keyEquivalent: "")
+            i.target = self
+            i.representedObject = m.mode.rawValue
+            i.state = m.mode == current ? .on : .off
+            i.isEnabled = m.mode != .drive || guardState.driveAllowed
+            sub.addItem(i)
+        }
+        sub.addItem(.separator())
+        let allow = NSMenuItem(title: L10n.t("mode.allow_drive"), action: #selector(toggleDrive), keyEquivalent: "")
+        allow.target = self
+        allow.state = guardState.driveAllowed ? .on : .off
+        sub.addItem(allow)
+        let top = NSMenuItem(
+            title: "\(L10n.t("menu.mode")): \(L10n.t(ModeChoice.key(current)))", action: nil, keyEquivalent: "")
+        top.submenu = sub
+        return top
+    }
+
+    @objc func pickMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let m = ActingMode(rawValue: raw) else { return }
+        let g = model.runtime.guardState
+        let now = g.setMode(m)
+        ModeSettings(mode: now, driveAllowed: g.driveAllowed).save()
+    }
+
+    @objc func toggleDrive() {
+        let g = model.runtime.guardState
+        let allowed = !g.driveAllowed
+        // Taking the opt-in back while in Drive falls back to Background.
+        let now = g.setMode(g.mode, driveAllowed: allowed)
+        ModeSettings(mode: now, driveAllowed: allowed).save()
     }
 
     @objc func startListening() { model.runtime.voice.tapToTalk() }

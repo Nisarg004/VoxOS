@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import VoxCore
+import VoxGuard
 
 /// Answers `fast.run` from the brain (ADR-0024): compile with T0, then run on the fast executor, or answer `ask` /
 /// `pass`. `dry_run` compiles and resolves only (the `app_open` eval of the resolver).
@@ -168,6 +169,13 @@ public actor FastResponder {
                 askName: nil, commandID: request.commandID, compileMS: compileMs, ok: ok, options: nil,
                 program: program, reason: reason, speak: speak, status: .handled, steps: steps,
                 totalMS: (ContinuousClock.now - t0).milliseconds)
+        }
+        // Dry-run and Guide (ADR-0030): a program is shown, never run (each step would be refused anyway).
+        let mode = executor.hands.guardState.mode
+        if GuardState.isShowOnly(mode) {
+            return result(
+                false, reason: "\(mode.rawValue) mode: \(ActErrorCode.modeRefused.rawValue), nothing done", steps: [],
+                speak: nil)
         }
         // A stop from an earlier run is cleared by this new command; one after the command was given is not.
         guard await executor.hands.beginCommand(at: commandAt) else {

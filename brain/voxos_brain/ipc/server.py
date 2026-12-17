@@ -18,8 +18,10 @@ from websockets.http11 import Request, Response
 
 from voxos_brain import __version__
 from voxos_brain.ipc.codec import CodecError, Message, decode, encode
+from voxos_brain.schemas.generated.common import ActingMode
 from voxos_brain.schemas.generated.ipc.health_ping import HealthPing
 from voxos_brain.schemas.generated.ipc.health_pong import HealthPong
+from voxos_brain.schemas.generated.ipc.mode_state import ModeState
 from voxos_brain.schemas.generated.ipc.secrets_provide import SecretsProvide
 from voxos_brain.telemetry.tracing import tracer
 
@@ -71,8 +73,12 @@ class BrainServer:
         # brain → app requests waiting for the message whose reply_to is their id.
         self._pending: dict[str, asyncio.Future[Message]] = {}
         self._client_connected = asyncio.Event()
+        # The acting mode the app enforces (ADR-0030), from its latest mode.state. Background until it says.
+        self.acting_mode: ActingMode = ActingMode.background
+        self.drive_allowed = False
         self.on("health.ping", self._on_ping)
         self.on("secrets.provide", self._on_secrets)
+        self.on("mode.state", self._on_mode)
 
     def on(self, type_: str, handler: Handler) -> None:
         self._handlers[type_] = handler
@@ -214,6 +220,16 @@ class BrainServer:
             mode=self._mode,
         )
         await conn.send(encode("health.pong", pong, reply_to=msg.id))
+
+    @property
+    def show_only(self) -> bool:
+        """Dry-run and Guide: tasks show their steps and never act (the app refuses them anyway)."""
+        return self.acting_mode in (ActingMode.dry_run, ActingMode.guide)
+
+    async def _on_mode(self, msg: Message, conn: ServerConnection) -> None:
+        assert isinstance(msg.payload, ModeState)
+        self.acting_mode, self.drive_allowed = msg.payload.mode, msg.payload.drive_allowed
+        log.info("acting mode", extra={"mode": self.acting_mode.value, "drive_allowed": self.drive_allowed})
 
     async def _on_secrets(self, msg: Message, conn: ServerConnection) -> None:
         assert isinstance(msg.payload, SecretsProvide)

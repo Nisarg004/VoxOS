@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// `key_combo` names → virtual key codes (ANSI layout) and modifier flags. Names are lowercase:
+/// `key_combo` names → virtual key codes (on the current layout, `KeyboardLayout`; ANSI positions as fallback) and modifier flags. Names are lowercase:
 /// modifiers `cmd`, `shift`, `alt`/`option`, `ctrl`/`control`, `fn`; keys `a`–`z`, `0`–`9`, `return`/`enter`,
 /// `tab`, `space`, `delete`/`backspace`, `forward_delete`, `escape`/`esc`, arrows `up`/`down`/`left`/`right`,
 /// `home`, `end`, `pageup`, `pagedown`, `f1`–`f12`, and punctuation `- = [ ] \ ; ' , . / \``.
@@ -38,13 +38,23 @@ public enum KeyMap {
         return k
     }()
 
+    /// Parses a combo for the user's current keyboard layout (ADR-0030): one-character keys go to the key that
+    /// types that character on this layout (with Shift when the layout needs it), else to the ANSI position.
     public static func parse(_ names: [String]) throws -> Combo {
+        try parse(names, layout: KeyboardLayout.current())
+    }
+
+    public static func parse(_ names: [String], layout: KeyboardLayout?) throws -> Combo {
         var flags: CGEventFlags = []
         var key: CGKeyCode?
         for raw in names {
             let name = raw.lowercased()
             if let m = modifiers[name] {
                 flags.insert(m)
+            } else if name.count == 1, let c = name.first, let k = layout?.key(for: c) {
+                if key != nil { throw ParseError.twoKeys }
+                key = k.code
+                if k.shift { flags.insert(.maskShift) }
             } else if let code = keys[name] {
                 if key != nil { throw ParseError.twoKeys }
                 key = code

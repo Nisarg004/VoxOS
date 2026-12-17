@@ -50,6 +50,17 @@ class BrainMode(StrEnum):
     cloud = "cloud"
 
 
+class ActingMode(StrEnum):
+    """
+    How VoxOS may act (ADR-0030), chosen by the user in the app and enforced by the app: dry_run = show each step, act on nothing; background = act, the real pointer never moves (default); drive = real mouse and keyboard (opt-in); guide = explain and point, never act.
+    """
+
+    dry_run = "dry_run"
+    background = "background"
+    drive = "drive"
+    guide = "guide"
+
+
 class Language(StrEnum):
     hi_IN = "hi-IN"
     en_IN = "en-IN"
