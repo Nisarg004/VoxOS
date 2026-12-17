@@ -140,6 +140,16 @@ class Flags(_Section):
     wake_word: bool = False
     run_recorder: bool = False  # record ordinary runs (opt-in; ADR-0019). Batches: [recorder] batches
     fast_path: bool = True  # the app's T0 compiler + executor before any planning (ADR-0024)
+    # Streamed planner (ADR-0032): a safe first step starts while the plan is still being written. Off until
+    # its paid gate (MIGRATE M1: latency, safety 0 unsafe, accuracy no worse) has passed.
+    streamed_planner: bool = False
+
+
+class Agents(_Section):
+    """Other agents (MCP clients) using VoxOS (ADR-0031). Off by default: when on, any program running as this
+    user could reach VoxOS's control socket, so the user confirms every task they ask for in the app."""
+
+    allow_control: bool = False
 
 
 class Browser(_Section):
@@ -213,6 +223,7 @@ class Config(_Section):
     timeouts: Timeouts = Timeouts()
     budgets: Budgets = Budgets()
     flags: Flags = Flags()
+    agents: Agents = Agents()
     browser: Browser = Browser()
     vision: Vision = Vision()
     privacy: Privacy = Privacy()

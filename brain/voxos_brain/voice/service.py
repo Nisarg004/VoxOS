@@ -244,6 +244,7 @@ class VoiceService:
             on_ptt_start=self._prefetch,
         )
         self._session_lock = asyncio.Lock()
+        self._starting = False
         self.conversation.on_question = self._question
         self.ignored: list[str] = []  # hands-free words that were neither a control phrase nor an answer
         server.on("command.text", self._on_text)
@@ -266,7 +267,9 @@ class VoiceService:
 
     @property
     def running(self) -> bool:
-        return self.task is not None and not self.task.done()
+        # `_starting`: a command is being set up (the first one builds the session, which takes seconds); a
+        # second command arriving then must not start a second task on the same runner.
+        return self._starting or (self.task is not None and not self.task.done())
 
     def _kinds(self) -> frozenset[ControlKind]:
         if self.conversation.pending is not None:
@@ -352,8 +355,12 @@ class VoiceService:
         if self.running:
             await self.speaker.say("I'm still working on the last task. Say stop first.", force=True)
             return False
+        self._starting = True
+        try:
+            session = await self._runner()
+        finally:
+            self._starting = False
         self.paused_task = None
-        session = await self._runner()
         session.runner.cancel_spoken_replies()  # a new command: the last one's unsaid reply is dropped
         app = self.pinned_bundle_id or bundle_id
         if app:

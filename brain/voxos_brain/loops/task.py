@@ -22,6 +22,7 @@ import dataclasses
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -95,6 +96,9 @@ NONE_OPTION = "none"
 # Actions that make an element do something (vs. typing into it or reading it): pressing an element whose own
 # text is addressed to an assistant needs the user's yes (ADR-0018).
 PRESS_ACTIONS = {ActionType.click, ActionType.double_click, ActionType.right_click, ActionType.select_option}
+# Steps the streamed planner may start before the plan is complete (ADR-0032): never a press or shortcut, so
+# the "completes the command" risk rule (which needs the whole plan) can't apply to them.
+EARLY_ACTIONS = {ActionType.set_value, ActionType.type_text, ActionType.focus, ActionType.scroll}
 
 
 @dataclass
@@ -248,6 +252,9 @@ class TaskRunner:
         self._previous: dict[str, Any] | None = None
         self._last_cmd: str | None = None
         self._last_data: dict[str, Any] | None = None
+        # Streamed planner (ADR-0032): step 0 started while the plan streams; then its result and what it set.
+        self._early_task: tuple[Step, asyncio.Task[StepResult], int] | None = None
+        self._early_done: _Early | None = None
         self._t_command = time.monotonic()
 
     def interrupt(self, reason: str) -> None:
@@ -963,6 +970,14 @@ class TaskRunner:
         res.lat("view", (time.perf_counter() - t_view) * 1000)
         plan = await self._plan(st, res, view)
         reply = plan.reply
+        if self._early_done is not None and not self._early_fits(plan):
+            # Step 0 already ran, but the finished reply can't be used as is (ADR-0032): record the step and
+            # plan again on the fresh screen (no repair of the old reply: the screen has changed).
+            await self._settle_early(st, res)
+            if not plan.valid:
+                data["notes"].append(f"Your last plan was rejected: {'; '.join(plan.errors[:2])}")
+                self._count_failure(st, res, "the plan was rejected after its first step ran")
+            return False
         if data.get("intent_source") == "planner" and not data.get("intent_set"):
             data["intent"], data["intent_set"] = reply.intent, True
             res.intent = reply.intent
@@ -1086,16 +1101,22 @@ class TaskRunner:
         last: ProviderError | None = None
         for attempt in (1, 2):
             t0 = time.perf_counter()
+            starter = self._early_starter(st, res) if attempt == 1 and self._may_start_early() else None
             try:
-                plan = await self.planner.plan(ctx, view)
+                plan = await self.planner.plan(ctx, view, on_first_step=starter)
             except ProviderError as e:
                 res.lat("plan", (time.perf_counter() - t0) * 1000)
                 last = e
                 log.warning("planner failed", extra={"kind": e.kind.value, "attempt": attempt})
+                if await self._collect_early():
+                    # A step already ran: its result is recorded, and the stale context isn't planned again.
+                    await self._settle_early(st, res)
+                    break
                 if e.retryable and attempt == 1:
                     await asyncio.sleep(min(e.retry_after_s or 1.0, 5.0))
                     continue
                 break
+            await self._collect_early()
             res.lat("plan", (time.perf_counter() - t0) * 1000)
             res.planner_calls += len(plan.calls)
             res.tokens_in += plan.usage.input_tokens
@@ -1257,10 +1278,16 @@ class TaskRunner:
             self._last_gate = None
             self._running_step = step.id
             started_ms = _now_ms()
-            try:
-                r = await self._run_step(st, res, step, i)
-            finally:
+            early = self._take_early(step) if i == 0 else None
+            if early is not None:
+                r, started_ms = early.result, early.started_ms
+                self._last_entry, self._last_gate = early.last_entry, early.last_gate
                 self._running_step = None
+            else:
+                try:
+                    r = await self._run_step(st, res, step, i)
+                finally:
+                    self._running_step = None
             res.steps.append(r)
             self._audit(
                 "step", st.task_id, {**_step_record(step, r, self._last_gate), "started_ms": started_ms}
@@ -1675,11 +1702,90 @@ class TaskRunner:
         if self.app_notes is None:
             return []
         app = view.perception.app
+        # Only the app the task works in: a task pinned to one app but looking at another gets neither's
+        # name mixed in (ADR-0031).
+        if self.bundle_id and self.bundle_id != app.bundle_id:
+            keys: tuple[str | None, str | None] = (self.bundle_id, None)
+        else:
+            keys = (app.bundle_id, app.name)
         try:
-            return self.app_notes.for_app(self.bundle_id or app.bundle_id, app.name)
+            return self.app_notes.for_app(*keys)
         except Exception:
             log.exception("app notes unreadable")  # notes help; they never stop a task
             return []
+
+    # ------------------------------------------------------------------ streamed planner (ADR-0032)
+    def _may_start_early(self) -> bool:
+        return (
+            self.cfg.flags.streamed_planner
+            and self._actor != "voice"  # a spoken command may first need the several-requests question
+            and self._show_mode() is None
+            and not self.interrupted.is_set()
+        )
+
+    def _early_starter(self, st: TaskState, res: TaskResult) -> Callable[[Step], bool]:
+        runner = self
+
+        def start(step: Step) -> bool:
+            if (
+                step.action.type not in EARLY_ACTIONS
+                or step.risk != Risk.low
+                or runner._early_task is not None
+            ):
+                return False
+            st.plan, st.current_step = [step], 0
+            runner._last_entry = runner._last_gate = None
+            started = _now_ms()
+            task = asyncio.get_running_loop().create_task(runner._run_step(st, res, step, 0))
+            runner._early_task = (step, task, started)
+            start.started = True  # type: ignore[attr-defined]
+            return True
+
+        start.started = False  # type: ignore[attr-defined]
+        return start
+
+    async def _collect_early(self) -> bool:
+        """Waits for a step started early; keeps its result. True when there was one."""
+        if self._early_task is None:
+            return self._early_done is not None
+        step, task, started = self._early_task
+        self._early_task = None
+        try:
+            result = await task
+        except Exception as e:
+            log.exception("early step failed")
+            result = StepResult(step.id, Outcome.failed, attempts=1, error=f"internal: {type(e).__name__}")
+        self._early_done = _Early(step, result, started, self._last_entry, self._last_gate)
+        return True
+
+    def _early_fits(self, plan: Plan) -> bool:
+        e = self._early_done
+        return (
+            e is not None
+            and plan.valid
+            and plan.reply.status == "act"
+            and bool(plan.steps)
+            and _same_step(plan.steps[0], e.step)
+        )
+
+    def _take_early(self, step: Step) -> _Early | None:
+        e = self._early_done
+        if e is None or not _same_step(step, e.step):
+            return None
+        self._early_done = None
+        return e
+
+    async def _settle_early(self, st: TaskState, res: TaskResult) -> None:
+        """Records an early step through the normal bookkeeping (audit, done, checkpoint, handoff, stop)."""
+        e = self._early_done
+        if e is None:
+            return
+        st.plan, st.current_step = [e.step], 0
+        try:
+            await self._run_steps(st, res)
+        finally:
+            self._early_done = None
+            st.plan, st.current_step = [], 0
 
     # ------------------------------------------------------------------ show-only modes (ADR-0030)
     def _show_mode(self) -> ActingMode | None:
@@ -1863,6 +1969,21 @@ def _unsupported(intent: Intent) -> str:
             "(a taught skill + a CSV or Excel file). I haven't done anything."
         )
     return "Teach mode arrives in a later version. I haven't done anything."
+
+
+@dataclass
+class _Early:
+    """A step started while the plan streamed (ADR-0032), with what its run set for the bookkeeping."""
+
+    step: Step
+    result: StepResult
+    started_ms: int
+    last_entry: dict[str, str] | None
+    last_gate: dict[str, Any] | None
+
+
+def _same_step(a: Step, b: Step) -> bool:
+    return a.goal == b.goal and a.action.model_dump(mode="json") == b.action.model_dump(mode="json")
 
 
 def _show_outcome(mode: ActingMode) -> str:

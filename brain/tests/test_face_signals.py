@@ -271,3 +271,21 @@ async def test_interrupt_between_rounds_stops_before_the_next_round(voxos_home: 
     assert res.status == TaskStatus.paused and res.outcome == "paused"
     assert len(llm.prompts) == 1  # no second planning round
     assert not conv.asked
+
+
+async def test_two_commands_during_session_setup_never_start_two_tasks() -> None:
+    """ADR-0031: the first command builds the session (seconds); a second one arriving then is refused."""
+    _srv, svc, fr, _fs = _service()
+    real = svc._runner
+
+    async def slow_runner() -> Any:
+        await asyncio.sleep(0.05)
+        return await real()
+
+    svc._runner = slow_runner  # type: ignore[method-assign]
+    first, second = await asyncio.gather(
+        svc._start("open Notes", spoken=False, bundle_id="a.b", task_id="t-1"),
+        svc._start("open Mail", spoken=False, bundle_id="a.b", task_id="t-2"),
+    )
+    assert (first, second) == (True, False)
+    fr.gate.set()

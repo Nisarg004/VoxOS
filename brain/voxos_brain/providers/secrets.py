@@ -61,6 +61,21 @@ class KeychainSecrets:
         value = proc.stdout.rstrip("\n")
         return value or None
 
+    def has(self, account: str) -> bool:
+        """Whether the item exists, without reading its value (no `-w`: the secret never enters this
+        process)."""
+        try:
+            proc = subprocess.run(  # noqa: S603 - argv list, fixed binary
+                [self.binary, "find-generic-password", "-s", self.service, "-a", account],
+                capture_output=True,
+                text=True,
+                timeout=self.timeout_s,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise KeychainError(f"could not run {self.binary}: {type(e).__name__}") from None
+        return proc.returncode == 0
+
 
 class MemorySecrets:
     """For tests: secrets held in memory."""

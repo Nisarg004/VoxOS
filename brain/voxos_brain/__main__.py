@@ -71,11 +71,14 @@ async def _serve(token: str, watch_stdin: bool) -> None:
     )
     from voxos_brain.control import ControlServer
 
-    control = ControlServer(voice, support_dir())  # other agents (MCP) reach the brain here (ADR-0031)
-    try:
-        await control.start()
-    except OSError:
-        log.exception("control channel unavailable")  # the app works without it
+    # Other agents (MCP) reach the brain here (ADR-0031), only when the user turned it on.
+    control = ControlServer(voice, support_dir()) if cfg.agents.allow_control else None
+    if control is not None:
+        try:
+            await control.start()
+        except OSError:
+            log.exception("control channel unavailable")  # the app works without it
+            control = None
 
     async def retention() -> None:
         """PRD §8 retention: at start, then daily (ADR-0018). Never during a task."""
@@ -99,7 +102,8 @@ async def _serve(token: str, watch_stdin: bool) -> None:
         await stop.wait()
     finally:
         retention_task.cancel()
-        await control.stop()
+        if control is not None:
+            await control.stop()
         await voice.aclose()
         await server.stop()
         decisions.close()

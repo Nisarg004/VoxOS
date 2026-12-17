@@ -135,6 +135,13 @@ SPECS: tuple[Spec, ...] = (
         "Records the screen during each run for replay in Runs. Blank while a password field has focus.",
     ),
     Spec("recorder.batches", "Privacy & data", "Record batch runs", "On by default (PRD §8)."),
+    Spec(
+        "agents.allow_control",
+        "Privacy & data",
+        "Let other agents use VoxOS (MCP)",
+        "Claude Code, Codex or Cursor can ask VoxOS to do things; you confirm each task here first.",
+        restart=True,
+    ),
     Spec("privacy.recordings_days", "Privacy & data", "Keep run recordings (days)", min=1, max=365),
     Spec("budgets.max_steps", "Run limits", "Steps per task", min=1, max=200),
     Spec("budgets.wall_time_s", "Run limits", "Time per task (s)", min=30, max=3600),

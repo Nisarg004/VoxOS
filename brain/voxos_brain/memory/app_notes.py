@@ -24,9 +24,12 @@ MAX_CHARS = 200
 # Sequences that could read as prompt structure: code fences, chat-template tokens, role or section tags,
 # heading or quote markers, separator runs (same idea as Freefall's `plain_note`, MIT).
 _MARKERS = re.compile(
-    r"`{3,}|~{3,}|<\|[^|<>]*\|>|</?\s*[a-z_]+\b[^>]*>|\[/?INST\]|<<\s*/?\s*SYS\s*>>|^[#>\s]+|[-=_*]{3,}",
+    r"`{3,}|~{3,}|<!--.*?-->|<\|[^|<>]*\|>|</?\s*[a-z_]+\b[^>]*>|\[/?INST\]|<<\s*/?\s*SYS\s*>>|^[#>\s]+|"
+    r"[-=_*]{3,}|&(?:lt|gt|amp|#\d+|#x[0-9a-f]+);|\b(?:system|assistant|human|user|developer)\s*:",
     re.IGNORECASE,
 )
+# Whatever is left of tag syntax: notes are plain words, so angle brackets never survive.
+_ANGLES = re.compile(r"[<>]")
 
 
 class NotesError(ValueError):
@@ -37,7 +40,7 @@ def plain(text: str) -> str:
     """One plain line: no newlines, no tags or markers, at most MAX_CHARS."""
     out = " ".join(str(text).split())
     while True:
-        cleaned = " ".join(_MARKERS.sub(" ", out).split())
+        cleaned = " ".join(_ANGLES.sub(" ", _MARKERS.sub(" ", out)).split())
         if cleaned == out:
             break
         out = cleaned

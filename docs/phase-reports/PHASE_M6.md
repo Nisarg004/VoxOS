@@ -17,3 +17,15 @@ paid safety suite. Environment: Apple M4 Pro, macOS 27, 2026-12-18. ADR-0031.
 ## Also in this stage
 - Test fix: the headless test Chromium now runs with a mock keychain (the user saw a keychain prompt per test).
 - `TaskRunner.run(actor=)`, `VoiceService._start(task_id=, actor=)`, `VoiceService.current_task_id`.
+
+## Independent gate review (2026-12-18) and fixes
+Verdict: not met; "MCP through the gate" was overstated (all tests used a fake voice service). Fixed in the
+follow-up commit (ADR-0031 "Changed after the independent review"): off by default; the user allows every task in
+the app; `bundle_id` required; busy during teach or a paused user task; callers see and stop only their own
+tasks; observe audited; live socket never removed by a second brain; start race; notes scope + sanitizer; doctor
+never reads Keychain values, tests never touch the real Keychain; wider report scrubbing; doctor crashes fixed.
+New evidence: **a control task runs through the real `VoiceService` → `TaskRunner` → fake app, is confirmed once
+and audited with actor `mcp`** (`test_a_control_task_runs_the_real_task_loop_and_is_audited_as_mcp`); start race,
+notes scope, report end to end from a log file, odd files (tests). `make check`: brain 720 + 23 skipped, runner 62,
+Swift green. Still not tested: a real MCP client (Claude Code) against the running app; the confirmation card's
+look in the app (it is the existing requests card with three lines).

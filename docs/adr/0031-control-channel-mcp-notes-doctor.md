@@ -10,7 +10,7 @@ once. When something is missing (a key, a permission) there is no single command
 it, and no safe way to attach logs to a bug report.
 
 ## Decisions
-1. **Owner-only control channel** (`voxos_brain/control.py`): the brain serves a unix socket at
+1. **Owner-only control channel** (`voxos_brain/control.py`), when the user turns it on: a unix socket at
    `<support>/control.sock` (0600 in the 0700 support folder; removed on stop). It doesn't reuse the app's
    WebSocket: the brain sends requests to the latest connection, so a second client would take the app's channel.
    One JSON object per line. Methods: `status`, `run_task` (text ≤ 2000 chars, optional `bundle_id`, `wait_s` ≤ 120),
@@ -36,6 +36,25 @@ it, and no safe way to attach logs to a bug report.
    `VoxGuard/Readiness.swift`, 0600), brain running + control channel, optional extras, audit chain. Exit 1 when
    anything is wrong. `report`: doctor + versions + the last log lines, redacted again, key values → `[key]`, any
    64-hex token → `[token]`.
+
+## Changed after the independent review (same day)
+- **Off by default**: the control socket runs only when `[agents] allow_control = true` (Settings > Privacy &
+  data, "Let other agents use VoxOS (MCP)"). With 0600 alone, any program running as this user could have used
+  VoxOS's Accessibility and Screen Recording grants without asking.
+- **The user allows every task**: `run_task` shows a card in the app ("Another app on this Mac asks VoxOS to do
+  this": the command and the app) before anything runs; no answer within 120 s = no. Audited (`mcp_request`).
+- `run_task` **requires `bundle_id`**: "the app in front" would usually be the caller's own terminal or editor.
+- `busy` also while teaching or while the user has a paused task (an agent's task would have discarded it).
+- Callers see (`tasks`, `task_status`) and `stop` **only the tasks they started**; `observe` is audited.
+- A second brain never removes a live brain's socket (liveness check on start; unlink only our own inode).
+- `VoiceService` reserves the run before building the session (two commands at once can't both start).
+- Notes: only the task's own app's notes (a pinned app's notes never mix with the app on screen); angle
+  brackets, entities, comments and role prefixes removed.
+- doctor: the Keychain is asked whether a key exists **without reading it**; tests never touch the real
+  Keychain. Report scrubbing also removes key-shaped strings, uppercase tokens and the home path. Fixed: odd
+  readiness.json, no pid, the support-folder check that `support_dir()` made unfalsifiable.
+- **Scope cuts recorded**: MIGRATE §4's `act` and `set_mode` MCP tools are not built (an agent sending raw actions or
+  changing the user's mode needs its own design); doctor doesn't call providers (`make providers` does, and costs).
 
 ## Consequences
 - New files: `control.sock`, `app_notes.json`, `readiness.json` in the support folder.

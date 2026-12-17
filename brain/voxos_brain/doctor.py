@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from voxos_brain import __version__
-from voxos_brain.config import load_config, logs_dir, support_dir
+from voxos_brain.config import load_config, logs_dir
 from voxos_brain.providers.secrets import (
     ENV_NAMES,
     EnvFileSecrets,
@@ -41,7 +41,10 @@ log = logging.getLogger("voxos.doctor")
 
 READINESS_MAX_AGE_H = 24 * 7
 NEEDED = ("accessibility", "screen_recording", "microphone")
-TOKEN = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
+TOKEN = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{64}(?![0-9A-Fa-f])")
+# Key shapes even when they are not the key configured now (an old or rotated one in a log).
+KEY_SHAPES = re.compile(r"(?<![A-Za-z0-9])(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}")
+HOME = re.compile(re.escape(str(Path.home())))
 
 
 @dataclass
@@ -74,18 +77,26 @@ def check_config() -> Check:
     return Check("config", True, f"mode {cfg.mode}, planner {cfg.models.planner or '(not set)'}")
 
 
-def check_keys() -> list[Check]:
-    stores: list[tuple[str, Any]] = [
-        ("environment", ProcessEnvSecrets()),
-        (".env", EnvFileSecrets()),
-        ("Keychain", KeychainSecrets()),
-    ]
+def default_stores() -> list[tuple[str, Any]]:
+    return [("environment", ProcessEnvSecrets()), (".env", EnvFileSecrets()), ("Keychain", KeychainSecrets())]
+
+
+def _present(store: Any, account: str) -> bool:
+    """Whether a store holds the key. The Keychain is asked without reading the value."""
+    has = getattr(store, "has", None)
+    return bool(has(account)) if callable(has) else bool(store.get(account))
+
+
+def check_keys(
+    stores: list[tuple[str, Any]] | None = None, env_file: EnvFileSecrets | None = None
+) -> list[Check]:
+    stores = default_stores() if stores is None else stores
     out = []
     for account, env_name in ENV_NAMES.items():
         where = []
         for label, store in stores:
             try:
-                if store.get(account):
+                if _present(store, account):
                     where.append(label)
             except Exception as e:  # a store that can't be read (e.g. Keychain locked) is reported, not fatal
                 log.info("key store unreadable", extra={"store": label, "error": type(e).__name__})
@@ -100,7 +111,7 @@ def check_keys() -> list[Check]:
                     f"Add {env_name} to .env (mode 600) or the Keychain.",
                 )
             )
-    env_file = EnvFileSecrets()
+    env_file = env_file or EnvFileSecrets()
     if env_file.path.exists() and env_file.world_readable():
         out.append(
             Check(
@@ -117,15 +128,20 @@ def check_readiness(home: Path, now: datetime | None = None) -> list[Check]:
     except FileNotFoundError:
         return [Check("app permissions", None, "VoxOS.app hasn't reported yet", "Open VoxOS.app once.")]
     except json.JSONDecodeError:
+        data = None
+    if not isinstance(data, dict):
         return [Check("app permissions", None, "readiness.json is unreadable", "Open VoxOS.app once.")]
     now = now or datetime.now(UTC)
     out = []
-    written = data.get("written_at")
     try:
-        age_h = (now - datetime.fromisoformat(str(written).replace("Z", "+00:00"))).total_seconds() / 3600
+        written = datetime.fromisoformat(str(data.get("written_at")).replace("Z", "+00:00"))
+        if written.tzinfo is None:
+            written = written.replace(tzinfo=UTC)
+        age_h: float | None = (now - written).total_seconds() / 3600
     except ValueError:
         age_h = None
-    perms = data.get("permissions") or {}
+    raw_perms = data.get("permissions")
+    perms: dict[str, Any] = raw_perms if isinstance(raw_perms, dict) else {}
     for name in NEEDED:
         status = perms.get(name, "unknown")
         label = name.replace("_", " ").title()
@@ -155,8 +171,10 @@ def check_running(home: Path) -> Check:
         return Check("brain", None, "not running", "Open VoxOS.app (it starts the brain).")
     try:
         pid = int(json.loads(ipc.read_text()).get("pid", 0))
+        if pid <= 0:
+            raise ValueError("no pid")
         os.kill(pid, 0)
-    except (ValueError, ProcessLookupError, PermissionError, json.JSONDecodeError):
+    except (ValueError, ProcessLookupError, PermissionError, json.JSONDecodeError, AttributeError, TypeError):
         return Check("brain", None, "ipc.json is stale (no brain process)", "Open VoxOS.app.")
     sock = home / "control.sock"
     return Check(
@@ -198,8 +216,14 @@ def check_audit(home: Path) -> Check:
     return Check("audit log", False, "hash chain broken", "python -m voxos_brain audit verify")
 
 
+def support_path() -> Path:
+    """The support folder's path, without creating or fixing it (support_dir() does both)."""
+    env = os.environ.get("VOXOS_HOME")
+    return Path(env) if env else Path.home() / "Library" / "Application Support" / "VoxOS"
+
+
 def run_checks(home: Path | None = None) -> list[Check]:
-    home = home or support_dir()
+    home = home or support_path()
     return [
         check_support(home),
         check_config(),
@@ -236,7 +260,9 @@ def _secret_values() -> list[str]:
 def scrub(text: str, secrets: Iterable[str]) -> str:
     for s in secrets:
         text = text.replace(s, "[key]")
+    text = KEY_SHAPES.sub("[key]", text)
     text = TOKEN.sub("[token]", text)
+    text = HOME.sub("~", text)
     return str(redact(text))
 
 
@@ -253,7 +279,7 @@ def tail(path: Path, lines: int) -> list[str]:
 
 
 def report(home: Path | None = None, *, log_lines: int = 200) -> str:
-    home = home or support_dir()
+    home = home or support_path()
     secrets = _secret_values()
     checks = run_checks(home)
     head = {

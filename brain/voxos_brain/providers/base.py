@@ -11,7 +11,7 @@ docs/DEPENDENCIES.md), and answer in ids.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol, TypeVar
 
@@ -77,6 +77,22 @@ class StructuredLLM(Protocol):
     async def health(self) -> Health: ...
 
     async def aclose(self) -> None: ...
+
+
+class StreamingLLM(StructuredLLM, Protocol):
+    """A StructuredLLM that can also stream its reply (ADR-0032): text deltas go to `on_text` as they
+    arrive."""
+
+    async def stream_json(
+        self,
+        system: str,
+        user: str,
+        output: type[M],
+        *,
+        on_text: Callable[[str], None],
+        images: Sequence[Image] = (),
+        max_tokens: int | None = None,
+    ) -> LLMResult[M]: ...
 
 
 class Option(BaseModel):

@@ -20,12 +20,16 @@ from __future__ import annotations
 import functools
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from voxos_brain.providers.base import StructuredLLM, Usage
+from voxos_brain.brain.plan_stream import Field as StreamField
+from voxos_brain.brain.plan_stream import ReplyStream, StepDone, StepStarted
+from voxos_brain.providers.base import LLMResult, StreamingLLM, StructuredLLM, Usage
+from voxos_brain.providers.errors import ErrorKind, ProviderError
 from voxos_brain.schemas import Step
 from voxos_brain.schemas.generated.common import (
     Action,
@@ -327,6 +331,7 @@ class Plan:
     usage: Usage
     errors: list[str] = field(default_factory=list)  # validation errors left after the repair attempt
     attempts: int = 1  # planner calls (2 = repaired)
+    early: bool = False  # streamed: step 0 was handed over before the reply ended (ADR-0032; no repair then)
     handoff_reason: str | None = None  # set when the plan stops at a secure field
     calls: list[Usage] = field(default_factory=list)
 
@@ -379,15 +384,90 @@ class Planner:
         )
         return "\n\n".join(parts)
 
-    async def plan(self, ctx: PlanContext, view: ScreenView) -> Plan:
+    def _early_step(
+        self, raw: dict[str, Any], vault: Vault, view: ScreenView, ctx: PlanContext, head: dict[str, Any]
+    ) -> Step | None:
+        """Step 0 of a streaming reply as a `Step`, converted exactly like a full plan's (placeholders
+        restored, blocked values refused, ids checked against this screen), or None when it can't be used
+        early."""
+        if head.get("status") != "act" or head.get("intent") in ("batch", "teach", "unknown", None):
+            return None
+        try:
+            planned = PlannedStep.model_validate(raw)
+            wrapper = PlanReply(
+                intent=head["intent"],
+                requests=list(head.get("requests") or []),
+                status="act",
+                message=None,
+                options=None,
+                steps=[planned],
+                finished_after_steps=False,
+                goal_check=[],
+            )
+        except ValidationError:
+            return None
+        one = self._convert(wrapper, vault, view, ctx)
+        if one.errors or one.handoff_reason or one.reply.status != "act" or len(one.steps) != 1:
+            return None
+        return one.steps[0]
+
+    async def _stream(
+        self,
+        user: str,
+        vault: Vault,
+        view: ScreenView,
+        ctx: PlanContext,
+        on_first_step: Callable[[Step], bool],
+    ) -> tuple[LLMResult[PlanReply], bool]:
+        """One streamed call (ADR-0032). Returns the reply and whether step 0 was handed over early."""
+        stream = ReplyStream()
+        head: dict[str, Any] = {}
+        first: dict[str, Any] | None = None
+        early = False
+
+        def on_text(text: str) -> None:
+            nonlocal first, early
+            for ev in stream.feed(text):
+                if isinstance(ev, StreamField):
+                    head[ev.name] = ev.value
+                elif isinstance(ev, StepDone) and ev.index == 0:
+                    first = ev.value
+                elif isinstance(ev, StepStarted) and ev.index == 1 and first is not None and not early:
+                    # Step 0 is complete and not the last step: hand it over if the caller wants it.
+                    step = self._early_step(first, vault, view, ctx, head)
+                    if step is not None and on_first_step(step):
+                        early = True
+
+        llm = cast(StreamingLLM, self.llm)
+        res = await llm.stream_json(SYSTEM, user, PlanReply, on_text=on_text, max_tokens=self.max_tokens)
+        return res, early
+
+    async def plan(
+        self, ctx: PlanContext, view: ScreenView, on_first_step: Callable[[Step], bool] | None = None
+    ) -> Plan:
+        """`on_first_step` (ADR-0032): with a streaming LLM, step 0 is offered as soon as it is complete and
+        step 1 has begun; the callback returns True if it started it. Then the plan is returned as is (no
+        repair: the caller re-plans on fresh state, since step 0 may have changed the screen)."""
         # PII leaves the Mac only as placeholders; the reply's placeholders are restored here (ADR-0008).
         vault = Vault()
         user = vault.redact(self.prompt(ctx, view))
-        res = await self.llm.complete_json(SYSTEM, user, PlanReply, max_tokens=self.max_tokens)
+        early = False
+        res: LLMResult[PlanReply] | None = None
+        if on_first_step is not None and hasattr(self.llm, "stream_json"):
+            try:
+                res, early = await self._stream(user, vault, view, ctx, on_first_step)
+            except ProviderError as e:
+                # Nothing ran yet: the plain call (with its own retry and repair) takes over. Something ran:
+                # the caller must know, so the error goes up.
+                if e.kind != ErrorKind.invalid_output or _early_started(on_first_step):
+                    raise
+        if res is None:
+            res = await self.llm.complete_json(SYSTEM, user, PlanReply, max_tokens=self.max_tokens)
         calls = [res.usage]
         plan = self._convert(res.value, vault, view, ctx)
+        plan.early = early
         attempts = 1
-        if plan.errors:
+        if plan.errors and not early:
             attempts = 2
             repair = (
                 user
@@ -409,6 +489,11 @@ class Planner:
             sum(u.latency_ms for u in calls),
         )
         return plan
+
+
+def _early_started(on_first_step: Callable[[Step], bool]) -> bool:
+    """Whether a caller's early-start callback started a step (callers may expose `.started`)."""
+    return bool(getattr(on_first_step, "started", False))
 
 
 REFUSE_CARD = "I never type card or bank account numbers. Please enter them yourself."

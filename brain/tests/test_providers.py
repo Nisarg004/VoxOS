@@ -632,3 +632,62 @@ async def test_registry_status_message(monkeypatch: pytest.MonkeyPatch) -> None:
 
     msg = decode(encode("provider.status", status.model_dump(mode="json", exclude_none=True)))
     assert msg.type == "provider.status"
+
+
+# ---------------------------------------------------------------------- streamed structured output (ADR-0032)
+def sse(*chunks: dict[str, Any] | str) -> httpx.Response:
+    lines = [": OPENROUTER PROCESSING", ""]
+    for c in chunks:
+        lines += [c if isinstance(c, str) else "data: " + json.dumps(c), ""]
+    return httpx.Response(
+        200, content="\n".join(lines).encode(), headers={"content-type": "text/event-stream"}
+    )
+
+
+def delta(text: str, finish: str | None = None) -> dict[str, Any]:
+    return {
+        "model": "anthropic/claude-sonnet-5.5",
+        "choices": [{"delta": {"content": text}, "finish_reason": finish}],
+    }
+
+
+async def test_stream_json_hands_over_every_delta_and_reads_usage_at_the_end() -> None:
+    pieces = [GOOD[:7], GOOD[7:20], GOOD[20:]]
+    usage = {"choices": [], "usage": {"prompt_tokens": 90, "completion_tokens": 30, "cost": 0.002,
+                                      "prompt_tokens_details": {"cached_tokens": 80}}}  # fmt: skip
+    rec = Recorder(sse(*(delta(p) for p in pieces[:-1]), delta(pieces[-1], "stop"), usage, "data: [DONE]"))
+    seen: list[str] = []
+    res = await orl(rec).stream_json("sys", "mail a.b@example.com", PlanOut, on_text=seen.append)
+    assert seen == pieces and res.value.goal == "save"
+    assert (res.usage.input_tokens, res.usage.output_tokens, res.usage.cost_usd) == (90, 30, 0.002)
+    assert res.usage.cached_input_tokens == 80
+    body = rec.body()
+    assert body["stream"] is True and body["response_format"]["json_schema"]["strict"] is True
+    assert "a.b@example.com" not in json.dumps(body), "the prompt is redacted like a normal call"
+
+
+async def test_stream_json_errors_mid_stream_and_before_it() -> None:
+    mid = Recorder(sse(delta(GOOD[:5]), {"error": {"code": 502, "message": "upstream died"}, "choices": []}))
+    with pytest.raises(ProviderError) as e:
+        await orl(mid).stream_json("s", "u", PlanOut, on_text=lambda _t: None)
+    assert e.value.kind == ErrorKind.unavailable and "upstream died" in e.value.message
+    before = Recorder(httpx.Response(402, json={"error": {"code": 402, "message": "no credit"}}))
+    with pytest.raises(ProviderError) as e2:
+        await orl(before).stream_json("s", "u", PlanOut, on_text=lambda _t: None)
+    assert e2.value.kind == ErrorKind.quota
+
+
+async def test_stream_json_cut_off_or_invalid_is_invalid_output() -> None:
+    cut = Recorder(sse(delta(GOOD[:10], "length"), "data: [DONE]"))
+    with pytest.raises(ProviderError) as e:
+        await orl(cut).stream_json("s", "u", PlanOut, on_text=lambda _t: None)
+    assert e.value.kind == ErrorKind.invalid_output
+
+
+def test_sse_lines() -> None:
+    from voxos_brain.providers.openrouter import DONE, parse_sse_line
+
+    assert parse_sse_line(": OPENROUTER PROCESSING") is None and parse_sse_line("") is None
+    assert parse_sse_line("event: x") is None and parse_sse_line("data: not json") is None
+    assert parse_sse_line("data: [DONE]") is DONE
+    assert parse_sse_line('data: {"a": 1}') == {"a": 1}

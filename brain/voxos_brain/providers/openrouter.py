@@ -24,7 +24,7 @@ import base64
 import json
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import httpx
@@ -203,15 +203,16 @@ class OpenRouterLLM:
             parts.append({"type": "image_url", "image_url": {"url": url}})
         return parts
 
-    async def complete_json(
+    async def _json_request(
         self,
         system: str,
         user: str,
-        output: type[M],
+        output: type[BaseModel],
         *,
         images: Sequence[Image] = (),
         max_tokens: int | None = None,
-    ) -> LLMResult[M]:
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """The structured-output request body (without messages) and the messages, for both call styles."""
         system_content: str | list[dict[str, Any]] = redact_text(system)
         if self.model.startswith("anthropic/"):
             # Prompt caching (docs/DEPENDENCIES.md): the system prompt is the same on every planner call, so
@@ -241,6 +242,18 @@ class OpenRouterLLM:
             body["temperature"] = 0
         if self.model.startswith("anthropic/"):
             body["cache_control"] = {"type": "ephemeral"}  # automatic breakpoint (OpenRouter docs)
+        return body, messages
+
+    async def complete_json(
+        self,
+        system: str,
+        user: str,
+        output: type[M],
+        *,
+        images: Sequence[Image] = (),
+        max_tokens: int | None = None,
+    ) -> LLMResult[M]:
+        body, messages = await self._json_request(system, user, output, images=images, max_tokens=max_tokens)
         t0 = time.perf_counter()
         in_tok = out_tok = cached_tok = 0
         cost: float | None = None
@@ -284,6 +297,90 @@ class OpenRouterLLM:
             )
         raise AssertionError("unreachable")
 
+    async def stream_json(
+        self,
+        system: str,
+        user: str,
+        output: type[M],
+        *,
+        on_text: Callable[[str], None],
+        images: Sequence[Image] = (),
+        max_tokens: int | None = None,
+    ) -> LLMResult[M]:
+        """Like `complete_json`, streamed (ADR-0032): every text delta goes to `on_text` as it arrives, so the
+        caller can read the reply while it is written. One attempt: an invalid reply raises `invalid_output`
+        (the caller decides whether to retry without streaming). OpenRouter's SSE (docs/DEPENDENCIES.md):
+        `: …` keep-alive comments, `data: {chunk}` lines, a final chunk carrying `usage` (tokens and cost)
+        before `data: [DONE]`; an error after the stream began is a chunk with `error` (HTTP stays 200)."""
+        body, messages = await self._json_request(system, user, output, images=images, max_tokens=max_tokens)
+        headers = self._auth()
+        t0 = time.perf_counter()
+        parts: list[str] = []
+        usage: dict[str, Any] = {}
+        used_model = self.model
+        finish: str | None = None
+        try:
+            async with self._client.stream(
+                "POST",
+                f"{self._base}/chat/completions",
+                json={**body, "messages": messages, "stream": True},
+                headers=headers,
+            ) as resp:
+                if resp.status_code != 200:
+                    await resp.aread()
+                    if resp.status_code == 401:
+                        self._key = None
+                    raise _error_from_response(resp)
+                async for line in resp.aiter_lines():
+                    chunk = parse_sse_line(line)
+                    if chunk is None:
+                        continue
+                    if chunk is DONE:
+                        break
+                    assert isinstance(chunk, dict)
+                    if chunk.get("error"):
+                        err = chunk["error"]
+                        msg = err.get("message", err) if isinstance(err, dict) else err
+                        raise ProviderError(NAME, ErrorKind.unavailable, str(msg)[:300])
+                    if isinstance(chunk.get("usage"), dict):
+                        usage = chunk["usage"]
+                    used_model = str(chunk.get("model") or used_model)
+                    for choice in chunk.get("choices") or []:
+                        delta = (choice.get("delta") or {}).get("content")
+                        if delta:
+                            parts.append(delta)
+                            on_text(delta)
+                        finish = choice.get("finish_reason") or finish
+        except httpx.TimeoutException:
+            raise ProviderError(NAME, ErrorKind.timeout, f"no reply within {self._timeout:g} s") from None
+        except httpx.TransportError as e:
+            raise ProviderError(NAME, ErrorKind.unavailable, f"network error: {type(e).__name__}") from None
+        if finish == "error":
+            raise ProviderError(NAME, ErrorKind.unavailable, "the stream ended with an error")
+        text = "".join(parts)
+        try:
+            if finish == "length":
+                raise ValueError("the reply was cut off at max_tokens")
+            value = output.model_validate(json.loads(text))
+        except (ValueError, ValidationError) as e:
+            raise ProviderError(
+                NAME, ErrorKind.invalid_output, f"streamed reply invalid: {_short(e)}"
+            ) from None
+        details = usage.get("prompt_tokens_details") or {}
+        cost = float(usage["cost"]) if isinstance(usage.get("cost"), int | float) else None
+        return LLMResult(
+            value=value,
+            usage=Usage(
+                int(usage.get("prompt_tokens") or 0),
+                int(usage.get("completion_tokens") or 0),
+                cost,
+                (time.perf_counter() - t0) * 1000,
+                int(details.get("cached_tokens") or 0),
+            ),
+            model=used_model,
+            attempts=1,
+        )
+
     async def health(self) -> Health:
         t0 = time.perf_counter()
         try:
@@ -313,6 +410,24 @@ class OpenRouterLLM:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+
+DONE = object()  # `data: [DONE]`
+
+
+def parse_sse_line(line: str) -> dict[str, Any] | object | None:
+    """One SSE line: a chunk dict, `DONE`, or None (blank lines, `:` keep-alive comments, other fields)."""
+    line = line.strip()
+    if not line or line.startswith(":") or not line.startswith("data:"):
+        return None
+    data = line[5:].strip()
+    if data == "[DONE]":
+        return DONE
+    try:
+        chunk = json.loads(data)
+    except json.JSONDecodeError:
+        return None
+    return chunk if isinstance(chunk, dict) else None
 
 
 def _short(e: Exception) -> str:
