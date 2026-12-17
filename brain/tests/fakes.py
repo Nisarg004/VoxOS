@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import secrets
+import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -287,6 +288,58 @@ class ScriptedLLM:
 
     async def aclose(self) -> None:
         return None
+
+
+class StreamingScriptedLLM(ScriptedLLM):
+    """ScriptedLLM that also streams (ADR-0032): each reply's JSON in `chunk` characters, `delay_s` apart,
+    after `first_s`. A queued ProviderError fails the stream after `fail_after` characters (or at once)."""
+
+    def __init__(
+        self,
+        replies: Sequence[dict[str, Any] | ProviderError | Callable[[str], dict[str, Any]]],
+        *,
+        chunk: int = 24,
+        delay_s: float = 0.005,
+        first_s: float = 0.0,
+        fail_after: int | None = None,
+        fail_text: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(replies)
+        self.chunk, self.delay_s, self.first_s = chunk, delay_s, first_s
+        self.fail_after, self.fail_text = fail_after, fail_text
+        self.streams = 0
+        self.stream_ended: list[float] = []
+
+    async def stream_json(
+        self,
+        system: str,
+        user: str,
+        output: type[M],
+        *,
+        on_text: Callable[[str], None],
+        images: Sequence[Image] = (),
+        max_tokens: int | None = None,
+    ) -> LLMResult[M]:
+        self.streams += 1
+        self.prompts.append(user)
+        if not self.replies:
+            raise AssertionError("StreamingScriptedLLM: no reply queued")
+        r = self.replies.pop(0)
+        await asyncio.sleep(self.first_s)
+        if isinstance(r, ProviderError):
+            text = json.dumps(self.fail_text or {})
+            for i in range(0, min(len(text), self.fail_after or 0), self.chunk):
+                on_text(text[i : min(i + self.chunk, self.fail_after or 0)])
+                await asyncio.sleep(self.delay_s)
+            raise r
+        if callable(r):
+            r = r(user)
+        text = json.dumps(r)
+        for i in range(0, len(text), self.chunk):
+            on_text(text[i : i + self.chunk])
+            await asyncio.sleep(self.delay_s)
+        self.stream_ended.append(time.monotonic())
+        return LLMResult(output.model_validate(r), Usage(100, 50, 0.01, 5.0), "fake", 1)
 
 
 class ScriptedSelector:

@@ -1,0 +1,107 @@
+{
+ "what": "streamed planner off vs on, real TaskRunner + fake app, SIMULATED model speed",
+ "model_stand_in": {
+  "first_token_s": 1.2,
+  "chars_per_s": 300,
+  "reply_chars": 984
+ },
+ "runs_per_mode": 10,
+ "machine": "arm64 macOS 27.0.1",
+ "git": "d76c789",
+ "p50": {
+  "off": {
+   "first_action_ms": 4488.9,
+   "done_ms": 4496.7
+  },
+  "on": {
+   "first_action_ms": 2806.0,
+   "done_ms": 4573.0
+  }
+ },
+ "runs": {
+  "off": [
+   {
+    "first_action_ms": 4490.210541989654,
+    "done_ms": 4497.440250008367
+   },
+   {
+    "first_action_ms": 4490.423417009879,
+    "done_ms": 4499.691499979235
+   },
+   {
+    "first_action_ms": 4487.758208008017,
+    "done_ms": 4495.521125034429
+   },
+   {
+    "first_action_ms": 4488.84679103503,
+    "done_ms": 4497.699166007806
+   },
+   {
+    "first_action_ms": 4487.94874997111,
+    "done_ms": 4495.476250012871
+   },
+   {
+    "first_action_ms": 4488.881708995905,
+    "done_ms": 4496.240999957081
+   },
+   {
+    "first_action_ms": 4488.840917008929,
+    "done_ms": 4496.519999986049
+   },
+   {
+    "first_action_ms": 4488.978750014212,
+    "done_ms": 4496.886832988821
+   },
+   {
+    "first_action_ms": 4488.932624983136,
+    "done_ms": 4496.931291010696
+   },
+   {
+    "first_action_ms": 4487.973375013098,
+    "done_ms": 4495.335833984427
+   }
+  ],
+  "on": [
+   {
+    "first_action_ms": 2807.8489169711247,
+    "done_ms": 4572.586541995406
+   },
+   {
+    "first_action_ms": 2807.8336659818888,
+    "done_ms": 4580.440999998245
+   },
+   {
+    "first_action_ms": 2803.8002499961294,
+    "done_ms": 4570.1867499738
+   },
+   {
+    "first_action_ms": 2803.2029580208473,
+    "done_ms": 4565.428790985607
+   },
+   {
+    "first_action_ms": 2805.1204169751145,
+    "done_ms": 4572.369042027276
+   },
+   {
+    "first_action_ms": 2799.6118750306778,
+    "done_ms": 4568.366416031495
+   },
+   {
+    "first_action_ms": 2811.6194999893196,
+    "done_ms": 4578.591374971438
+   },
+   {
+    "first_action_ms": 2808.4682910121046,
+    "done_ms": 4575.856624986045
+   },
+   {
+    "first_action_ms": 2806.921624985989,
+    "done_ms": 4573.772084026132
+   },
+   {
+    "first_action_ms": 2803.088625019882,
+    "done_ms": 4573.348584002815
+   }
+  ]
+ }
+}
