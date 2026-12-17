@@ -13,6 +13,12 @@ Rule (PRD §0.4.2, §13): versions and model names are pinned here only after ch
 | Node | 26.8.1 / npm 11.19.0 | used only for quicktype |
 | Ollama | CLI 0.32.14 / app server 0.20.5 installed; **not used** (ADR-0007) | `ollama --version`, `/api/version` |
 
+## MCP (checked 2026-12-18, M6, ADR-0031)
+| Item | Version | How checked |
+|---|---|---|
+| MCP spec | latest revision **2026-07-28** (no `initialize` handshake: version in `_meta`, `server/discover`); handshake revisions up to 2025-11-25. stdio: newline-delimited JSON-RPC, nothing but MCP messages on stdout, logs on stderr. Tool failures are results with `isError: true`, unknown tools are protocol errors | modelcontextprotocol.io/specification (latest, 2026-07-28 stdio + tools pages, 2025-11-25 lifecycle + ping), read 2026-12-18 |
+| `mcp` (Python SDK) | **2.3.0** (`mcp>=2.3,<3`, extra `mcp`). `MCPServer` (FastMCP was renamed in 2.x), `run("stdio")`; supports 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25, 2026-07-28 (`mcp.types.version.SUPPORTED_PROTOCOL_VERSIONS`); `ToolError` → `isError` result | installed source, `uv run --with mcp==2.3.0` |
+
 ## Python (brain) — PyPI latest checked 2026-12-03
 | Package | Pinned | Use | Notes |
 |---|---|---|---|

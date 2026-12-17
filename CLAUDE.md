@@ -55,6 +55,9 @@ cd brain && uv run python -m voxos_brain tasks | resume <task_id> --bundle-id ..
 cd brain && uv run python -m voxos_brain skills [--rollback SLUG N]                                 # taught skills, versions, stats / roll back
 cd brain && uv run python -m voxos_brain batch SKILL FILE.xlsx --bundle-id com.voxos.bench          # batch mode (mapping preview → rows → new XLSX); --resume BATCH_ID
 cd brain && uv run python -m voxos_brain audit verify | show [TASK_ID] | export                           # audit hash chain (exit 1 when broken) / records / JSONL
+cd brain && uv run python -m voxos_brain doctor [--json] | report [--lines N]                              # what's missing + how to fix (app permissions via readiness.json) / scrubbed bug report
+cd brain && uv run python -m voxos_brain notes [list|add APP TEXT|remove APP [N]|clear]                     # per-app notes sent with plans for that app only
+claude mcp add voxos -- $PWD/brain/.venv/bin/python -m voxos_brain mcp                                      # VoxOS as an MCP server (needs the mcp extra and VoxOS.app running)
 cd evals/runner && uv run voxos-eval audio gen | audio wer [--stream] [--language hi-IN]   # synthetic fixtures (Sarvam TTS) / WER report; spends Sarvam credit
 VOXOS_LIVE_VOICE=1 uv run --extra laya pytest -q -s tests/test_voice_live.py                # (brain/) spoken command → real app → bench, no mic
 make providers       # provider health + one live call each (Sonnet 5.5, Jev Router, Laya); needs .env
@@ -132,3 +135,5 @@ Two processes on one Mac (PRD §2). **The brain decides; the app senses and exec
 - Acting modes (ADR-0030) live in the app (`GuardState.mode`, menu → `ModeSettings` defaults); evals and live tests set `VOXOS_ACTING_MODE`. Dry-run/Guide never arm takeover; the brain sees the mode via `mode.state` (`BrainServer.acting_mode`).
 - Mouse clicks posted to a process (`postToPid`) do NOT reach SwiftUI buttons on macOS 27 (5 variants measured, ADR-0030); keys posted to a process do. Background mode clicks via HID and puts the pointer back (`MouseRoute.returning`).
 - `KeyMap.parse` follows the current keyboard layout: tests must pass `layout:` explicitly (nil = ANSI).
+- The control socket (`<support>/control.sock`) is a unix socket: macOS caps its path at 104 bytes; tests use a short `tempfile.mkdtemp(prefix="vx")` home. Other agents reach the brain only there, never on the app's WebSocket.
+- Headless test Chromium needs `--use-mock-keychain --password-store=basic`, or macOS asks for "Chromium Safe Storage" on every launch.

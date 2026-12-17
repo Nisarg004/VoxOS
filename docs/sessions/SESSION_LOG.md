@@ -3,7 +3,9 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last session:** M4 (acting modes, ADR-0030; built, paid gate pending). Plan now: docs/MIGRATE.md M-stages, free
+- **Last session:** M6 (MCP + control socket, per-app notes, doctor/report, ADR-0031; built, gate pending). Before it
+  M4 (acting modes, ADR-0030; review fixes in `400cd49`). M5 (Rust core) waits: the Rust toolchain install was
+  blocked by the permission check, the user has to allow it. Plan now: docs/MIGRATE.md M-stages, free
   stages back to back (M4 → M5 → M6 → M1 → M2 → M7 → M8), paid gates when credit arrives (user, 2026-12-18).
 - **Before that:** S24 (voice latency, ADR-0028): T_ack p95 13 ms; spoken fast commands done p50 227 ms after key-up. S23b (System Settings, WhatsApp, Office; ADR-0027): `apps_known` 17/17, gate
   NOT met as a whole (safety run, WhatsApp chat press + draft persistence open). Before it: S23 (Notes example met; `multi_step_known` 20/20 of the cases run, Calendar left out). Next: S24 (voice latency). S21 + S22 gates met at `4c804d2`; no full safety run since (the 12 "Type …" cases
@@ -881,3 +883,25 @@ new codes `mode_refused`, `dry_run`, `busy` stop the task; Background clicks put
 
 **Not verified (carried forward):** paid gate (safety + agent suites per mode); vision mask on a real web password
 field; Guide drawings; Settings page for modes; `vision.secure_focus` → handoff; everything carried from S24.
+
+---
+
+## M6 — 2026-12-18 — Reach: MCP server, per-app notes, doctor and report (ADR-0031)
+**User decisions:** keep going through the free stages; the user reported Chromium asking for keychain access many
+times (it was the headless test Chromium: fixed with a mock keychain).
+
+**Done:** M4 gate review → fixes (`400cd49`: Guide stopped on the first mouse move via `task.update` arming,
+acting lock release + fail closed, docs corrected, ADR-0030 back to Proposed). Control socket (`control.py`), MCP
+server on the official SDK 2.3.0 (`mcp_server.py`, extra `mcp`), per-app notes (`memory/app_notes.py`, planner
+`<app_notes>`), `doctor`/`report` (`doctor.py`) + app `readiness.json`, CLI `mcp|notes|doctor|report`.
+
+**Results (free tests only):** `make check` exit 0 (brain 676 + 23 skipped, runner 62, Swift green). Details:
+docs/phase-reports/PHASE_M6.md.
+
+**Lessons / gotchas**
+- MCP's latest revision (2026-07-28) has no `initialize`; the SDK handles old and new: don't hand-roll MCP.
+- macOS unix socket paths ≤ 104 bytes (pytest tmp paths are too long).
+- The repo's Python line limit is 110: wrap docstrings at ~105.
+
+**Not verified (carried forward):** a real MCP client end to end; History clocks (A14); notes UI; "Copy a report"
+in the app; Apple speech fallback (needs the user's OK); M5 blocked on the Rust toolchain; all paid gates.

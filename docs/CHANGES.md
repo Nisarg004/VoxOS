@@ -34,6 +34,16 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
   cross-app commands 26–47 s (the planner calls; S21 targets ~1 s for these).
 
 ## Migration plan (M1–M8, docs/MIGRATE.md)
+### M6 — other agents, per-app notes, doctor (built; checks with a real MCP client pending)
+- **VoxOS as an MCP server**: Claude Code, Codex or Cursor can ask VoxOS to do things on your Mac
+  (`claude mcp add voxos -- …/brain/.venv/bin/python -m voxos_brain mcp`). Their tasks follow your safety rules
+  and your mode; anything risky still asks *you* in the VoxOS app.
+- **Notes for one app**: `python -m voxos_brain notes add com.apple.mail "Sign emails with Best, Asha"`; used
+  only when VoxOS works in that app, never to skip a confirmation.
+- **`doctor`** says what is missing (keys, the app's own permissions) and how to fix it; **`report`** makes a bug
+  report with keys and tokens removed.
+- Tests no longer make macOS ask for the Chromium keychain item.
+
 ### M4 — modes: Dry run, Background, Drive, Guide (built; paid checks pending)
 - **Mode menu** in the menu bar: *Background* (default: works through Accessibility; if a real click is needed,
   the pointer goes straight back), *Dry run* (shows each step on screen, does nothing), *Guide* (outlines each
