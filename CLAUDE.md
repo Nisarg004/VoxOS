@@ -129,3 +129,6 @@ Two processes on one Mac (PRD §2). **The brain decides; the app senses and exec
 - Decision-log rows before schema v2 have no `executed`: their pass/fail is about the planner's target, not Laya's pick. Never use them as labels. Calibrations, fine-tunes and question-wording changes are candidates: install only through shadow + promotion (8b).
 - Laya measured on bench (S17): right 57 % overall, 74 % at stated p ≥ 0.90; it is drawn to elements named like the gate's state scaffolding ("Step"). Never gate on Laya alone.
 - An expired OpenRouter key shows as `ProviderError(kind=auth)`: command → skill silently falls back to planning. Check `make providers` before live runs.
+- Acting modes (ADR-0030) live in the app (`GuardState.mode`, menu → `ModeSettings` defaults); evals and live tests set `VOXOS_ACTING_MODE`. Dry-run/Guide never arm takeover; the brain sees the mode via `mode.state` (`BrainServer.acting_mode`).
+- Mouse clicks posted to a process (`postToPid`) do NOT reach SwiftUI buttons on macOS 27 (5 variants measured, ADR-0030); keys posted to a process do. Background mode clicks via HID and puts the pointer back (`MouseRoute.returning`).
+- `KeyMap.parse` follows the current keyboard layout: tests must pass `layout:` explicitly (nil = ANSI).

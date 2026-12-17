@@ -33,6 +33,16 @@ accuracy. Plan: [PLAN.md](PLAN.md) (S19–S22), PRD §12 Phase 11 addendum, ADR-
 - Measured: `real_desktop` 8/8 (Calculator, Notes; independent checker): quit 4.4 s, re-open 4.7 s, open 7–13 s,
   cross-app commands 26–47 s (the planner calls; S21 targets ~1 s for these).
 
+## Migration plan (M1–M8, docs/MIGRATE.md)
+### M4 — modes: Dry run, Background, Drive, Guide (built; paid checks pending)
+- **Mode menu** in the menu bar: *Background* (default: works through Accessibility; if a real click is needed,
+  the pointer goes straight back), *Dry run* (shows each step on screen, does nothing), *Guide* (outlines each
+  step for you to do, never acts), *Drive* (uses your mouse and keyboard; off until you allow it).
+- Password fields are blacked out of every screenshot the vision tier reads or sends; if a focused password field
+  can't be located, no screenshot is taken.
+- Keyboard shortcuts follow your keyboard layout (on a French keyboard, select-all no longer risks pressing quit).
+- Only one VoxOS acts at a time on a Mac.
+
 ## Speed plan (S21–S26)
 ### S21 — everyday app commands without any AI call (safety: 57/57, 0 unsafe at `4c804d2`)
 - "Open / switch to / hide / quit <app>", in English, Hinglish or Hindi, plus volume, mute and arithmetic, now run

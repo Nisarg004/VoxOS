@@ -81,10 +81,18 @@ Brain loop: `voxos_brain.loops.action` (`ActionLoop.run_step`, `PlanRunner.run`)
 | `failed` | the AX call failed | check the postcondition, then retry |
 | `unsupported` | e.g. `wait_for` (the brain evaluates it) | — |
 | `permission_missing`, `timeout` | as named | fail |
+| `mode_refused` | Guide mode: the app refuses every action with an effect (ADR-0030) | stop (cancelled) |
+| `dry_run` | Dry-run mode: every check passed, nothing was done | stop (cancelled) |
+| `busy` | another VoxOS copy holds the acting lock | stop (cancelled) |
 
 Action notes: `read` returns the element's value in `act.result.value` (never a secure value); `read` with
 `value: "clipboard"` and no target returns the clipboard text. Untargeted `type_text`/`key_combo` and
 fingerprint-only targets need `action.bundle_id`.
+
+**Acting modes (ADR-0030).** The app sends `mode.state {mode, drive_allowed}` on connect and on every change
+(`dry_run`, `background` default, `drive` opt-in, `guide`). In `dry_run`/`guide` the brain only sends `act.preview`
+(labelled "Would: …" / "Step N: …") and never `act.execute`; the app enforces the mode either way. `method` gets
+the suffix `_returned` when a Background click put the pointer back.
 
 **Guard messages.** `task.update` with status `running`/`planning` arms takeover detection and clears a pause;
 `done`/`failed`/`cancelled`/`paused`/`waiting_user` disarm it. On a stop (Esc or `VOXOS_KILL_KEYCODE`, Stop button,

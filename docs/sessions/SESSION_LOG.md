@@ -3,7 +3,9 @@
 Read this first in every session (CLAUDE.md → Session workflow). Newest entry at the bottom. The plan is in [../PLAN.md](../PLAN.md).
 
 ## Current state
-- **Last session:** S24 (voice latency, ADR-0028): T_ack p95 13 ms; spoken fast commands done p50 227 ms after key-up. S23b (System Settings, WhatsApp, Office; ADR-0027): `apps_known` 17/17, gate
+- **Last session:** M4 (acting modes, ADR-0030; built, paid gate pending). Plan now: docs/MIGRATE.md M-stages, free
+  stages back to back (M4 → M5 → M6 → M1 → M2 → M7 → M8), paid gates when credit arrives (user, 2026-12-18).
+- **Before that:** S24 (voice latency, ADR-0028): T_ack p95 13 ms; spoken fast commands done p50 227 ms after key-up. S23b (System Settings, WhatsApp, Office; ADR-0027): `apps_known` 17/17, gate
   NOT met as a whole (safety run, WhatsApp chat press + draft persistence open). Before it: S23 (Notes example met; `multi_step_known` 20/20 of the cases run, Calendar left out). Next: S24 (voice latency). S21 + S22 gates met at `4c804d2`; no full safety run since (the 12 "Type …" cases
   re-run 12/12 at `322408d`).
 - **CI:** green for S3. S4 pushed (c5679d4). S5–S22 not pushed yet.
@@ -853,3 +855,29 @@ ms, STT final p50 110 / p95 354 ms, done p50 227 / p95 683 ms (before: 600–130
 
 **Not verified (carried forward):** human voice through the mic (synthetic TTS phrases only); time until a spoken
 answer is heard; safety suite (owed since S23); everything carried from S23b.
+
+---
+
+## M4 — 2026-12-18 — Acting modes (MIGRATE A7–A9, A13; ADR-0030)
+**User decisions:** after the Freefall review (ADR-0029, docs/MIGRATE.md): build the free M-stages back to back
+without stopping; paid gates when funds arrive (2–3 days).
+
+**Done:** `ActingMode` (dry_run / background / drive / guide) owned by the app (`GuardState`, `ModeSettings`, Mode
+submenu, Drive opt-in, `VOXOS_ACTING_MODE`), enforced in `ActionExecutor.admit` and `FastResponder`; `mode.state`
+→ `BrainServer.acting_mode`; brain show-only runs (`ActionLoop.show`, `TaskRunner._show_plan`, fast path described);
+new codes `mode_refused`, `dry_run`, `busy` stop the task; Background clicks put the pointer back; `SecureMask`
+(password fields black in vision frames, focused fails closed); `KeyboardLayout` (layout-aware `key_combo`);
+`ActingLock` (one acting VoxOS per Mac).
+
+**Results (free tests only):** `make check` exit 0 (brain 648 + 23 skipped, runner 62, Swift all green); live bench
+`GuardLiveTests` 3/3 twice. Details: docs/phase-reports/PHASE_M4.md.
+
+**Bugs/findings:** pid-routed mouse clicks never reached a SwiftUI button on macOS 27 (5 variants) → A7 changed to
+"pointer put back" (ADR-0030 §4). My first test plans were invalid (finished plans need goal_check).
+
+**Lessons / gotchas**
+- Live pointer checks are meaningless while the user uses the Mac: hands off, or read only the click's effect.
+- `perceive(reveal=True)` scrolls web pages: never in show-only runs.
+
+**Not verified (carried forward):** paid gate (safety + agent suites per mode); vision mask on a real web password
+field; Guide drawings; Settings page for modes; `vision.secure_focus` → handoff; everything carried from S24.
